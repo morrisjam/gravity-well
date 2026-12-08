@@ -175,6 +175,8 @@ const RIBBON_MAX_STEP = 12;
 /** View-facing additive ribbon that trails a moving point and fades with age. */
 export class Ribbon {
   readonly mesh: THREE.Mesh;
+  /** Multiplies the width, for fighters drawn larger when the camera is far out. */
+  scale = 1;
   private readonly points: { at: THREE.Vector3; age: number }[] = [];
   private readonly position: Float32Array;
   private readonly alpha: Float32Array;
@@ -270,7 +272,7 @@ export class Ribbon {
       side.crossVectors(tangent, toView).normalize();
       const fade = 1 - point.age / this.maxAge;
       const taper = 1 - i / this.segments;
-      const halfWidth = this.width * 0.5 * fade * (0.35 + 0.65 * taper);
+      const halfWidth = this.width * this.scale * 0.5 * fade * (0.35 + 0.65 * taper);
       this.position.set([
         point.at.x - side.x * halfWidth, point.at.y - side.y * halfWidth, point.at.z - side.z * halfWidth,
         point.at.x + side.x * halfWidth, point.at.y + side.y * halfWidth, point.at.z + side.z * halfWidth,
@@ -457,6 +459,8 @@ export class FighterFx {
    * stay readable. Set by the match runtime; 1 at close range.
    */
   readScale = 1;
+  /** The fighter's on-screen size boost when the camera is far out; effects grow with it. */
+  viewScale = 1;
   private colours: FxColours;
   private readonly anchors = new Map<string, THREE.Object3D>();
   private readonly eyeGlows = [glowSprite(0.9), glowSprite(0.9)];
@@ -483,10 +487,11 @@ export class FighterFx {
   private emberClock = 0;
   private readonly toView = new THREE.Vector3();
 
-  /** `size` scales every effect with the model; 1 suits a 3.1 scale fighter. */
-  constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette, private readonly size = 1) {
+  /** `baseSize` scales every effect with the model; 1 suits a 3.1 scale fighter. */
+  constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette, private readonly baseSize = 1) {
     this.colours = fxColoursFromPalette(palette);
     const { main, hot, ember } = this.colours;
+    const size = baseSize;
     this.particles.scale = size;
     this.lanceTrail = new Ribbon(14, 0.5 * size, 0.16, hot);
     this.wingTrail = new Ribbon(30, 0.55 * size, 0.7, main);
@@ -510,6 +515,11 @@ export class FighterFx {
       this.shockwaves.push({ mesh, age: 1, life: 1, size: 1 });
     }
     this.applyColours();
+  }
+
+  /** Effect size: the model's scale and its far-camera boost. */
+  private get size(): number {
+    return this.baseSize * this.viewScale;
   }
 
   setPalette(palette: FighterPalette): void {
@@ -710,6 +720,8 @@ export class FighterFx {
   update(dt: number, clip: string, frame: number, forward: THREE.Vector3, up: THREE.Vector3, viewPosition: THREE.Vector3): void {
     this.elapsed += dt;
     const { toView, size } = this;
+    this.particles.scale = size;
+    for (const ribbon of [this.lanceTrail, this.wingTrail, ...this.footTrails, this.comet]) ribbon.scale = this.viewScale;
     const { main, hot, ember } = this.colours;
     if (clip !== this.previousClip) {
       this.previousClip = clip;

@@ -26,7 +26,13 @@ const HIT_STOP: Partial<Record<FighterOutcome, number>> = {
 const HIT_STOP_TIME_SCALE = 0.2;
 /** Seconds to blend from a held pose back into the live animation. */
 const THAW_SECONDS = 0.06;
-/** Camera distance at which effects are drawn at their authored size, and the most they grow. */
+/**
+ * Minimum on-screen size: past this camera distance the fighter grows with the distance,
+ * up to the limit, so it reads at a steady size while the camera frames the whole fight.
+ */
+const VIEW_DISTANCE = 70;
+const MAX_VIEW_SCALE = 1.7;
+/** Gameplay tells grow further than the body, up to this in all, from this distance. */
 const READ_DISTANCE = 60;
 const MAX_READ_SCALE = 2.2;
 /** Faster than this between frames is a wrap or a rewind, not movement. */
@@ -110,7 +116,10 @@ class MatchFighter implements RiggedFighterRuntime {
     rig.setHeadTurn(aim.headTurn);
     this.poseWithHitStop(blend, gameTime);
     rig.fx.boostScale = own.superBoost > 0 ? 1.7 : 1;
-    rig.fx.readScale = THREE.MathUtils.clamp(fighterView.distance / READ_DISTANCE, 1, MAX_READ_SCALE);
+    const viewScale = THREE.MathUtils.clamp(fighterView.distance / VIEW_DISTANCE, 1, MAX_VIEW_SCALE);
+    rig.setViewScale(viewScale);
+    // Effects already grow with the view scale; tells take whatever extra they need.
+    rig.fx.readScale = Math.max(1, THREE.MathUtils.clamp(fighterView.distance / READ_DISTANCE, 1, MAX_READ_SCALE) / viewScale);
 
     // Outcome effects fire after posing, so they sit on the live lance and body.
     const current: OutcomeFrame = { own: outcomeFields(own), opponent: outcomeFields(opponent), winner };

@@ -181,6 +181,15 @@ export class FighterRig {
     }
   }
 
+  /**
+   * Draw the fighter `scale` times larger about its body's centre, with its effects, so it
+   * stays readable when the camera is far out. Presentation only.
+   */
+  setViewScale(scale: number): void {
+    this.aimGroup.scale.setScalar(scale);
+    this.fx.viewScale = scale;
+  }
+
   /** World position of the body's centre, the point the fighter rolls about. */
   centre(target: THREE.Vector3): THREE.Vector3 {
     return this.aimGroup.getWorldPosition(target);
