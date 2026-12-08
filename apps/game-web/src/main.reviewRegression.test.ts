@@ -92,7 +92,9 @@ describe('account-scoped arcade history integration', () => {
     const switching = switchTo('new-account');
     expect(g.arcadeHistory.entries).toEqual([]);
     expect(g.profileSettingsCache).toEqual({});
-    expect(g.applyLoadedProfileSettings).toHaveBeenLastCalledWith({ mode: 'endless' });
+    // The reset is applied without saving: saving it would overwrite the destination's stored
+    // settings before they are read back, as it did for every guest on reload.
+    expect(g.applyLoadedProfileSettings).toHaveBeenLastCalledWith({ mode: 'endless' }, false);
     await switching;
     expect(g.arcadeHistory.entries).toEqual([]);
   });

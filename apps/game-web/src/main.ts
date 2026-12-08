@@ -3583,7 +3583,12 @@ function buildHistorySyncProfileSettingsPayload(
   };
 }
 
-function applyLoadedProfileSettings(profileSettings: LoadedSettings): void {
+/**
+ * Apply settings and, unless `persist` is false, save them for the current identity. A reset
+ * on changing identity must not save: it would overwrite that identity's stored settings
+ * before they are read back (hydrateScopedPersistence), wiping a guest's settings on reload.
+ */
+function applyLoadedProfileSettings(profileSettings: LoadedSettings, persist = true): void {
   selectedMode = profileSettings.mode;
   pauseMenu.setBalanceLabAvailable(isLocalBalanceLabMode(selectedMode));
   selectedMenuThemeId = profileSettings.menuThemeId;
@@ -3601,7 +3606,7 @@ function applyLoadedProfileSettings(profileSettings: LoadedSettings): void {
   audioSystem.setBusVolume('music', audioSettings.musicVolume);
   audioSystem.setBusVolume('sfx', audioSettings.sfxVolume);
   audioSystem.setBusVolume('voice', audioSettings.voiceVolume);
-  persistSettings();
+  if (persist) persistSettings();
 }
 
 function persistSettings(): void {
@@ -3721,7 +3726,7 @@ async function hydrateScopedPersistence(accountId: string | null): Promise<void>
   if (identityChanged) {
     arcadeHistory = createEmptyArcadeRunHistory();
     profileSettingsCache = {};
-    applyLoadedProfileSettings(createDefaultSettings());
+    applyLoadedProfileSettings(createDefaultSettings(), false);
     applyArcadeHistoryView();
   }
   platform.lifecycleHooks.userChanged(accountId);
