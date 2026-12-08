@@ -137,28 +137,28 @@
     "VG_dunked": [
       {
         "type": "slam",
-        "frame": 3
+        "frame": 2
       },
       {
         "type": "exposed",
         "start": 1,
-        "end": 24
+        "end": 17
       }
     ],
     "VG_recover": [
       {
         "type": "exposed",
         "start": 1,
-        "end": 8
+        "end": 3
       },
       {
         "type": "unfurl",
-        "frame": 9
+        "frame": 4
       },
       {
         "type": "trail",
-        "start": 6,
-        "end": 16
+        "start": 5,
+        "end": 14
       }
     ]
   }

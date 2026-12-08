@@ -1467,6 +1467,64 @@ CRUMPLED: Pose = merged(
         "_loc": (0.0, 0.0, -0.05),
     },
 )
+# Dunked: the blow lands in his stomach and drives him back down the well. The stomach
+# leads; head, arms, legs and wing are all thrown forward at the dunker, a V opening
+# toward the blow, and flail as he falls. Read in game turned toward the camera, his back
+# to the well (src/view/fighter3d/dunkMotion.ts).
+GUT_HIT: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (10.0, 0.0, 4.0),
+        "spine": (15.0, 0.0, 0.0),
+        "chest": (12.0, 0.0, 0.0),
+        "neck": (10.0, 0.0, 0.0),
+        "head": (15.0, 0.0, 0.0),
+        "upper_arm.L": (96.0, 0.0, 6.0),
+        "forearm.L": (14.0, 0.0, 0.0),
+        "hand.L": (12.0, 0.0, 0.0),
+        "upper_arm.R": (92.0, 0.0, -26.0),
+        "forearm.R": (20.0, 0.0, 0.0),
+        "lance": (12.0, 0.0, 0.0),
+        "thigh.L": (88.0, 0.0, 14.0),
+        "shin.L": (-10.0, 0.0, 0.0),
+        "foot.L": (-24.0, 0.0, 0.0),
+        "thigh.R": (80.0, 0.0, -12.0),
+        "shin.R": (-24.0, 0.0, 0.0),
+        "foot.R": (-30.0, 0.0, 0.0),
+        # The wing flares out and forward off the shoulder, clear of the body.
+        "wing_1": (24.0, -50.0, 88.0),
+        "wing_2": (0.0, 0.0, 16.0),
+        "wing_3": (0.0, 0.0, 14.0),
+        "wing_feather_1": (0.0, 0.0, -10.0),
+        "wing_feather_2": (0.0, 0.0, 10.0),
+        "wing_feather_3": (0.0, 0.0, 30.0),
+        "_loc": (0.0, 0.0, -0.08),
+    },
+)
+# The fold peaks a beat after the hit, then the limbs flail out of step as he falls.
+GUT_HIT_PEAK: Pose = add_pose(GUT_HIT, {
+    "spine": (6.0, 0.0, 0.0), "head": (10.0, 0.0, 0.0),
+    "upper_arm.L": (14.0, 0.0, -4.0), "upper_arm.R": (12.0, 0.0, -8.0),
+    "thigh.L": (10.0, 0.0, 4.0), "thigh.R": (12.0, 0.0, -4.0),
+    "wing_1": (10.0, 0.0, 8.0),
+})
+GUT_FLAIL_A: Pose = add_pose(GUT_HIT, {
+    "upper_arm.L": (22.0, 0.0, -4.0), "forearm.L": (-10.0, 0.0, 0.0),
+    "upper_arm.R": (-10.0, 0.0, -6.0),
+    "thigh.L": (-16.0, 0.0, 0.0), "shin.L": (-18.0, 0.0, 0.0),
+    "thigh.R": (14.0, 0.0, 0.0),
+    "head": (-10.0, 6.0, 4.0),
+    "wing_1": (-12.0, 0.0, 6.0), "wing_2": (8.0, 0.0, 0.0),
+})
+GUT_FLAIL_B: Pose = add_pose(GUT_HIT, {
+    "upper_arm.L": (-12.0, 0.0, -8.0),
+    "upper_arm.R": (16.0, 0.0, 10.0), "forearm.R": (-8.0, 0.0, 0.0),
+    "thigh.L": (12.0, 0.0, 0.0),
+    "thigh.R": (-16.0, 0.0, 0.0), "shin.R": (-16.0, 0.0, 0.0),
+    "head": (6.0, -6.0, -4.0),
+    "wing_1": (10.0, 0.0, -6.0), "wing_2": (-8.0, 0.0, 0.0),
+})
+
 # Recover: the wing snaps open to catch him and he rights himself into the hover.
 UNFURL: Pose = merged(
     FLOAT_BASE,
@@ -1485,6 +1543,31 @@ UNFURL: Pose = merged(
         "shin.R": (-20.0, 0.0, 0.0),
         **WING_SPREAD_OPEN,
         "_loc": (0.0, 0.0, 0.06),
+    },
+)
+# Climbing back out on his thrusters: upright and stretched, legs trailing together,
+# arms swept back and the wing held wide (sweeping it up behind would pass the horns),
+# looking up to where the fight is.
+CLIMB: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (-4.0, 0.0, 0.0),
+        "spine": (-6.0, 0.0, 0.0),
+        "chest": (-8.0, 0.0, 0.0),
+        "neck": (-5.0, 0.0, 0.0),
+        "head": (-8.0, 0.0, 0.0),
+        "upper_arm.L": (-18.0, 0.0, 22.0),
+        "forearm.L": (16.0, 0.0, 0.0),
+        "upper_arm.R": (-8.0, 0.0, -16.0),
+        "forearm.R": (26.0, 0.0, 0.0),
+        "thigh.L": (4.0, 0.0, 4.0),
+        "shin.L": (-10.0, 0.0, 0.0),
+        "foot.L": (-50.0, 0.0, 0.0),
+        "thigh.R": (-2.0, 0.0, -4.0),
+        "shin.R": (-8.0, 0.0, 0.0),
+        "foot.R": (-52.0, 0.0, 0.0),
+        **WING_SPREAD_OPEN,
+        "_loc": (0.0, 0.0, 0.05),
     },
 )
 
@@ -1728,20 +1811,27 @@ def build_clips() -> None:
             hover=0.0,
             notes="launched and tumbling end over end, limbs and wing loose",
         ),
+        # The dunk plays these at their own pace: dunked over the plunge, recover over the
+        # climb (0.675 s each of the game's 1.35 s recovery). Reviewed from the dunk view,
+        # turned toward the camera.
         Clip(
             "dunked",
-            24,
-            (Key(1, FLOAT_BASE), Key(3, DUNKED_HIT), Key(6, add_pose(DUNKED_HIT, {"spine": (6.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.04)})), Key(18, CRUMPLED), Key(24, CRUMPLED)),
+            17,
+            (Key(1, FLOAT_BASE), Key(2, GUT_HIT, "out"), Key(4, GUT_HIT_PEAK), Key(7, GUT_FLAIL_A), Key(10, GUT_FLAIL_B), Key(13, GUT_FLAIL_A), Key(17, CRUMPLED)),
             hover=0.0,
-            snap=1.3,
-            notes="slammed into the well: jackknife on impact, then curled tight",
+            snap=1.4,
+            camera_azimuth=-30.0,
+            camera_elevation=22.0,
+            notes="gut-punched down the well: folded around the blow, limbs and wing thrown at the dunker, flailing, then tucking",
         ),
         Clip(
             "recover",
-            30,
-            (Key(1, CRUMPLED), Key(9, UNFURL), Key(17, add_pose(FLOAT_BASE, {"wing_1": (0.0, 0.0, 10.0), "_loc": (0.0, 0.0, 0.03)})), Key(30, FLOAT_BASE)),
+            18,
+            (Key(1, CRUMPLED), Key(4, UNFURL, "out"), Key(8, CLIMB), Key(13, add_pose(CLIMB, {"spine": (4.0, 0.0, 0.0), "head": (4.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.02)})), Key(18, FLOAT_BASE)),
             hover=0.4,
-            notes="the wing snaps open to catch him and he rights himself into the hover",
+            camera_azimuth=-30.0,
+            camera_elevation=22.0,
+            notes="the wing snaps open to catch him, he drives back up on his thrusters and settles into the hover",
         ),
     )
 
@@ -1786,8 +1876,8 @@ FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
     ],
     "break": [{"type": "shatter", "frame": 3}, {"type": "exposed", "start": 4, "end": 22}],
     "helpless": [{"type": "tumble", "start": 1, "end": 48}, {"type": "exposed", "start": 1, "end": 48}],
-    "dunked": [{"type": "slam", "frame": 3}, {"type": "exposed", "start": 1, "end": 24}],
-    "recover": [{"type": "exposed", "start": 1, "end": 8}, {"type": "unfurl", "frame": 9}, {"type": "trail", "start": 6, "end": 16}],
+    "dunked": [{"type": "slam", "frame": 2}, {"type": "exposed", "start": 1, "end": 17}],
+    "recover": [{"type": "exposed", "start": 1, "end": 3}, {"type": "unfurl", "frame": 4}, {"type": "trail", "start": 5, "end": 14}],
 }
 
 

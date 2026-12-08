@@ -13,8 +13,8 @@ const BLEND_SECONDS = 0.08;
 const ATTACK_BLEND_SECONDS = 0.04;
 // Matches BREAK_FLASH_SECONDS in the simulation, which drives break.active.
 const BREAK_SECONDS = 0.28;
-// The dunked clip covers the plunge; the recover clip's wing snaps open as the climb starts
-// (dunkMotion.ts).
+// The dunked clip covers the plunge and the recover clip the climb (dunkMotion.ts); both
+// are authored at that pace, with the wing snapping open as the climb starts.
 const DUNKED_SHARE = 0.5;
 
 type Range = readonly [number, number];
@@ -44,8 +44,8 @@ export const VANGUARD_SEGMENTS: ClipSegments = {
   special: { clip: 'VG_bastion', startup: [1, 7], active: [7, 12], guard: [12, 28], recovery: [28, 44] },
   parry: { clip: 'VG_parry', active: [1, 14], hold: [14, 28] },
   break: { clip: 'VG_break', active: [1, 14] },
-  dunked: { clip: 'VG_dunked', range: [1, 24] },
-  recover: { clip: 'VG_recover', range: [1, 30] },
+  dunked: { clip: 'VG_dunked', range: [1, 17] },
+  recover: { clip: 'VG_recover', range: [1, 18] },
 };
 
 /** Frame ranges for Duelist's rig, the Hollow (art/source/blender/duelist_model_v1.py). */
@@ -58,8 +58,8 @@ export const DUELIST_SEGMENTS: ClipSegments = {
   special: { clip: 'DU_dash', startup: [1, 4], active: [4, 10], recovery: [10, 26] },
   parry: { clip: 'DU_parry', active: [1, 12], hold: [12, 26] },
   break: { clip: 'DU_break', active: [1, 14] },
-  dunked: { clip: 'DU_dunked', range: [1, 24] },
-  recover: { clip: 'DU_recover', range: [1, 30] },
+  dunked: { clip: 'DU_dunked', range: [1, 17] },
+  recover: { clip: 'DU_recover', range: [1, 18] },
 };
 
 /** Clip segments for each character with a rigged model. */
@@ -152,18 +152,6 @@ function through(range: Range, progress: number): number {
   return range[0] + (range[1] - range[0]) * t;
 }
 
-/**
- * The dunked clip's timing over the plunge: the hit lands at once, the jackknife (limbs
- * thrown forward around the blow) holds while the fighter is driven down, and it curls
- * up just before the recover clip's wing snaps open. Both rigs key the hit at frame 3, its
- * overshoot at 6 and the curl at 18 of 24.
- */
-function dunkedShape(t: number): number {
-  if (t < 0.15) return (t / 0.15) * 0.2;
-  if (t < 0.8) return 0.2 + ((t - 0.15) / 0.65) * 0.15;
-  return 0.35 + ((Math.min(1, t) - 0.8) / 0.2) * 0.65;
-}
-
 function loopFrame(seconds: number, frames: number): number {
   return 1 + (((seconds * CLIP_FPS) % frames) + frames) % frames;
 }
@@ -212,7 +200,7 @@ export function poseForState(
     case 'recover.recovery': {
       // Dunked for the first part of the recovery arc, then righting into the hover.
       const progress = own.recovering > 0 ? own.recoveryProgress : 1;
-      if (progress < DUNKED_SHARE) return { clip: s.dunked.clip, frame: through(s.dunked.range, dunkedShape(progress / DUNKED_SHARE)) };
+      if (progress < DUNKED_SHARE) return { clip: s.dunked.clip, frame: through(s.dunked.range, progress / DUNKED_SHARE) };
       return { clip: s.recover.clip, frame: through(s.recover.range, (progress - DUNKED_SHARE) / (1 - DUNKED_SHARE)) };
     }
     default:

@@ -63,19 +63,13 @@
   },
   "helpless": {},
   "dunked": {
-    "wing x arm.L": {
-      "frames": "5-9",
-      "sampledFrames": 3,
-      "maxTriangles": 160
-    }
-  },
-  "recover": {
-    "wing x head": {
-      "frames": "13-13",
+    "lance x arm.R": {
+      "frames": "15-15",
       "sampledFrames": 1,
-      "maxTriangles": 22
+      "maxTriangles": 23
     }
   },
+  "recover": {},
   "pose:rest": {},
   "pose:float": {},
   "pose:spread": {},

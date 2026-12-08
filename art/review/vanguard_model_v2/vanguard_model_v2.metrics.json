@@ -66,16 +66,16 @@
       "notes": "launched and tumbling end over end, limbs and wing loose"
     },
     "dunked": {
-      "frames": 24,
+      "frames": 17,
       "fps": 24,
       "loop": false,
-      "notes": "slammed into the well: jackknife on impact, then curled tight"
+      "notes": "gut-punched down the well: folded around the blow, limbs and wing thrown at the dunker, flailing, then tucking"
     },
     "recover": {
-      "frames": 30,
+      "frames": 18,
       "fps": 24,
       "loop": false,
-      "notes": "the wing snaps open to catch him and he rights himself into the hover"
+      "notes": "the wing snaps open to catch him, he drives back up on his thrusters and settles into the hover"
     }
   }
 }

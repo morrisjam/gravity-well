@@ -126,19 +126,14 @@
     "wing.R x pauldron": {
       "frames": "3-3",
       "sampledFrames": 1,
-      "maxTriangles": 36
+      "maxTriangles": 52
     }
   },
   "recover": {
     "wing.R x leg.R": {
-      "frames": "9-29",
-      "sampledFrames": 11,
-      "maxTriangles": 52
-    },
-    "wing.L x leg.L": {
-      "frames": "25-29",
+      "frames": "5-17",
       "sampledFrames": 3,
-      "maxTriangles": 100
+      "maxTriangles": 20
     }
   },
   "wing_cycle": {

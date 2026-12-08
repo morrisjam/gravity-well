@@ -60,16 +60,16 @@
       "notes": "launched and tumbling end over end, wings trailing like torn rags"
     },
     "dunked": {
-      "frames": 24,
+      "frames": 17,
       "fps": 24,
       "loop": false,
-      "notes": "slammed into the well: jackknifed with the wings flung, then curled tight"
+      "notes": "gut-punched down the well: folded around the blow, skull, claws, legs and wings thrown at the dunker, jaw gaping, flailing, then tucking"
     },
     "recover": {
-      "frames": 30,
+      "frames": 18,
       "fps": 24,
       "loop": false,
-      "notes": "the wings crack open, the pinpoints relight and it rights itself"
+      "notes": "the wings crack open, the pinpoints relight, it climbs back out on its thrusters and sinks into the hunch"
     },
     "wing_cycle": {
       "frames": 72,

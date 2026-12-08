@@ -1106,8 +1106,8 @@ FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
     "parry": [{"type": "shield", "start": 2, "end": 24}, {"type": "flare", "frame": 6}],
     "break": [{"type": "shatter", "frame": 3}, {"type": "exposed", "start": 4, "end": 20}],
     "helpless": [{"type": "tumble", "start": 1, "end": 48}, {"type": "exposed", "start": 1, "end": 48}],
-    "dunked": [{"type": "slam", "frame": 3}, {"type": "exposed", "start": 1, "end": 24}],
-    "recover": [{"type": "exposed", "start": 1, "end": 8}, {"type": "unfurl", "frame": 9}, {"type": "trail", "start": 6, "end": 16}],
+    "dunked": [{"type": "slam", "frame": 2}, {"type": "exposed", "start": 1, "end": 17}],
+    "recover": [{"type": "exposed", "start": 1, "end": 3}, {"type": "unfurl", "frame": 4}, {"type": "trail", "start": 5, "end": 14}],
     "wing_cycle": [],
 }
 CHECK_PAIRS: Tuple[Tuple[str, str], ...] = (
@@ -1282,6 +1282,59 @@ UNFURL = body(HUNCH_BODY, {
     "_loc": (0.0, 0.0, 0.04),
 })
 
+# Dunked, as played in game (src/view/fighter3d/dunkMotion.ts): the blow lands in the
+# gut and drives it back down the well. The gut leads; the skull, claws, legs and wings
+# are all thrown forward at the dunker, a V opening toward the blow, jaw gaping, flailing
+# as it falls, then it tucks. Recover: the wings crack open, it climbs back out on its
+# thrusters upright and stretched, then sinks back into the hunch.
+GUT_HIT = body(HUNCH_BODY, {
+    "hips": (6.0, 0.0, 0.0), "spine": (24.0, 0.0, 0.0), "chest": (18.0, 0.0, 0.0), "neck": (16.0, 0.0, 0.0), "head": (-10.0, 0.0, 0.0), "jaw": (-30.0, 0.0, 0.0),
+    "upper_arm.L": (100.0, 0.0, 22.0), "forearm.L": (10.0, 0.0, 0.0), "hand.L": (-10.0, 0.0, 0.0),
+    "upper_arm.R": (88.0, 0.0, -4.0), "forearm.R": (16.0, 0.0, 0.0), "hand.R": (-10.0, 0.0, 0.0),
+    **claws("L", -10.0, 18.0), **claws("R", -10.0, 18.0),
+    "thigh.L": (98.0, 0.0, 12.0), "shin.L": (-8.0, 0.0, 0.0), "foot.L": (-20.0, 0.0, 0.0),
+    "thigh.R": (90.0, 0.0, -10.0), "shin.R": (-20.0, 0.0, 0.0), "foot.R": (-24.0, 0.0, 0.0),
+    "_loc": (0.0, 0.0, -0.08),
+})
+GUT_HIT_PEAK = add_pose(GUT_HIT, {
+    "spine": (6.0, 0.0, 0.0), "head": (8.0, 0.0, 0.0), "jaw": (-6.0, 0.0, 0.0),
+    "upper_arm.L": (12.0, 0.0, 6.0), "upper_arm.R": (12.0, 0.0, 2.0),
+    "thigh.L": (10.0, 0.0, 4.0), "thigh.R": (12.0, 0.0, -4.0),
+})
+GUT_FLAIL_A = add_pose(GUT_HIT, {
+    "upper_arm.L": (22.0, 0.0, 10.0), "forearm.L": (-8.0, 0.0, 0.0), "upper_arm.R": (-4.0, 0.0, 8.0),
+    "thigh.L": (-16.0, 0.0, 0.0), "shin.L": (-18.0, 0.0, 0.0), "thigh.R": (14.0, 0.0, 0.0),
+    "head": (-8.0, 6.0, 4.0), "jaw": (8.0, 0.0, 0.0),
+})
+GUT_FLAIL_B = add_pose(GUT_HIT, {
+    "upper_arm.L": (-12.0, 0.0, -8.0), "upper_arm.R": (18.0, 0.0, 2.0), "forearm.R": (-8.0, 0.0, 0.0),
+    "thigh.L": (12.0, 0.0, 0.0), "thigh.R": (-16.0, 0.0, 0.0), "shin.R": (-16.0, 0.0, 0.0),
+    "head": (6.0, -6.0, -4.0), "jaw": (-6.0, 0.0, 0.0),
+})
+CLIMB = body(HUNCH_BODY, {
+    "hips": (-4.0, 0.0, 0.0), "spine": (-6.0, 0.0, 0.0), "chest": (-8.0, 0.0, 0.0), "neck": (12.0, 0.0, 0.0), "head": (-44.0, 0.0, 0.0), "jaw": (-6.0, 0.0, 0.0),
+    "upper_arm.L": (-26.0, 0.0, 24.0), "forearm.L": (30.0, 0.0, 0.0), "upper_arm.R": (-20.0, 0.0, -24.0), "forearm.R": (34.0, 0.0, 0.0),
+    **claws("L", 20.0), **claws("R", 20.0),
+    "thigh.L": (-8.0, 0.0, 4.0), "shin.L": (-14.0, 0.0, 0.0), "foot.L": (-52.0, 0.0, 0.0),
+    "thigh.R": (-12.0, 0.0, -4.0), "shin.R": (-10.0, 0.0, 0.0), "foot.R": (-54.0, 0.0, 0.0),
+    "_loc": (0.0, 0.0, 0.05),
+})
+# Wings thrown forward and up by the fall, and a second set out of step for the flail.
+WING_FLUNG_AIMS: Dict[str, Vec3] = {
+    "wing_arm": (0.60, 0.25, 0.76),
+    "wing_fore": (0.80, -0.45, 0.40),
+    "wing_finger_1": (0.75, -0.55, 0.36),
+    "wing_finger_2": (0.70, -0.60, -0.10),
+    "wing_finger_3": (0.45, -0.45, -0.77),
+}
+WING_FLUNG_B_AIMS: Dict[str, Vec3] = {
+    "wing_arm": (0.66, 0.30, 0.69),
+    "wing_fore": (0.86, -0.30, 0.42),
+    "wing_finger_1": (0.82, -0.40, 0.40),
+    "wing_finger_2": (0.80, -0.45, -0.05),
+    "wing_finger_3": (0.55, -0.35, -0.76),
+}
+
 # Glide (workshop only): spread and soaring with one slow, heavy beat per loop.
 GLIDE_BODY = body(HUNCH_BODY, {
     "hips": (52.0, 0.0, 0.0), "spine": (8.0, 0.0, 0.0), "chest": (4.0, 0.0, 0.0), "neck": (10.0, 0.0, 0.0), "head": (-56.0, 0.0, 0.0),
@@ -1445,20 +1498,41 @@ def build_clips() -> None:
             notes="heat blows out of every crack, a flat spin with the wings flared, then a stagger",
         ),
         Clip("helpless", 48, tuple(Key(1 + 12 * i, pose, "linear") for i, pose in enumerate(tumble)), loop=True, hover=0.0, notes="launched and tumbling end over end, wings trailing like torn rags"),
+        # The dunk plays these at their own pace: dunked over the plunge, recover over the
+        # climb (0.675 s each of the game's 1.35 s recovery). Reviewed from the dunk view,
+        # turned toward the camera.
         Clip(
             "dunked",
-            24,
-            (Key(1, HUNCH), Key(3, wings(DUNKED_HIT, flare)), Key(6, wings(add_pose(DUNKED_HIT, {"spine": (6.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.04)}), flare)), Key(18, crumpled), Key(24, crumpled)),
+            17,
+            (
+                Key(1, HUNCH),
+                Key(2, wings(GUT_HIT, WING_FLUNG_AIMS), "out"),
+                Key(4, wings(GUT_HIT_PEAK, WING_FLUNG_AIMS)),
+                Key(7, wings(GUT_FLAIL_A, WING_FLUNG_B_AIMS)),
+                Key(10, wings(GUT_FLAIL_B, WING_FLUNG_AIMS)),
+                Key(13, wings(GUT_FLAIL_A, WING_FLUNG_B_AIMS)),
+                Key(17, crumpled),
+            ),
             hover=0.0,
-            snap=1.3,
-            notes="slammed into the well: jackknifed with the wings flung, then curled tight",
+            snap=1.4,
+            camera_azimuth=-30.0,
+            camera_elevation=22.0,
+            notes="gut-punched down the well: folded around the blow, skull, claws, legs and wings thrown at the dunker, jaw gaping, flailing, then tucking",
         ),
         Clip(
             "recover",
-            30,
-            (Key(1, crumpled), Key(9, wings(UNFURL, flare)), Key(17, wings(add_pose(UNFURL, {"hips": (24.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.03)}), half)), Key(30, HUNCH)),
+            18,
+            (
+                Key(1, crumpled),
+                Key(4, wings(UNFURL, flare), "out"),
+                Key(8, wings(CLIMB, flare)),
+                Key(13, wings(add_pose(CLIMB, {"spine": (4.0, 0.0, 0.0), "hips": (8.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.02)}), half)),
+                Key(18, HUNCH),
+            ),
             hover=0.4,
-            notes="the wings crack open, the pinpoints relight and it rights itself",
+            camera_azimuth=-30.0,
+            camera_elevation=22.0,
+            notes="the wings crack open, the pinpoints relight, it climbs back out on its thrusters and sinks into the hunch",
         ),
         Clip(
             "wing_cycle",
