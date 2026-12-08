@@ -10,6 +10,8 @@ import type { StageAtmosphereTokens } from '../stageAtmosphere';
 const DEFAULT_RIM = new THREE.Color().setRGB(0.10, 0.15, 0.28, THREE.LinearSRGBColorSpace);
 /** The well's core on stages without the vortex: the gravity well disc at the arena centre. */
 const FLAT_WELL_POSITION = new THREE.Vector3(0, 0, -16);
+/** How far below the arena plane the stage lies on stages without the vortex. */
+const FLAT_SURFACE_DEPTH = 18;
 const VORTEX_WELL_STRENGTH = 1.0;
 const FLAT_WELL_STRENGTH = 0.5;
 
@@ -31,6 +33,15 @@ export const fighterView = {
   distance: 60,
 };
 
+/**
+ * The stage beneath the fighters: how far below the arena plane its surface lies at a
+ * radius, so a dunked fighter can be driven down into the well without passing through it.
+ * The vortex replaces this with its funnel.
+ */
+export const fighterWell = {
+  surfaceDepth: (_radius: number): number => FLAT_SURFACE_DEPTH,
+};
+
 export function applyStageFighterLighting(tokens: StageAtmosphereTokens): void {
   fighterLighting.keyColor.set(0xffffff).lerp(new THREE.Color(tokens.keyLightColor), 0.35);
   const key = new THREE.Vector3(tokens.keyLightPositionX, tokens.keyLightPositionY, tokens.keyLightPositionZ);
@@ -40,6 +51,7 @@ export function applyStageFighterLighting(tokens: StageAtmosphereTokens): void {
   fighterLighting.rimColor.copy(DEFAULT_RIM).lerp(accent.multiplyScalar(0.45), 0.6);
   const vortex = tokens.backgroundEffectId === 'vortex_v1';
   fighterLighting.wellPosition.copy(FLAT_WELL_POSITION);
+  fighterWell.surfaceDepth = () => FLAT_SURFACE_DEPTH;
   fighterLighting.wellColor.set(tokens.gravityWellEmissive).lerp(new THREE.Color(0xffffff), 0.15)
     .multiplyScalar(vortex ? VORTEX_WELL_STRENGTH : FLAT_WELL_STRENGTH);
 }

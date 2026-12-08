@@ -151,8 +151,10 @@ function updatePlayerMeshes(context: SceneContext, snapshot: RenderSnapshot): vo
   const p2 = snapshot.players.P2;
   ensurePlayerVisual(context, 'P1', p1.characterId, p2.characterId);
   ensurePlayerVisual(context, 'P2', p2.characterId, p1.characterId);
-  const p1Arc = p1.recovering > 0 ? Math.sin(p1.recoveryProgress * Math.PI) : 0;
-  const p2Arc = p2.recovering > 0 ? Math.sin(p2.recoveryProgress * Math.PI) : 0;
+  // Sprites dip and shrink along an arc while dunked; rigged fighters plunge into the well
+  // themselves (riggedFighter.ts).
+  const p1Arc = p1.recovering > 0 && !usesRiggedFighter(p1.characterId) ? Math.sin(p1.recoveryProgress * Math.PI) : 0;
+  const p2Arc = p2.recovering > 0 && !usesRiggedFighter(p2.characterId) ? Math.sin(p2.recoveryProgress * Math.PI) : 0;
   const p1Z = -p1Arc * DUNK_RECOVERY_ARC_DEPTH;
   const p2Z = -p2Arc * DUNK_RECOVERY_ARC_DEPTH;
   const p1Scale = 1 - p1Arc * (1 - DUNK_RECOVERY_MIN_SCALE);

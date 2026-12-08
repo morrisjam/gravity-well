@@ -13,7 +13,9 @@ const BLEND_SECONDS = 0.08;
 const ATTACK_BLEND_SECONDS = 0.04;
 // Matches BREAK_FLASH_SECONDS in the simulation, which drives break.active.
 const BREAK_SECONDS = 0.28;
-const DUNKED_SHARE = 0.45;
+// The dunked clip covers the plunge; the recover clip's wing snaps open as the climb starts
+// (dunkMotion.ts).
+const DUNKED_SHARE = 0.5;
 
 type Range = readonly [number, number];
 
@@ -150,6 +152,18 @@ function through(range: Range, progress: number): number {
   return range[0] + (range[1] - range[0]) * t;
 }
 
+/**
+ * The dunked clip's timing over the plunge: the hit lands at once, the jackknife (limbs
+ * thrown forward around the blow) holds while the fighter is driven down, and it curls
+ * up just before the recover clip's wing snaps open. Both rigs key the hit at frame 3, its
+ * overshoot at 6 and the curl at 18 of 24.
+ */
+function dunkedShape(t: number): number {
+  if (t < 0.15) return (t / 0.15) * 0.2;
+  if (t < 0.8) return 0.2 + ((t - 0.15) / 0.65) * 0.15;
+  return 0.35 + ((Math.min(1, t) - 0.8) / 0.2) * 0.65;
+}
+
 function loopFrame(seconds: number, frames: number): number {
   return 1 + (((seconds * CLIP_FPS) % frames) + frames) % frames;
 }
@@ -198,7 +212,7 @@ export function poseForState(
     case 'recover.recovery': {
       // Dunked for the first part of the recovery arc, then righting into the hover.
       const progress = own.recovering > 0 ? own.recoveryProgress : 1;
-      if (progress < DUNKED_SHARE) return { clip: s.dunked.clip, frame: through(s.dunked.range, progress / DUNKED_SHARE) };
+      if (progress < DUNKED_SHARE) return { clip: s.dunked.clip, frame: through(s.dunked.range, dunkedShape(progress / DUNKED_SHARE)) };
       return { clip: s.recover.clip, frame: through(s.recover.range, (progress - DUNKED_SHARE) / (1 - DUNKED_SHARE)) };
     }
     default:

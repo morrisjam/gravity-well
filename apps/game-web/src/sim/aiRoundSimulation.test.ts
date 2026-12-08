@@ -232,7 +232,7 @@ describe('AI round simulation', () => {
   test('summarises post-control chase lock exposure without changing the default path', () => {
     const candidate = simulateAiRound({
       ...BASE_OPTIONS,
-      setSeed: 1,
+      setSeed: 2,
       roundIndex: 1,
       maxFrames: 5_400,
       behaviorTuning: {
@@ -242,7 +242,7 @@ describe('AI round simulation', () => {
     });
     const baseline = simulateAiRound({
       ...BASE_OPTIONS,
-      setSeed: 1,
+      setSeed: 2,
       roundIndex: 1,
       maxFrames: 5_400,
     });

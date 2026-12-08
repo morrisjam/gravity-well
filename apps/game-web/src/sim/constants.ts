@@ -27,8 +27,10 @@ export const LAUNCH_BASE_POWER = 126;
 export const LAUNCH_CHAIN_BONUS = 34;
 export const LAUNCH_INPUT_INFLUENCE = 0.06;
 export const LAUNCH_HELPLESS_SECONDS = 2;
-export const DUNK_RECOVERY_DURATION_SECONDS = 1.05;
-export const DUNK_RECOVERY_MOVE_SPEED = 42;
+// A dunked fighter is driven down the well and climbs back out over 1.35 s; the speed keeps
+// the distance it travels across the arena what it was at 1.05 s.
+export const DUNK_RECOVERY_DURATION_SECONDS = 1.35;
+export const DUNK_RECOVERY_MOVE_SPEED = 33;
 export const DUNK_RECOVERY_ARC_DEPTH = 10;
 export const DUNK_RECOVERY_MIN_SCALE = 0.62;
 

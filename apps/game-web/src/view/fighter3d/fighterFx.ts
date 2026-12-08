@@ -562,9 +562,10 @@ export class FighterFx {
   /**
    * How the fighter is moving under its own power, set by the match runtime each frame:
    * travel direction in the arena plane, `move` (0..1, a full-speed walk is 1), and
-   * whether it is boosting or super boosting. Drives the thruster jet.
+   * whether it is boosting or super boosting. `lift` (0..1) fires the jet on its own, for
+   * climbing back out of the well. Drives the thruster jet.
    */
-  readonly drive = { direction: new THREE.Vector3(1, 0, 0), move: 0, boost: false, superBoost: false };
+  readonly drive = { direction: new THREE.Vector3(1, 0, 0), move: 0, boost: false, superBoost: false, lift: 0 };
   /**
    * Grows gameplay tells (wind-up, strikes, outcomes) when the camera is far out, so they
    * stay readable. Set by the match runtime; 1 at close range.
@@ -950,7 +951,7 @@ export class FighterFx {
     const boosting = drive.boost || drive.superBoost;
     const exhaust = drive.direction.lengthSq() > 1e-6 ? drive.direction.clone().normalize().negate() : forward.clone().negate();
     const back = this.anchor('fx_chest', new THREE.Vector3()).addScaledVector(exhaust, 0.8 * size);
-    const jetTarget = Math.max(boosting ? 1 : 0.45 * Math.min(1, drive.move), boost);
+    const jetTarget = Math.max(boosting ? 1 : 0.45 * Math.min(1, drive.move), boost, drive.lift);
     this.jetLevel += (jetTarget - this.jetLevel) * Math.min(1, dt * (jetTarget > this.jetLevel ? 30 : 8));
     const power = drive.superBoost ? this.boostScale : 1;
     if (boosting && !this.boosting) {

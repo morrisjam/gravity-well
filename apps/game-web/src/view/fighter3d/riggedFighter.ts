@@ -5,7 +5,8 @@ import { CHARACTER_BY_ID } from '../../sim/characters';
 import { FighterAim } from './aim';
 import { CLIP_SEGMENTS, VANGUARD_SEGMENTS, advanceClipMemory, createClipMemory, phaseTimingsFromMoves, type ClipFrame, type ClipSegments, type PhaseTimings } from './clipMapping';
 import { FIGHTER_CENTRE_HEIGHT, FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
-import { fighterView } from './lighting';
+import { dunkDrive, dunkedClimb, dunkedDepth, dunkedFall } from './dunkMotion';
+import { fighterView, fighterWell } from './lighting';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './outcomes';
 import { resolveFighterPalette, type FighterPalette } from './palettes';
 import { MotionSway, WALK_SPEED } from './sway';
@@ -38,6 +39,19 @@ const READ_DISTANCE = 60;
 const MAX_READ_SCALE = 2.2;
 /** Faster than this between frames is a wrap or a rewind, not movement. */
 const MAX_PLAUSIBLE_SPEED = 220;
+/**
+ * Dunks (see dunkMotion.ts): how deep the dunked fighter is driven into the well (world
+ * units, and never past most of the way to the stage's surface); how far it turns from
+ * side-on toward the camera (enough to put its back to the well while the jackknife still
+ * reads in profile), tips back toward its fall and snaps its head back; and how far the
+ * dunker leans into the screen.
+ */
+const DUNK_DEPTH = 44;
+const DUNK_DEPTH_SHARE = 0.8;
+const DUNKED_TURN = 0.55;
+const DUNKED_TILT = THREE.MathUtils.degToRad(35);
+const DUNKED_SPIN = THREE.MathUtils.degToRad(45);
+const DUNK_DRIVE_TILT = THREE.MathUtils.degToRad(30);
 
 export interface RiggedFighterRuntime {
   readonly node: THREE.Object3D;
@@ -76,6 +90,7 @@ class MatchFighter implements RiggedFighterRuntime {
   private readonly velocity = new THREE.Vector2();
   private readonly ownCentre = new THREE.Vector3();
   private readonly opponentCentre = new THREE.Vector3();
+  private readonly tiltAxis = new THREE.Vector3();
 
   constructor(asset: FighterAsset, characterId: CharacterId, private readonly playerId: PlayerId, palette: FighterPalette) {
     this.rig = new FighterRig(asset, palette);
@@ -120,14 +135,35 @@ class MatchFighter implements RiggedFighterRuntime {
     // Face the opponent wherever they are; attacks aim the lance's thrust at them.
     aim.update(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y, rig.thrustAngle(blend.current.clip), snap, dt, sway.intent.x, sway.intent.y);
     const shown = aim.shown;
-    rig.setFacing(shown.facing, 'mirror', shown.yaw);
-    rig.setRoll(shown.roll);
-    rig.setHeadTurn(shown.headTurn);
+    // Dunked: driven down into the well back first, turned to the camera, tipped toward
+    // its fall and spinning over backward, then righting itself to climb back out.
+    const recovery = own.recovering > 0 ? own.recoveryProgress : 0;
+    const fall = dunkedFall(recovery);
+    const plunge = Math.min(DUNK_DEPTH, DUNK_DEPTH_SHARE * fighterWell.surfaceDepth(Math.hypot(own.pos.x, own.pos.y)));
+    rig.root.position.z = -plunge * dunkedDepth(recovery);
+    rig.setFacing(shown.facing, 'mirror', shown.yaw * (1 - DUNKED_TURN * fall));
+    rig.setRoll(shown.roll + shown.facing * DUNKED_SPIN * fall);
+    rig.setHeadTurn(shown.headTurn * (1 - fall));
+    const travel = velocity.lengthSq() > 1 ? velocity.clone().normalize() : new THREE.Vector2(-own.pos.x, -own.pos.y).normalize();
+    if (fall > 0) {
+      // Rotating the back (away from the camera) toward the travel tips it into the fall.
+      rig.setTilt(this.tiltAxis.set(travel.y, -travel.x, 0), DUNKED_TILT * fall);
+    } else {
+      // The dunker leans its strike down into the well: the thrust toward the opponent
+      // turns into the screen.
+      const lean = dunkDrive(this.hold?.frame ?? blend.current, this.segments);
+      const toward = new THREE.Vector2(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y);
+      if (toward.lengthSq() > 1e-6) toward.normalize();
+      rig.setTilt(this.tiltAxis.set(-toward.y, toward.x, 0), DUNK_DRIVE_TILT * lean);
+    }
     const { intent } = sway;
     rig.setSway((intent.x * rig.forward.x + intent.y * rig.forward.y) * shown.steady, (intent.x * rig.up.x + intent.y * rig.up.y) * shown.steady);
     this.poseWithHitStop(blend, gameTime);
     const { drive } = rig.fx;
-    drive.direction.set(velocity.x, velocity.y, 0);
+    drive.lift = dunkedClimb(recovery);
+    // Climbing out of the well, the thrusters fire down into it.
+    if (drive.lift > 0) drive.direction.set(travel.x * 0.7, travel.y * 0.7, 0.7);
+    else drive.direction.set(velocity.x, velocity.y, 0);
     drive.move = free ? Math.min(1, velocity.length() / WALK_SPEED) : 0;
     drive.boost = own.boostActive;
     drive.superBoost = own.superBoost > 0;

@@ -43,6 +43,7 @@ const SWAY_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
 /** Bones that hold a weapon stay out of the sway, by character. */
 const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R'] };
 const FLASH_COLOUR = new THREE.Color('#ffb020');
+const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
 const PATH_INDEX: Record<TrackPath, number> = { translation: 0, rotation: 1, scale: 2 };
 
 const MODEL_URLS: Record<string, { model: string; cues: string }> = {
@@ -141,6 +142,10 @@ export class FighterRig {
   /** Per attack clip: the lance's angle at impact, measured from the facing direction. */
   private readonly thrustAngles = new Map<string, number>();
   private facingSign = 1;
+  /** Tip out of the arena plane, about an axis in it, applied over the roll. */
+  private readonly tiltAxis = new THREE.Vector3(1, 0, 0);
+  private tilt = 0;
+  private readonly rollTurn = new THREE.Quaternion();
   /** -1 when a 'turn' facing points the model left by yaw, flipping its body-relative turns. */
   private turnSign = 1;
   private roll = 0;
@@ -276,7 +281,21 @@ export class FighterRig {
   /** Roll the whole fighter about its middle, in the arena plane (see aim.ts). */
   setRoll(roll: number): void {
     this.roll = roll;
-    this.aimGroup.rotation.z = roll;
+    this.applyAim();
+  }
+
+  /**
+   * Tip the whole fighter out of the arena plane by `angle` about `axis` (a unit vector in
+   * the plane), on top of its roll: into the well when dunking or being dunked.
+   */
+  setTilt(axis: THREE.Vector3, angle: number): void {
+    this.tiltAxis.copy(axis);
+    this.tilt = angle;
+    this.applyAim();
+  }
+
+  private applyAim(): void {
+    this.aimGroup.quaternion.setFromAxisAngle(this.tiltAxis, this.tilt).multiply(this.rollTurn.setFromAxisAngle(VIEW_AXIS, this.roll));
     this.updateAim();
   }
 
