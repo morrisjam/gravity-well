@@ -51,7 +51,10 @@ const ADDITIVE = {
 
 const drawingBuffer = new THREE.Vector2();
 
-/** Soft additive sparks simulated on the CPU; dead particles shrink to nothing. */
+/**
+ * Soft particles simulated on the CPU; dead particles shrink to nothing. Additive for
+ * sparks and embers; 'normal' blending draws dark ash and smoke.
+ */
 export class ParticleField {
   readonly points: THREE.Points;
   private readonly position: Float32Array;
@@ -69,7 +72,7 @@ export class ParticleField {
   /** Scales emitted sizes, speeds and gravity together, so effects grow with the model. */
   scale = 1;
 
-  constructor(private readonly capacity = 900) {
+  constructor(private readonly capacity = 900, blend: 'add' | 'normal' = 'add') {
     this.position = new Float32Array(capacity * 3);
     this.tint = new Float32Array(capacity * 4);
     this.size = new Float32Array(capacity);
@@ -85,9 +88,11 @@ export class ParticleField {
     geometry.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('tint', new THREE.BufferAttribute(this.tint, 4).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    const normal = blend === 'normal';
     const material = new THREE.ShaderMaterial({
       ...ADDITIVE,
-      uniforms: { uScale: { value: 400 } },
+      blending: normal ? THREE.NormalBlending : THREE.AdditiveBlending,
+      uniforms: { uScale: { value: 400 }, uNormal: { value: normal ? 1 : 0 } },
       vertexShader: `
         attribute float size;
         attribute vec4 tint;
@@ -100,16 +105,19 @@ export class ParticleField {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
+        uniform float uNormal;
         varying vec4 vTint;
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
           float a = smoothstep(1.0, 0.0, d);
-          gl_FragColor = vec4(vTint.rgb * vTint.a * a * a, 1.0);
+          float strength = vTint.a * a * a;
+          // Additive: premultiplied colour. Normal: plain colour with the fade as alpha.
+          gl_FragColor = vec4(vTint.rgb * mix(strength, 1.0, uNormal), mix(1.0, strength, uNormal));
         }`,
     });
     this.points = new THREE.Points(geometry, material);
     this.points.frustumCulled = false;
-    this.points.renderOrder = 10;
+    this.points.renderOrder = normal ? 9 : 10;
     // World-sized sparks: scale point size by the viewport and lens of whichever camera draws them.
     this.points.onBeforeRender = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) => {
       const fov = (camera as THREE.PerspectiveCamera).fov ?? 50;
@@ -290,8 +298,11 @@ export class Ribbon {
 /** Unscaled height of the diamond wall geometry; scaled to the fighter's height. */
 const WALL_HEIGHT = 1.7;
 
-/** Hex-cell energy field: a disc for the guard shield, a tall diamond for the Bastion wall. */
-function energyField(shape: 'disc' | 'diamond', colour: Rgb): THREE.Mesh {
+/**
+ * Energy field: a hex-cell disc for Vanguard's guard shield, a tall hex diamond for the
+ * Bastion wall, or a ragged ember ring for the Hollow's guard.
+ */
+function energyField(shape: 'disc' | 'diamond' | 'ring', colour: Rgb): THREE.Mesh {
   const geometry = shape === 'disc' ? new THREE.CircleGeometry(1, 64) : new THREE.PlaneGeometry(1.1, WALL_HEIGHT, 1, 1);
   const material = new THREE.ShaderMaterial({
     ...ADDITIVE,
@@ -301,7 +312,7 @@ function energyField(shape: 'disc' | 'diamond', colour: Rgb): THREE.Mesh {
       uOpacity: { value: 0 },
       uFlare: { value: 0 },
       uTime: { value: 0 },
-      uShape: { value: shape === 'disc' ? 0 : 1 },
+      uShape: { value: shape === 'disc' ? 0 : shape === 'diamond' ? 1 : 2 },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -329,6 +340,17 @@ function energyField(shape: 'disc' | 'diamond', colour: Rgb): THREE.Mesh {
       }
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
+        if (uShape > 1.5) {
+          // Ragged ember ring: a burning band with torn, flickering gaps and a faint core.
+          float rr = length(p);
+          float angle = atan(p.y, p.x);
+          float band = smoothstep(0.58, 0.76, rr) * (1.0 - smoothstep(0.84, 0.99, rr));
+          float torn = smoothstep(-0.15, 0.55, sin(angle * 7.0 + uTime * 4.0) * sin(angle * 3.0 - uTime * 2.6 + rr * 6.0));
+          float glow = (band * (0.35 + 0.65 * torn) + 0.06 * (1.0 - rr) + uFlare * band) * uOpacity * (1.0 - smoothstep(0.98, 1.0, rr));
+          vec3 hot = mix(uColor, vec3(1.0, 0.92, 0.8), clamp(band * torn * 0.45 + uFlare * 0.6, 0.0, 1.0));
+          gl_FragColor = vec4(hot * glow, 1.0);
+          return;
+        }
         // Disc: radial distance. Diamond: Manhattan distance, so the edge is a rhombus.
         float r = mix(length(p), abs(p.x) + abs(p.y), uShape);
         float cells = smoothstep(0.40, 0.49, hexDistance(hexCell(vUv * vec2(7.0, 7.0 * (1.0 + 0.55 * uShape)))));
@@ -421,6 +443,21 @@ interface Flash {
 
 const SCREEN_NORMAL = new THREE.Vector3(0, 0, 1);
 
+/** How a character's effects read: Vanguard's clean energy, or the Hollow's embers and ash. */
+export interface FxStyle {
+  /** Guard field: Vanguard's hex disc, or a ragged ember ring. */
+  guard: 'hex' | 'ember';
+  /** Dark ash and smoke alongside the sparks. */
+  ash: boolean;
+}
+
+export const DEFAULT_FX_STYLE: FxStyle = { guard: 'hex', ash: false };
+/**
+ * The Hollow's ash, drawn with normal blending. Lighter than the proposal's #3b3431 so it
+ * still reads against the dark arena.
+ */
+const ASH: Rgb = [0.38, 0.34, 0.31];
+
 const random = (min: number, max: number): number => min + Math.random() * (max - min);
 const jitter = (scale: number): THREE.Vector3 => new THREE.Vector3(random(-1, 1), random(-1, 1), random(-1, 1)).multiplyScalar(scale);
 
@@ -487,8 +524,11 @@ export class FighterFx {
   private emberClock = 0;
   private readonly toView = new THREE.Vector3();
 
+  /** Dark ash and smoke, for styles that use it. */
+  private readonly ash: ParticleField | null;
+
   /** `baseSize` scales every effect with the model; 1 suits a 3.1 scale fighter. */
-  constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette, private readonly baseSize = 1) {
+  constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette, private readonly baseSize = 1, private readonly style: FxStyle = DEFAULT_FX_STYLE) {
     this.colours = fxColoursFromPalette(palette);
     const { main, hot, ember } = this.colours;
     const size = baseSize;
@@ -497,7 +537,9 @@ export class FighterFx {
     this.wingTrail = new Ribbon(30, 0.55 * size, 0.7, main);
     this.footTrails = [new Ribbon(18, 0.34 * size, 0.3, ember), new Ribbon(18, 0.34 * size, 0.3, ember)];
     this.comet = new Ribbon(26, 1.2 * size, 0.5, hot);
-    this.shield = energyField('disc', main);
+    this.shield = energyField(style.guard === 'ember' ? 'ring' : 'disc', main);
+    this.ash = style.ash ? new ParticleField(600, 'normal') : null;
+    if (this.ash) this.group.add(this.ash.points);
     this.wall = energyField('diamond', main);
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
     this.group.name = 'fighter-fx';
@@ -566,6 +608,18 @@ export class FighterFx {
     }
   }
 
+  /** Dark ash: lingers and drifts; `gravity` > 0 falls, < 0 rises like smoke. */
+  private puffAsh(at: THREE.Vector3, velocity: THREE.Vector3, life: number, size: number, gravity = -0.3): void {
+    this.ash?.emit(at, velocity, life, size * 1.3 * this.readScale, ASH, ASH, 1.4, gravity);
+  }
+
+  private ashBurst(at: THREE.Vector3, count: number, speed: [number, number]): void {
+    if (!this.ash) return;
+    for (let i = 0; i < count; i += 1) {
+      this.puffAsh(at.clone().add(jitter(0.3 * this.size)), jitter(1).normalize().multiplyScalar(random(...speed)), random(0.7, 1.3), random(0.7, 1.3));
+    }
+  }
+
   /** A bright bloom that swells and fades: the frame of contact. */
   private flash(at: THREE.Vector3, size: number, life: number): void {
     const flash = this.flashes.find((candidate) => candidate.age >= candidate.life) ?? this.flashes[0];
@@ -611,6 +665,7 @@ export class FighterFx {
     const struck = (cometSeconds: number, count: number): void => {
       this.flash(chest, 5 * s, 0.22);
       this.burst(chest, count, [8, 20], away.clone().multiplyScalar(0.7), 8);
+      this.ashBurst(chest, Math.round(count * 0.3), [2, 6]);
       this.cometTime = cometSeconds;
     };
     switch (kind) {
@@ -661,6 +716,7 @@ export class FighterFx {
         this.shockwave(own, SCREEN_NORMAL, 9 * s, 0.4);
         this.shockwave(own, SCREEN_NORMAL, 5 * s, 0.25);
         this.burst(own, 90, [14, 30]);
+        this.ashBurst(own, 30, [3, 8]);
         this.exposure = 0;
         this.cometTime = 0;
         this.shake = Math.max(this.shake, 0.5);
@@ -698,6 +754,7 @@ export class FighterFx {
   /** Drop every transient effect, for rewinds and seeks. */
   reset(): void {
     this.particles.clear();
+    this.ash?.clear();
     for (const trail of [this.lanceTrail, this.wingTrail, ...this.footTrails]) trail.clear();
     for (const wave of this.shockwaves) wave.age = wave.life;
     this.shieldOpacity = 0;
@@ -721,6 +778,7 @@ export class FighterFx {
     this.elapsed += dt;
     const { toView, size } = this;
     this.particles.scale = size;
+    if (this.ash) this.ash.scale = size;
     for (const ribbon of [this.lanceTrail, this.wingTrail, ...this.footTrails, this.comet]) ribbon.scale = this.viewScale;
     const { main, hot, ember } = this.colours;
     if (clip !== this.previousClip) {
@@ -772,6 +830,8 @@ export class FighterFx {
     if (exposure > 0.3 && Math.random() < dt * 10 * exposure) {
       const seam = this.anchor(Math.random() < 0.5 ? 'fx_chest' : 'fx_back', new THREE.Vector3()).add(jitter(0.5 * size));
       this.particles.emit(seam, new THREE.Vector3(random(-0.6, 0.6), -random(0.5, 2), random(-0.3, 0.3)), random(0.5, 0.9), random(0.2, 0.32), ember, ember, 1.2, 3);
+      // A cooling Hollow sheds ash.
+      this.puffAsh(seam, new THREE.Vector3(random(-0.4, 0.4), -random(0.2, 0.8), random(-0.2, 0.2)), random(0.9, 1.4), random(0.5, 0.8), 1.2);
     }
     // Wind-up tell: light converges into the lance tip from around the fighter.
     if (charge > 0.1) {
@@ -791,6 +851,7 @@ export class FighterFx {
       for (let i = 0; i < 3; i += 1) {
         this.particles.emit(tip, shaft.clone().multiplyScalar(-random(5, 11)).add(jitter(2)), random(0.15, 0.3), random(0.3, 0.6), hot, ember, 4);
       }
+      if (Math.random() < 0.6) this.puffAsh(tip, shaft.clone().multiplyScalar(-random(1, 3)).add(jitter(0.6)), random(0.4, 0.7), random(0.5, 0.8));
     }
 
     // Wing lift, glide and tumble: a trail off the leading feather and loose sparks.
@@ -819,6 +880,9 @@ export class FighterFx {
       // far-side wingtip trail is hidden behind the body.
       const streak = Math.max(boost, (strength.trail ?? 0) * 0.45);
       footTrail.update(dt, this.anchor(i === 0 ? 'fx_foot_l' : 'fx_foot_r', new THREE.Vector3()), streak > 0.1, viewPosition, streak, travel);
+    }
+    if (boost > 0.2 && this.ash && Math.random() < 0.7) {
+      this.puffAsh(back.clone().add(jitter(0.3 * size)), forward.clone().multiplyScalar(-random(2, 5)).add(jitter(0.8)), random(0.6, 1.0), random(0.8, 1.4));
     }
     if (boost > 0.2) {
       const power = this.boostScale;
@@ -881,6 +945,7 @@ export class FighterFx {
     }
 
     this.particles.update(dt);
+    this.ash?.update(dt);
     this.rimFlash = Math.max(this.rimFlash - dt * 3.5, thrust * 0.45, boost * 0.25);
     this.shake = Math.max(0, this.shake - dt * 2.5);
   }
@@ -927,6 +992,7 @@ export class FighterFx {
       // Guard broken: shards burst off the chest, thrown back from the facing.
       const chest = this.anchor('fx_chest', new THREE.Vector3());
       this.burst(chest, 40, [5, 12], forward.clone().multiplyScalar(-0.8).addScaledVector(up, 0.3), 8);
+      this.ashBurst(chest, 18, [1, 4]);
       this.shockwave(chest, forward.clone().add(new THREE.Vector3(0, 0, 0.6)).normalize(), 2.6, 0.28);
       this.rimFlash = 0.9;
       this.shake = 0.3;
@@ -936,6 +1002,7 @@ export class FighterFx {
       this.shockwave(chest, up, 4.6, 0.45);
       this.shockwave(chest, new THREE.Vector3(0, 0, 1), 2.4, 0.3);
       this.burst(chest, 60, [6, 18], up.clone().multiplyScalar(-0.9), 10);
+      this.ashBurst(chest, 24, [2, 5]);
       this.rimFlash = 1;
       this.shake = 0.45;
     } else if (type === 'unfurl') {

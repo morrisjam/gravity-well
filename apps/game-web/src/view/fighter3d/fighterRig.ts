@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FighterFx, type FxTimeline } from './fighterFx';
+import { DEFAULT_FX_STYLE, FighterFx, type FxStyle, type FxTimeline } from './fighterFx';
 import { FighterMaterials, isOutlined } from './toonMaterials';
 import type { FighterPalette } from './palettes';
 import { CLIP_FPS, type ClipFrame } from './clipMapping';
@@ -34,7 +34,13 @@ const MODEL_URLS: Record<string, { model: string; cues: string }> = {
 /** Characters with a rigged model, in roster order. */
 export const RIGGED_MODEL_IDS: readonly string[] = Object.keys(MODEL_URLS);
 
+/** Effect styles by character: the Hollow (Duelist) burns and sheds ash. */
+const FX_STYLES: Readonly<Record<string, FxStyle>> = {
+  duelist: { guard: 'ember', ash: true },
+};
+
 export interface FighterAsset {
+  characterId: string;
   data: FighterGlbData;
   timeline: FxTimeline;
   /** Per clip: track lookup by node * 3 + path, for blending two clips. */
@@ -58,7 +64,7 @@ export function loadFighterAsset(characterId: string): Promise<FighterAsset> {
       for (const clip of data.clips.values()) {
         trackIndex.set(clip.name, new Map(clip.tracks.map((track) => [track.node * 3 + PATH_INDEX[track.path], track])));
       }
-      return { data, timeline, trackIndex };
+      return { characterId, data, timeline, trackIndex };
     });
     pending.catch(() => assets.delete(characterId));
     assets.set(characterId, pending);
@@ -162,7 +168,7 @@ export class FighterRig {
     this.aimGroup.position.y = FIGHTER_CENTRE_HEIGHT;
     this.aimGroup.add(this.facingGroup);
     this.root.add(this.aimGroup);
-    this.fx = new FighterFx(this.model, asset.timeline, palette, FX_SIZE);
+    this.fx = new FighterFx(this.model, asset.timeline, palette, FX_SIZE, FX_STYLES[asset.characterId] ?? DEFAULT_FX_STYLE);
     this.setFacing(1);
     this.measureThrusts();
   }
