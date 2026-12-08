@@ -7,6 +7,13 @@
       "maxTriangles": 134
     }
   },
+  "boost": {
+    "lance x arm.R": {
+      "frames": "1-23",
+      "sampledFrames": 12,
+      "maxTriangles": 43
+    }
+  },
   "parry": {
     "wing x arm.L": {
       "frames": "3-37",
@@ -52,6 +59,9 @@
   "pose:wall": {},
   "pose:glide": {
     "wing x torso": 110
+  },
+  "pose:boost": {
+    "lance x arm.R": 35
   },
   "pose:launch_chamber": {},
   "pose:launch_extend": {

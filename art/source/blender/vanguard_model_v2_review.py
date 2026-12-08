@@ -25,7 +25,7 @@ LIGHT_BG = (106, 117, 144)
 DARK_BG = (20, 26, 42)
 LABEL_LIGHT = (232, 236, 244)
 LABEL_DARK = (205, 212, 226)
-CLIP_NAMES = ("idle", "glide", "launch", "parry", "dunk", "wing_cycle")
+CLIP_NAMES = ("idle", "glide", "boost", "launch", "parry", "dunk", "wing_cycle")
 
 
 def font(size: int) -> ImageFont.ImageFont:
@@ -130,7 +130,7 @@ def main() -> None:
         title="Wing states: half cape, spread for flight, guard wrapped over the forearm, wall extended forward",
         scale=0.6,
     ).save(REVIEW_DIR / "wing_states.png")
-    pose_names = ("float", "spread", "guard", "wall", "glide", "launch_chamber", "launch_extend", "dunk_chamber", "dunk_thrust")
+    pose_names = ("float", "spread", "guard", "wall", "glide", "boost", "launch_chamber", "launch_extend", "dunk_chamber", "dunk_thrust")
     grid(
         [(POSES_DIR / f"{name}_{view}.png", f"{name} {view}") for view in ("game", "front", "left") for name in pose_names],
         len(pose_names),

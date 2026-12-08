@@ -17,6 +17,12 @@
       "loop": true,
       "notes": "soaring glide loop, wing held out flat like a bird, no flapping"
     },
+    "boost": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "powered dash loop, wing swept back tight, buffeting at speed"
+    },
     "parry": {
       "frames": 40,
       "fps": 24,

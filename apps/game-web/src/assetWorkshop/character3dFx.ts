@@ -1,0 +1,572 @@
+import * as THREE from 'three';
+
+// Real-time effects for the 3D character workshop. Effects attach to fx_* anchor nodes
+// exported with the rig and fire from the per-clip cue timeline written by
+// art/source/blender/vanguard_model_v2.py, so they stay in step with the animation.
+
+export interface FxCue {
+  type: string;
+  frame?: number;
+  start?: number;
+  end?: number;
+}
+
+export interface FxTimeline {
+  fps: number;
+  clips: Record<string, FxCue[]>;
+}
+
+// Raw sRGB values for the custom additive shaders, which write colour unconverted.
+type Rgb = readonly [number, number, number];
+const AMBER: Rgb = [1.0, 0.69, 0.13];
+const HOT: Rgb = [1.0, 0.93, 0.62];
+const EMBER: Rgb = [1.0, 0.45, 0.1];
+
+const ADDITIVE = {
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+};
+
+function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+/** Soft additive sparks simulated on the CPU; dead particles shrink to nothing. */
+export class ParticleField {
+  readonly points: THREE.Points;
+  private readonly position: Float32Array;
+  private readonly tint: Float32Array;
+  private readonly size: Float32Array;
+  private readonly velocity: Float32Array;
+  private readonly life: Float32Array;
+  private readonly maxLife: Float32Array;
+  private readonly baseSize: Float32Array;
+  private readonly colourA: Float32Array;
+  private readonly colourB: Float32Array;
+  private readonly drag: Float32Array;
+  private readonly gravity: Float32Array;
+  private cursor = 0;
+
+  constructor(private readonly capacity = 1600) {
+    this.position = new Float32Array(capacity * 3);
+    this.tint = new Float32Array(capacity * 4);
+    this.size = new Float32Array(capacity);
+    this.velocity = new Float32Array(capacity * 3);
+    this.life = new Float32Array(capacity);
+    this.maxLife = new Float32Array(capacity).fill(1);
+    this.baseSize = new Float32Array(capacity);
+    this.colourA = new Float32Array(capacity * 3);
+    this.colourB = new Float32Array(capacity * 3);
+    this.drag = new Float32Array(capacity);
+    this.gravity = new Float32Array(capacity);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('tint', new THREE.BufferAttribute(this.tint, 4).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    const material = new THREE.ShaderMaterial({
+      ...ADDITIVE,
+      uniforms: { uScale: { value: 400 } },
+      vertexShader: `
+        attribute float size;
+        attribute vec4 tint;
+        uniform float uScale;
+        varying vec4 vTint;
+        void main() {
+          vTint = tint;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = size * uScale / max(0.001, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        varying vec4 vTint;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float a = smoothstep(1.0, 0.0, d);
+          gl_FragColor = vec4(vTint.rgb * vTint.a * a * a, 1.0);
+        }`,
+    });
+    this.points = new THREE.Points(geometry, material);
+    this.points.frustumCulled = false;
+  }
+
+  emit(at: THREE.Vector3, velocity: THREE.Vector3, life: number, size: number, from: Rgb, to: Rgb = from, drag = 2, gravity = 0): void {
+    const i = this.cursor;
+    this.cursor = (this.cursor + 1) % this.capacity;
+    this.position.set([at.x, at.y, at.z], i * 3);
+    this.velocity.set([velocity.x, velocity.y, velocity.z], i * 3);
+    this.life[i] = life;
+    this.maxLife[i] = life;
+    this.baseSize[i] = size;
+    this.colourA.set(from, i * 3);
+    this.colourB.set(to, i * 3);
+    this.drag[i] = drag;
+    this.gravity[i] = gravity;
+  }
+
+  update(dt: number, camera: THREE.PerspectiveCamera, viewportHeight: number): void {
+    (this.points.material as THREE.ShaderMaterial).uniforms.uScale.value =
+      viewportHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+    for (let i = 0; i < this.capacity; i += 1) {
+      if (this.life[i] <= 0) {
+        this.size[i] = 0;
+        this.tint[i * 4 + 3] = 0;
+        continue;
+      }
+      this.life[i] -= dt;
+      const damping = Math.exp(-this.drag[i] * dt);
+      for (let c = 0; c < 3; c += 1) {
+        this.velocity[i * 3 + c] *= damping;
+        this.position[i * 3 + c] += this.velocity[i * 3 + c] * dt;
+      }
+      this.velocity[i * 3 + 1] -= this.gravity[i] * dt;
+      const t = Math.max(0, this.life[i] / this.maxLife[i]);
+      for (let c = 0; c < 3; c += 1) {
+        this.tint[i * 4 + c] = this.colourB[i * 3 + c] + (this.colourA[i * 3 + c] - this.colourB[i * 3 + c]) * t;
+      }
+      this.tint[i * 4 + 3] = Math.pow(t, 1.2);
+      this.size[i] = this.baseSize[i] * (0.4 + 0.6 * t);
+    }
+    const geometry = this.points.geometry;
+    geometry.attributes.position.needsUpdate = true;
+    geometry.attributes.tint.needsUpdate = true;
+    geometry.attributes.size.needsUpdate = true;
+  }
+}
+
+/** Camera-facing additive ribbon that trails a moving point and fades with age. */
+export class Ribbon {
+  readonly mesh: THREE.Mesh;
+  private readonly points: { at: THREE.Vector3; age: number }[] = [];
+  private readonly position: Float32Array;
+  private readonly alpha: Float32Array;
+
+  constructor(private readonly segments: number, private readonly width: number, private readonly maxAge: number, colour: Rgb) {
+    this.position = new Float32Array(segments * 2 * 3);
+    this.alpha = new Float32Array(segments * 2);
+    const edge = new Float32Array(segments * 2);
+    const index: number[] = [];
+    for (let i = 0; i < segments; i += 1) {
+      edge[i * 2] = 0;
+      edge[i * 2 + 1] = 1;
+      if (i < segments - 1) {
+        const a = i * 2;
+        index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('edge', new THREE.BufferAttribute(edge, 1));
+    geometry.setIndex(index);
+    const material = new THREE.ShaderMaterial({
+      ...ADDITIVE,
+      side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Vector3(...colour) } },
+      vertexShader: `
+        attribute float alpha;
+        attribute float edge;
+        varying float vAlpha;
+        varying float vEdge;
+        void main() {
+          vAlpha = alpha;
+          vEdge = edge;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying float vAlpha;
+        varying float vEdge;
+        void main() {
+          float across = 1.0 - pow(abs(vEdge * 2.0 - 1.0), 2.0);
+          vec3 core = mix(uColor, vec3(1.0, 0.96, 0.8), across * across * 0.6);
+          gl_FragColor = vec4(core * vAlpha * across, 1.0);
+        }`,
+    });
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.frustumCulled = false;
+  }
+
+  /**
+   * Advance ages, add the anchor's position while emitting, then rebuild the strip.
+   * `drift` carries old points backward, standing in for the fighter's own travel when
+   * the fighter is held in place (in a match the game moves the fighter instead).
+   */
+  update(dt: number, at: THREE.Vector3, emitting: boolean, camera: THREE.Camera, strength = 1, drift?: THREE.Vector3): void {
+    for (const point of this.points) {
+      point.age += dt;
+      if (drift) point.at.addScaledVector(drift, dt);
+    }
+    while (this.points.length && this.points[this.points.length - 1].age > this.maxAge) this.points.pop();
+    if (emitting) this.points.unshift({ at: at.clone(), age: 0 });
+    if (this.points.length > this.segments) this.points.length = this.segments;
+    const toCamera = new THREE.Vector3();
+    const tangent = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    for (let i = 0; i < this.segments; i += 1) {
+      const point = this.points[Math.min(i, this.points.length - 1)];
+      if (!point || i >= this.points.length) {
+        this.alpha[i * 2] = 0;
+        this.alpha[i * 2 + 1] = 0;
+        const anchor = point?.at ?? at;
+        this.position.set([anchor.x, anchor.y, anchor.z, anchor.x, anchor.y, anchor.z], i * 6);
+        continue;
+      }
+      const next = this.points[Math.min(i + 1, this.points.length - 1)].at;
+      const previous = this.points[Math.max(i - 1, 0)].at;
+      tangent.subVectors(previous, next);
+      if (tangent.lengthSq() < 1e-8) tangent.set(1, 0, 0);
+      toCamera.subVectors(camera.position, point.at);
+      side.crossVectors(tangent, toCamera).normalize();
+      const fade = 1 - point.age / this.maxAge;
+      const taper = 1 - i / this.segments;
+      const halfWidth = this.width * 0.5 * fade * (0.35 + 0.65 * taper);
+      this.position.set([
+        point.at.x - side.x * halfWidth, point.at.y - side.y * halfWidth, point.at.z - side.z * halfWidth,
+        point.at.x + side.x * halfWidth, point.at.y + side.y * halfWidth, point.at.z + side.z * halfWidth,
+      ], i * 6);
+      const alpha = Math.max(0, fade * taper * strength);
+      this.alpha[i * 2] = alpha;
+      this.alpha[i * 2 + 1] = alpha;
+    }
+    const geometry = this.mesh.geometry;
+    geometry.attributes.position.needsUpdate = true;
+    geometry.attributes.alpha.needsUpdate = true;
+  }
+}
+
+/** Hex-cell energy field: a disc for the guard shield, a tall panel for the wall. */
+function energyField(shape: 'disc' | 'panel'): THREE.Mesh {
+  const geometry = shape === 'disc' ? new THREE.CircleGeometry(1, 64) : new THREE.PlaneGeometry(1, 1.6, 1, 1);
+  const material = new THREE.ShaderMaterial({
+    ...ADDITIVE,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uColor: { value: new THREE.Vector3(...AMBER) },
+      uOpacity: { value: 0 },
+      uFlare: { value: 0 },
+      uTime: { value: 0 },
+      uShape: { value: shape === 'disc' ? 0 : 1 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uFlare;
+      uniform float uTime;
+      uniform float uShape;
+      varying vec2 vUv;
+      float hexDistance(vec2 p) {
+        p = abs(p);
+        return max(dot(p, normalize(vec2(1.0, 1.73))), p.x);
+      }
+      vec2 hexCell(vec2 uv) {
+        vec2 r = vec2(1.0, 1.73);
+        vec2 h = r * 0.5;
+        vec2 a = mod(uv, r) - h;
+        vec2 b = mod(uv - h, r) - h;
+        return dot(a, a) < dot(b, b) ? a : b;
+      }
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = mix(length(p), max(abs(p.x), abs(p.y)), uShape);
+        float cells = smoothstep(0.40, 0.49, hexDistance(hexCell(vUv * vec2(7.0, 7.0 * (1.0 + 0.6 * uShape)))));
+        float rim = smoothstep(0.78, 0.98, r);
+        float wave = 0.5 + 0.5 * sin(uTime * 7.0 - r * 10.0);
+        float a = 0.05 + cells * (0.16 + 0.18 * wave) + rim * 0.85 + uFlare * (0.5 + 0.5 * (1.0 - r));
+        a *= uOpacity * (1.0 - smoothstep(0.98, 1.0, r));
+        vec3 colour = mix(uColor, vec3(1.0, 0.95, 0.75), clamp(rim * 0.5 + uFlare * 0.7, 0.0, 1.0));
+        gl_FragColor = vec4(colour * a, 1.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.visible = false;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+let glowTexture: THREE.Texture | null = null;
+function radialGlow(): THREE.Texture {
+  if (glowTexture) return glowTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext('2d')!;
+  const gradient = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, 64, 64);
+  glowTexture = new THREE.CanvasTexture(canvas);
+  return glowTexture;
+}
+
+function glowSprite(colour: string, opacity: number): THREE.Sprite {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialGlow(),
+    color: new THREE.Color(colour),
+    opacity,
+    ...ADDITIVE,
+  }));
+  sprite.frustumCulled = false;
+  return sprite;
+}
+
+interface Shockwave {
+  mesh: THREE.Mesh;
+  age: number;
+  life: number;
+  size: number;
+}
+
+const random = (min: number, max: number): number => min + Math.random() * (max - min);
+const jitter = (scale: number): THREE.Vector3 => new THREE.Vector3(random(-1, 1), random(-1, 1), random(-1, 1)).multiplyScalar(scale);
+
+/** Window strength for a cue: 0 outside, easing in over two frames and out over three. */
+function windowStrength(cue: FxCue, frame: number): number {
+  if (cue.start === undefined || cue.end === undefined) return 0;
+  if (frame < cue.start - 2 || frame > cue.end + 3) return 0;
+  const rise = THREE.MathUtils.clamp((frame - (cue.start - 2)) / 2, 0, 1);
+  const fall = THREE.MathUtils.clamp(((cue.end + 3) - frame) / 3, 0, 1);
+  return Math.min(rise, fall);
+}
+
+function crossed(cueFrame: number, previous: number, current: number): boolean {
+  return current >= previous ? previous < cueFrame && cueFrame <= current : cueFrame > previous || cueFrame <= current;
+}
+
+/**
+ * Effects for one fighter. Each frame: place glows on anchors, evaluate the clip's
+ * cue windows and one-shot cues, and report a rim flash and camera shake for the
+ * renderer to apply.
+ */
+export class FighterFx {
+  readonly group = new THREE.Group();
+  readonly bladeLight = new THREE.PointLight(0xffb020, 2, 9, 2);
+  rimFlash = 0;
+  shake = 0;
+  private readonly anchors = new Map<string, THREE.Object3D>();
+  private readonly eyeGlows = [glowSprite('#ffc23a', 0.9), glowSprite('#ffc23a', 0.9)];
+  private readonly bladeGlow = glowSprite('#ffb020', 0.85);
+  private readonly backGlow = glowSprite('#ff9a1a', 0);
+  private readonly lanceTrail = new Ribbon(14, 0.5, 0.16, HOT);
+  private readonly wingTrail = new Ribbon(30, 0.55, 0.7, AMBER);
+  private readonly footTrails = [new Ribbon(18, 0.34, 0.3, EMBER), new Ribbon(18, 0.34, 0.3, EMBER)];
+  private readonly shield = energyField('disc');
+  private readonly wall = energyField('panel');
+  private readonly shockwaves: Shockwave[] = [];
+  private shieldOpacity = 0;
+  private wallOpacity = 0;
+  private flare = 0;
+  private previousFrame = 0;
+  private previousClip = '';
+  private elapsed = 0;
+  private emberClock = 0;
+  private readonly temp = {
+    a: new THREE.Vector3(),
+    b: new THREE.Vector3(),
+    c: new THREE.Vector3(),
+    forward: new THREE.Vector3(),
+    toCamera: new THREE.Vector3(),
+  };
+
+  constructor(model: THREE.Object3D, private readonly particles: ParticleField, private readonly timeline: FxTimeline) {
+    model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
+    for (const sprite of [...this.eyeGlows, this.bladeGlow, this.backGlow]) this.group.add(sprite);
+    this.group.add(this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.shield, this.wall);
+    for (let i = 0; i < 4; i += 1) {
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.93, 1, 72),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc23a'), side: THREE.DoubleSide, ...ADDITIVE, opacity: 0 }),
+      );
+      mesh.visible = false;
+      this.group.add(mesh);
+      this.shockwaves.push({ mesh, age: 1, life: 1, size: 1 });
+    }
+  }
+
+  private anchor(name: string, target: THREE.Vector3): THREE.Vector3 {
+    const node = this.anchors.get(name);
+    return node ? node.getWorldPosition(target) : target.set(0, 0, 0);
+  }
+
+  private shockwave(at: THREE.Vector3, normal: THREE.Vector3, size: number, life: number): void {
+    const wave = this.shockwaves.find((candidate) => candidate.age >= candidate.life) ?? this.shockwaves[0];
+    wave.age = 0;
+    wave.life = life;
+    wave.size = size;
+    wave.mesh.position.copy(at);
+    wave.mesh.lookAt(at.clone().add(normal));
+    wave.mesh.visible = true;
+  }
+
+  setVisible(visible: boolean): void {
+    this.group.visible = visible;
+    this.bladeLight.visible = visible;
+    if (!visible) {
+      this.rimFlash = 0;
+      this.shake = 0;
+    }
+  }
+
+  update(dt: number, clip: string, frame: number, facing: number, camera: THREE.Camera): void {
+    this.elapsed += dt;
+    const { a, b, c, forward, toCamera } = this.temp;
+    forward.set(facing, 0, 0);
+    if (clip !== this.previousClip) {
+      this.previousClip = clip;
+      this.previousFrame = frame;
+    }
+    const cues = this.timeline.clips[clip] ?? [];
+    const strength: Record<string, number> = {};
+    for (const cue of cues) {
+      if (cue.frame !== undefined) {
+        if (crossed(cue.frame, this.previousFrame, frame)) this.fire(cue.type);
+      } else {
+        strength[cue.type] = Math.max(strength[cue.type] ?? 0, windowStrength(cue, frame));
+      }
+    }
+    this.previousFrame = frame;
+    const thrust = strength.thrust ?? 0;
+    const boost = strength.boost ?? 0;
+
+    // Always-on glows: eyes, blade tip and a warm light from the energy blade.
+    const tip = this.anchor('fx_lance_tip', a);
+    const flicker = 0.85 + 0.15 * Math.sin(this.elapsed * 31) * Math.sin(this.elapsed * 17);
+    this.bladeGlow.position.copy(tip);
+    this.bladeGlow.scale.setScalar((1.2 + thrust * 1.4 + this.flare * 0.6) * flicker);
+    this.bladeLight.position.copy(tip);
+    this.bladeLight.intensity = (2.2 + thrust * 7 + this.rimFlash * 6) * flicker;
+    this.anchor('fx_eye_l', this.eyeGlows[0].position);
+    this.anchor('fx_eye_r', this.eyeGlows[1].position);
+    for (const eye of this.eyeGlows) eye.scale.setScalar(0.5 + 0.05 * Math.sin(this.elapsed * 3));
+    this.emberClock += dt;
+    if (this.emberClock > 0.09) {
+      this.emberClock = 0;
+      this.particles.emit(tip, new THREE.Vector3(random(-0.4, 0.4), random(0.4, 1.2), random(-0.4, 0.4)), random(0.4, 0.8), random(0.25, 0.45), AMBER, EMBER, 1.5, -0.6);
+    }
+
+    // Lance thrust: a hot streak behind the tip and sparks thrown back along the shaft.
+    const butt = this.anchor('fx_lance_butt', b);
+    const shaft = c.subVectors(tip, butt).normalize();
+    this.lanceTrail.update(dt, tip, thrust > 0.2, camera, thrust);
+    if (thrust > 0.2) {
+      for (let i = 0; i < 3; i += 1) {
+        this.particles.emit(tip, shaft.clone().multiplyScalar(-random(5, 11)).add(jitter(2)), random(0.15, 0.3), random(0.3, 0.6), HOT, EMBER, 4);
+      }
+    }
+
+    // Wing lift and glide: a trail off the leading feather and a downdraft of sparks.
+    const wingTip = this.anchor('fx_wing_tip', new THREE.Vector3());
+    const lift = strength.lift ?? 0;
+    const trail = Math.max(strength.trail ?? 0, lift, boost);
+    const travel = forward.clone().multiplyScalar(-(boost > 0.2 ? 16 : 7));
+    this.wingTrail.update(dt, wingTip, trail > 0.2, camera, trail, travel);
+    if (lift > 0.2) {
+      for (let i = 0; i < 2; i += 1) {
+        this.particles.emit(wingTip, new THREE.Vector3(random(-1.5, 1.5), random(-6, -3), random(-1, 1)), random(0.3, 0.55), random(0.3, 0.55), AMBER, EMBER, 2.5);
+      }
+    }
+    if ((strength.trail ?? 0) > 0.2 && Math.random() < dt * 14) {
+      this.particles.emit(wingTip, forward.clone().multiplyScalar(-random(1, 3)).add(jitter(0.5)), random(0.5, 0.9), random(0.2, 0.35), HOT, AMBER, 1.2);
+    }
+
+    // Boost: a thruster plume from the back, foot streaks and buffeting sparks.
+    const back = this.anchor('fx_back', new THREE.Vector3());
+    this.backGlow.position.copy(back);
+    this.backGlow.scale.setScalar(2.4 * boost * flicker);
+    (this.backGlow.material as THREE.SpriteMaterial).opacity = 0.75 * boost;
+    for (const [i, trailRibbon] of this.footTrails.entries()) {
+      // Foot streaks: full strength when boosting, faint in a glide so motion still reads
+      // when the far-side wingtip trail is hidden behind the body.
+      const streak = Math.max(boost, (strength.trail ?? 0) * 0.45);
+      trailRibbon.update(dt, this.anchor(i === 0 ? 'fx_foot_l' : 'fx_foot_r', new THREE.Vector3()), streak > 0.1, camera, streak, travel);
+    }
+    if (boost > 0.2) {
+      for (let i = 0; i < 5; i += 1) {
+        const plume = forward.clone().multiplyScalar(-random(10, 18)).add(new THREE.Vector3(0, random(-1, 2), 0)).add(jitter(1.5));
+        this.particles.emit(back, plume, random(0.2, 0.4), random(0.5, 0.95), HOT, EMBER, 3);
+      }
+    }
+
+    // Guard shield and wall: hex energy fields set between the facing and the camera,
+    // so they read from the side camera instead of edge-on.
+    toCamera.subVectors(camera.position, this.group.position).setY(0).normalize();
+    const shieldTarget = strength.shield ?? 0;
+    const wallTarget = strength.wall ?? 0;
+    this.shieldOpacity += (shieldTarget - this.shieldOpacity) * Math.min(1, dt * 18);
+    this.wallOpacity += (wallTarget - this.wallOpacity) * Math.min(1, dt * 14);
+    this.flare = Math.max(0, this.flare - dt * 4);
+    const wingMid = this.anchor('fx_wing_mid', new THREE.Vector3());
+    const fieldNormal = forward.clone().multiplyScalar(0.55).add(toCamera.clone().multiplyScalar(0.8)).normalize();
+    this.placeField(this.shield, this.shieldOpacity, wingMid.clone().addScaledVector(forward, 1.3).add(new THREE.Vector3(0, 0.5, 0)), fieldNormal, 2.0);
+    this.placeField(this.wall, this.wallOpacity, wingMid.clone().addScaledVector(forward, 1.5).add(new THREE.Vector3(0, 1.2, 0)), fieldNormal, 3.4);
+    for (const [field, opacity] of [[this.shield, this.shieldOpacity], [this.wall, this.wallOpacity]] as const) {
+      if (opacity > 0.3 && Math.random() < dt * 20) {
+        const edge = new THREE.Vector3(random(-1, 1), random(-1, 1), 0).normalize().multiplyScalar(field.scale.x * 0.95);
+        edge.applyQuaternion(field.quaternion).add(field.position);
+        this.particles.emit(edge, jitter(1.2), random(0.2, 0.4), random(0.25, 0.45), HOT, AMBER, 3);
+      }
+    }
+
+    for (const wave of this.shockwaves) {
+      if (wave.age >= wave.life) {
+        wave.mesh.visible = false;
+        continue;
+      }
+      wave.age += dt;
+      const t = Math.min(1, wave.age / wave.life);
+      wave.mesh.scale.setScalar(wave.size * (0.25 + 0.75 * (1 - (1 - t) ** 3)));
+      (wave.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) ** 1.5;
+    }
+
+    this.rimFlash = Math.max(this.rimFlash - dt * 3.5, thrust * 0.45, boost * 0.25);
+    this.shake = Math.max(0, this.shake - dt * 2.5);
+    this.group.updateMatrixWorld();
+  }
+
+  private placeField(field: THREE.Mesh, opacity: number, at: THREE.Vector3, normal: THREE.Vector3, size: number): void {
+    field.visible = opacity > 0.01;
+    if (!field.visible) return;
+    const material = field.material as THREE.ShaderMaterial;
+    material.uniforms.uOpacity.value = opacity;
+    material.uniforms.uFlare.value = this.flare;
+    material.uniforms.uTime.value = this.elapsed;
+    const pop = 0.75 + 0.25 * Math.min(1, opacity * 1.6) + this.flare * 0.12;
+    field.scale.setScalar(size * pop);
+    field.position.copy(at);
+    field.lookAt(at.clone().add(normal));
+  }
+
+  private fire(type: string): void {
+    const tip = this.anchor('fx_lance_tip', new THREE.Vector3());
+    const butt = this.anchor('fx_lance_butt', new THREE.Vector3());
+    const shaft = tip.clone().sub(butt).normalize();
+    if (type === 'impact') {
+      this.shockwave(tip, shaft, 2.8, 0.36);
+      this.shockwave(tip, shaft, 1.6, 0.22);
+      for (let i = 0; i < 46; i += 1) {
+        const direction = jitter(1).normalize().addScaledVector(shaft, -0.6).normalize();
+        this.particles.emit(tip, direction.multiplyScalar(random(6, 16)), random(0.2, 0.5), random(0.35, 0.8), HOT, mixRgb(AMBER, EMBER, Math.random()), 3.5, 6);
+      }
+      this.rimFlash = 1;
+      this.shake = 0.35;
+    } else if (type === 'flare') {
+      this.flare = 1;
+      const centre = this.shield.position.clone();
+      const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(this.shield.quaternion);
+      this.shockwave(centre, normal, 3.4, 0.3);
+      for (let i = 0; i < 30; i += 1) {
+        const spray = jitter(1).normalize().addScaledVector(normal, 0.8).normalize();
+        this.particles.emit(centre, spray.multiplyScalar(random(4, 10)), random(0.2, 0.45), random(0.3, 0.6), HOT, AMBER, 3);
+      }
+      this.rimFlash = Math.max(this.rimFlash, 0.7);
+      this.shake = 0.15;
+    }
+  }
+}

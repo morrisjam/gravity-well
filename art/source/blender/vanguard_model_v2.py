@@ -55,6 +55,7 @@ METRICS_PATH = REVIEW_DIR / f"{ASSET_ID}.metrics.json"
 CLIPPING_PATH = REVIEW_DIR / f"{ASSET_ID}.clipping.json"
 # Workshop-only asset: imported by the 3D character workshop, never by the game build.
 GLB_PATH = REPO_ROOT / "apps" / "game-web" / "src" / "assetWorkshop" / "generated" / "vanguard-v2.glb"
+FX_EVENTS_PATH = GLB_PATH.with_name("vanguard-v2.fx.json")
 
 Vec3 = Tuple[float, float, float]
 Vec2 = Tuple[float, float]
@@ -359,6 +360,7 @@ BONES: Dict[str, BoneSpec] = {spec.name: spec for spec in bone_specs()}
 RIG: Optional[bpy.types.Object] = None
 COLLECTION: Optional[bpy.types.Collection] = None
 PARTS: List[bpy.types.Object] = []
+FX_OBJECTS: List[bpy.types.Object] = []
 
 
 def build_rig() -> bpy.types.Object:
@@ -1246,6 +1248,38 @@ def build_lance() -> None:
     plate("lance_blade_halo", halo, grip, front, LANCE_DIRECTION, 0.004, "energy_halo", "lance", bevel=0.0, samples=40)
 
 
+# Effect anchors: empties that ride bones and export as glTF nodes, so real-time
+# effects (thrust streaks, shields, thrusters, glows) follow the animation exactly.
+# Names avoid dots, which three.js strips from node names.
+FX_ANCHORS: Tuple[Tuple[str, str, Callable[[], Vector]], ...] = (
+    ("fx_lance_tip", "lance", lambda: lance_grip() + LANCE_DIRECTION * 1.24),
+    ("fx_lance_butt", "lance", lambda: lance_grip() - LANCE_DIRECTION * 0.48),
+    ("fx_wing_tip", "wing_feather_1", lambda: feather_root(0) + wing_axes(2)[2] * 0.46),
+    ("fx_wing_mid", "wing_2", lambda: Vector(WING_POINTS[1]).lerp(Vector(WING_POINTS[2]), 0.5) + wing_axes(1)[1] * 0.06),
+    ("fx_wing_root", "wing_1", lambda: Vector(WING_POINTS[0])),
+    ("fx_back", "chest", lambda: Vector((0.0, 0.16, 1.42))),
+    ("fx_chest", "chest", lambda: Vector((0.0, -0.14, 1.45))),
+    ("fx_foot_l", "foot.L", lambda: Vector(mirrored(JOINTS_LEFT["toe"], 1))),
+    ("fx_foot_r", "foot.R", lambda: Vector(mirrored(JOINTS_LEFT["toe"], -1))),
+    ("fx_eye_l", "head", lambda: Vector((0.037, -0.095, HEAD_CENTER[2] + 0.004))),
+    ("fx_eye_r", "head", lambda: Vector((-0.037, -0.095, HEAD_CENTER[2] + 0.004))),
+)
+
+
+def build_fx_anchors() -> None:
+    for name, bone, where in FX_ANCHORS:
+        anchor = bpy.data.objects.new(name, None)
+        COLLECTION.objects.link(anchor)
+        anchor.empty_display_type = "SPHERE"
+        anchor.empty_display_size = 0.03
+        anchor.parent = RIG
+        anchor.parent_type = "BONE"
+        anchor.parent_bone = bone
+        bpy.context.view_layer.update()
+        anchor.matrix_world = Matrix.Translation(where())
+        FX_OBJECTS.append(anchor)
+
+
 def build_character() -> None:
     build_torso()
     build_head()
@@ -1254,6 +1288,7 @@ def build_character() -> None:
         build_leg(side, sign)
     build_wing()
     build_lance()
+    build_fx_anchors()
 
 
 # --------------------------------------------------------------------------------------
@@ -1435,6 +1470,33 @@ GLIDE_DRIFT: Pose = add_pose(
         "shin.R": (-6.0, 0.0, 0.0),
     },
 )
+
+# Boost: a powered dash. Steeper than the glide, wing swept back tight like a stooping
+# falcon with the primaries flared, legs together and the lance couched forward.
+BOOST: Pose = {
+    "hips": (70.0, 0.0, 0.0),
+    "spine": (2.0, 0.0, 0.0),
+    "chest": (-2.0, 0.0, 0.0),
+    "neck": (-26.0, 0.0, 0.0),
+    "head": (-24.0, 0.0, 0.0),
+    "upper_arm.L": (24.0, 0.0, -8.0),
+    "forearm.L": (46.0, 0.0, 0.0),
+    "thigh.L": (-6.0, 0.0, 2.0),
+    "shin.L": (-8.0, 0.0, 0.0),
+    "foot.L": (-60.0, 0.0, 0.0),
+    "thigh.R": (-10.0, 0.0, -2.0),
+    "shin.R": (-14.0, 0.0, 0.0),
+    "foot.R": (-60.0, 0.0, 0.0),
+    "wing_1": (-22.0, 0.0, 28.0),
+    "wing_2": (0.0, 0.0, 6.0),
+    "wing_3": (0.0, 0.0, 8.0),
+    "wing_feather_1": (0.0, 0.0, -4.0),
+    "wing_feather_2": (0.0, 0.0, 6.0),
+    "wing_feather_3": (0.0, 0.0, 14.0),
+}
+# Buffeting at speed: small, fast, uneven shakes rather than a smooth cycle.
+BOOST_SHAKE_A: Pose = add_pose(BOOST, {"hips": (2.0, 0.0, 1.5), "wing_1": (3.0, 0.0, -3.0), "wing_feather_3": (0.0, 0.0, 4.0), "shin.L": (5.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.02)})
+BOOST_SHAKE_B: Pose = add_pose(BOOST, {"hips": (-1.5, 0.0, -1.0), "wing_1": (-2.0, 0.0, 2.0), "wing_feather_2": (0.0, 0.0, -3.0), "shin.R": (4.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.015)})
 
 # Thrust bodies. The right arm is posed by IK from the lance line, not by these angles.
 LAUNCH_CHAMBER_BODY: Pose = merged(
@@ -1845,6 +1907,10 @@ def build_clips() -> None:
     global CLIPS
     glide, e = ik_key(GLIDE, shoulder_world(GLIDE) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, None)
     glide_drift, _ = ik_key(GLIDE_DRIFT, shoulder_world(GLIDE_DRIFT) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, e)
+    boost_keys = []
+    for body in (BOOST, BOOST_SHAKE_A, BOOST, BOOST_SHAKE_B):
+        key, e = ik_key(body, shoulder_world(body) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, e)
+        boost_keys.append(key)
 
     start, e = fk_hand_key(FLOAT_BASE)
 
@@ -1873,6 +1939,7 @@ def build_clips() -> None:
     KEY_POSES.update(
         {
             "glide": glide,
+            "boost": boost_keys[0],
             "launch_chamber": launch_chamber,
             "launch_extend": launch_extend,
             "dunk_chamber": dunk_chamber,
@@ -1889,6 +1956,14 @@ def build_clips() -> None:
             hover=0.0,
             camera_elevation=22.0,
             notes="soaring glide loop, wing held out flat like a bird, no flapping",
+        ),
+        Clip(
+            "boost",
+            24,
+            tuple(Key(1 + 6 * i, pose) for i, pose in enumerate(boost_keys)) + (Key(25, boost_keys[0]),),
+            loop=True,
+            hover=0.0,
+            notes="powered dash loop, wing swept back tight, buffeting at speed",
         ),
         Clip(
             "parry",
@@ -1967,6 +2042,24 @@ def build_clips() -> None:
             notes="half cape -> spread -> guard -> wall -> half cape, seen from his left",
         ),
     )
+
+
+# Real-time effect cues per clip, in clip frames (24 fps, first frame 1). Windows are
+# inclusive; single-frame cues fire once when playback crosses them.
+FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
+    "idle": [],
+    "glide": [{"type": "trail", "start": 1, "end": 48}],
+    "boost": [{"type": "boost", "start": 1, "end": 24}],
+    "launch": [{"type": "thrust", "start": 10, "end": 16}, {"type": "impact", "frame": 13}],
+    "dunk": [{"type": "lift", "start": 9, "end": 17}, {"type": "thrust", "start": 17, "end": 23}, {"type": "impact", "frame": 20}],
+    "parry": [{"type": "shield", "start": 4, "end": 30}, {"type": "flare", "frame": 8}],
+    "wing_cycle": [
+        {"type": "trail", "start": 8, "end": 32},
+        {"type": "shield", "start": 36, "end": 64},
+        {"type": "flare", "frame": 42},
+        {"type": "wall", "start": 70, "end": 94},
+    ],
+}
 
 
 def root_location(world: Vec3) -> Vec3:
@@ -2274,7 +2367,7 @@ def export_glb() -> None:
     RIG.animation_data.action = None
     apply_pose({})
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in (RIG, *PARTS):
+    for obj in (RIG, *PARTS, *FX_OBJECTS):
         obj.select_set(True)
     bpy.context.view_layer.objects.active = RIG
     GLB_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -2291,6 +2384,8 @@ def export_glb() -> None:
         export_yup=True,
     )
     print(f"GLB {GLB_PATH} {GLB_PATH.stat().st_size} bytes")
+    events = {"fps": 24, "clips": {f"VG_{name}": cues for name, cues in FX_EVENTS.items()}}
+    FX_EVENTS_PATH.write_text(json.dumps(events, indent=2) + "\n", encoding="utf-8")
 
 
 def write_metrics() -> None:

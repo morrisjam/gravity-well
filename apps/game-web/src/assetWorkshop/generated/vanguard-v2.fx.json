@@ -1,0 +1,79 @@
+{
+  "fps": 24,
+  "clips": {
+    "VG_idle": [],
+    "VG_glide": [
+      {
+        "type": "trail",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "VG_boost": [
+      {
+        "type": "boost",
+        "start": 1,
+        "end": 24
+      }
+    ],
+    "VG_launch": [
+      {
+        "type": "thrust",
+        "start": 10,
+        "end": 16
+      },
+      {
+        "type": "impact",
+        "frame": 13
+      }
+    ],
+    "VG_dunk": [
+      {
+        "type": "lift",
+        "start": 9,
+        "end": 17
+      },
+      {
+        "type": "thrust",
+        "start": 17,
+        "end": 23
+      },
+      {
+        "type": "impact",
+        "frame": 20
+      }
+    ],
+    "VG_parry": [
+      {
+        "type": "shield",
+        "start": 4,
+        "end": 30
+      },
+      {
+        "type": "flare",
+        "frame": 8
+      }
+    ],
+    "VG_wing_cycle": [
+      {
+        "type": "trail",
+        "start": 8,
+        "end": 32
+      },
+      {
+        "type": "shield",
+        "start": 36,
+        "end": 64
+      },
+      {
+        "type": "flare",
+        "frame": 42
+      },
+      {
+        "type": "wall",
+        "start": 70,
+        "end": 94
+      }
+    ]
+  }
+}
