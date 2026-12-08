@@ -16,7 +16,10 @@ export const DEFAULT_PRODUCTION_BUNDLE_LIMITS: ProductionBundleLimits = {
   // entry-point coordination while their heavier implementations remain lazy.
   // Raised for the well hazard experiment: five tuning knobs plus a balance
   // profile live in the entry (sanitiser, fingerprints, profile content).
-  maxInitialJavaScriptBytes: 1_130_000,
+  // Raised again for the AI neutral game (spacing, feints, whiff punishes and
+  // resource play), which lives in the AI controller in the entry. Loading the
+  // controller lazily when an AI match starts would win this back and more.
+  maxInitialJavaScriptBytes: 1_150_000,
   // Raised for the animated character presentation clips (multi-frame atlas
   // definitions live in the entry via the presentation registry).
   maxInitialJavaScriptGzipBytes: 308_000,
