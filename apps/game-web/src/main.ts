@@ -283,7 +283,7 @@ import {
 } from './view/fighter3d/preferences';
 import { buildInputHistoryView } from './view/inputHistory';
 import { createAudioSystem, TONE_ROUTE_TABLE } from './view/audio/system';
-import { PRELOAD_SAMPLE_IDS, roundMusicTrack, SOUND_LIBRARY, SOUND_ROUTES, type MusicTrackId } from './view/audio/soundLibrary';
+import { pickTitleTrack, PRELOAD_SAMPLE_IDS, roundMusicStart, roundMusicTrack, SOUND_LIBRARY, SOUND_ROUTES, type MusicTrackId } from './view/audio/soundLibrary';
 import { CHARACTER_LAYERS, SoundDirector } from './view/audio/soundDirector';
 import { getSoundProfile, SOUND_PROFILE_LAYER_GAIN } from './view/audio/soundProfile';
 import { createMusicStateController, type MusicState } from './view/audio/musicState';
@@ -722,6 +722,8 @@ let roundIntroElapsed = Number.POSITIVE_INFINITY;
 let roundFinish: { winner: PlayerId; elapsed: number; handedOn: boolean } | null = null;
 // The round's music, held through the finish so it doesn't change as the loser falls.
 let roundMusic: MusicTrackId | null = null;
+// The title and menu music, one of two takes, alternating from one visit to the next.
+const titleMusic: MusicTrackId = pickTitleTrack();
 let offlineRoundIndex = 0;
 let simulationFrame = 0;
 let liveAiRoundReplayRecorder: LocalRoundReplayRecorder | null = null;
@@ -7253,12 +7255,16 @@ function tick(nowMs: number): void {
       currentRoundsToWin(),
     );
   }
+  // A round's track starts so its big moment lands on "Engage" (or at once without the
+  // countdown); a track that loads late picks up where it would have been.
+  const secondsToEngage = Number.isFinite(roundIntroElapsed) ? ROUND_INTRO_SECONDS - roundIntroElapsed : 0;
   soundDirector.update({
     now: nowSeconds,
     snapshot: appPhase === 'online_dev' || appPhase === 'online_bootstrap' ? null : shownSnapshot,
     roundCall,
     paused: pauseMenu.isPaused(),
-    music: roundMusic,
+    music: roundMusic ?? (appPhase === 'home' ? titleMusic : null),
+    musicStartAt: roundMusic ? roundMusicStart(roundMusic, secondsToEngage) : 0,
   });
   const memoryDiagnostics = debugHudEnabled
     ? getRuntimeMemoryDiagnosticsView(snapshot)

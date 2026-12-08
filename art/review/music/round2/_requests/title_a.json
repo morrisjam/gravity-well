@@ -1,0 +1,169 @@
+{
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Intro]",
+    "duration_ms": 12000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "soft deep sustained drone, round and quiet",
+     "one distant slow tolling bell",
+     "faint glass harmonica shimmer",
+     "solo bowed cello hints the first three notes of the hook, A, G, F, very quiet"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Hook]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 24000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "breathy wordless solo female voice, close, with long reverb",
+     "the voice sings the five-note falling hook twice",
+     "solo bowed cello answers each phrase from below",
+     "drone and glass shimmer continue",
+     "the bell tolls once every two bars"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "choir"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Chant]\n(ommm... ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ommm... ohhh...)",
+    "duration_ms": 24000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "low male choir, wordless ritual chant in unison and open fifths",
+     "the male chant is the lead, clearly audible and upfront",
+     "the chant follows the five-note falling hook",
+     "cello plays the hook in its low register beneath",
+     "drone and bell continue"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "female voice"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Hook Return]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 24000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "breathy wordless solo female voice sings the hook an octave higher, more distant",
+     "low male choir hums softly beneath",
+     "bowed cello doubles the hook",
+     "glass harmonica shimmer",
+     "same steady level as the first hook section"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "crescendo"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Run-out]\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 12000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "breathy wordless solo female voice, close, with long reverb, sings the hook",
+     "solo bowed cello answers from below",
+     "drone and glass shimmer continue",
+     "same level as the hook section, still playing at the last second"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "ending",
+     "slowing down",
+     "silence",
+     "final chord"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ },
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true
+}

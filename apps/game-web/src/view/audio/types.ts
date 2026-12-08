@@ -109,6 +109,8 @@ export interface AudioLoopRequest {
   playbackRate?: number;
   /** Start from the top rather than a random point (music). */
   fromStart?: boolean;
+  /** With `fromStart`, begin this far in (seconds), wrapping into the loop past its end. */
+  startAtSeconds?: number;
   /** Fade in and, on release or a change of sample, out over this long. */
   fadeSeconds?: number;
 }

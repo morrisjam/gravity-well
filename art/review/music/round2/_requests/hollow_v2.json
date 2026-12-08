@@ -1,0 +1,151 @@
+{
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Intro]",
+    "duration_ms": 13714,
+    "positive_styles": [
+     "140 BPM with a heavy half-time groove",
+     "B-flat minor with a dark flat second",
+     "ominous, slow-burning dark electronic dance music",
+     "thick with dread, infernal and unsettling",
+     "sparse, crushing industrial drum hits with metallic echoes",
+     "a detuned, distorted synth bass that growls and snarls in the mid-range",
+     "steady intensity in repeating 16-bar sections",
+     "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E",
+     "brooding intro over dissonant drones",
+     "a cold, bit-crushed metallic bell-synth lead plays the four-note motif twice",
+     "the heavy half-time drums enter"
+    ],
+    "negative_styles": [
+     "metal song",
+     "double-time",
+     "crescendo",
+     "major key",
+     "uplifting",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Groove]",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM with a heavy half-time groove",
+     "B-flat minor with a dark flat second",
+     "ominous, slow-burning dark electronic dance music",
+     "thick with dread, infernal and unsettling",
+     "sparse, crushing industrial drum hits with metallic echoes",
+     "a detuned, distorted synth bass that growls and snarls in the mid-range",
+     "steady intensity in repeating 16-bar sections",
+     "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E",
+     "heavy half-time groove at full weight",
+     "a cold, bit-crushed metallic bell-synth lead plays the four-note motif again and again",
+     "dissonant minor-second synth stabs",
+     "short down-tuned guitar chugs as accents"
+    ],
+    "negative_styles": [
+     "metal song",
+     "double-time",
+     "crescendo",
+     "major key",
+     "uplifting",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Chant]\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)",
+    "duration_ms": 27428,
+    "positive_styles": [
+     "140 BPM with a heavy half-time groove",
+     "B-flat minor with a dark flat second",
+     "ominous, slow-burning dark electronic dance music",
+     "thick with dread, infernal and unsettling",
+     "sparse, crushing industrial drum hits with metallic echoes",
+     "a detuned, distorted synth bass that growls and snarls in the mid-range",
+     "steady intensity in repeating 16-bar sections",
+     "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E",
+     "a dark wordless chant of low male voices leads, loud, upfront and clearly audible",
+     "the low chant sings the four-note motif",
+     "ritual, menacing dread",
+     "heavy half-time drums and the growling bass keep full weight underneath",
+     "the synth lead steps back"
+    ],
+    "negative_styles": [
+     "metal song",
+     "double-time",
+     "crescendo",
+     "major key",
+     "uplifting",
+     "fade-out",
+     "female voice",
+     "bell-synth lead"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Groove Return]\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM with a heavy half-time groove",
+     "B-flat minor with a dark flat second",
+     "ominous, slow-burning dark electronic dance music",
+     "thick with dread, infernal and unsettling",
+     "sparse, crushing industrial drum hits with metallic echoes",
+     "a detuned, distorted synth bass that growls and snarls in the mid-range",
+     "steady intensity in repeating 16-bar sections",
+     "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E",
+     "heavy half-time groove at full weight",
+     "a cold, bit-crushed metallic bell-synth lead plays the four-note motif",
+     "the low chant answers the motif underneath",
+     "a ghostly female wail high above"
+    ],
+    "negative_styles": [
+     "metal song",
+     "double-time",
+     "crescendo",
+     "major key",
+     "uplifting",
+     "fade-out"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Run-out]",
+    "duration_ms": 24000,
+    "positive_styles": [
+     "140 BPM with a heavy half-time groove",
+     "B-flat minor with a dark flat second",
+     "ominous, slow-burning dark electronic dance music",
+     "thick with dread, infernal and unsettling",
+     "sparse, crushing industrial drum hits with metallic echoes",
+     "a detuned, distorted synth bass that growls and snarls in the mid-range",
+     "steady intensity in repeating 16-bar sections",
+     "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E",
+     "heavy half-time groove at full weight, the same as the first groove",
+     "a cold, bit-crushed metallic bell-synth lead plays the four-note motif",
+     "dissonant minor-second synth stabs",
+     "same level, still playing at the last second"
+    ],
+    "negative_styles": [
+     "metal song",
+     "double-time",
+     "crescendo",
+     "major key",
+     "uplifting",
+     "fade-out",
+     "vocals",
+     "ending",
+     "outro",
+     "slowing down"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ },
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true
+}

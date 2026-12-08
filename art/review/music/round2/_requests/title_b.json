@@ -1,0 +1,166 @@
+{
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Intro]",
+    "duration_ms": 12000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "soft deep sustained drone, round and quiet",
+     "one distant slow tolling bell",
+     "a bowed steel plate swelling slowly",
+     "faint glass harmonica shimmer"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Hook]\n(ooh...)",
+    "duration_ms": 24000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "solo bowed cello, close and expressive, plays the five-note falling hook twice",
+     "bowed metal rings beneath",
+     "a breathy female voice holds one soft distant ooh far behind, as texture only",
+     "drone continues"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "choir"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Chant]\n(ommm... ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ommm... ohhh...)",
+    "duration_ms": 24000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "low male choir, wordless ritual chant in unison and open fifths",
+     "the male chant is the lead, clearly audible and upfront",
+     "bowed metal plays the hook as a ghostly echo",
+     "the cello holds a low drone"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "female voice"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Hook Return]\n(ooh... ahh...)",
+    "duration_ms": 24000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "bowed crystal glass carries the hook an octave higher",
+     "solo bowed cello answers below",
+     "female voice and male choir as a soft distant pad",
+     "same steady level as the first hook section"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "crescendo"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Run-out]",
+    "duration_ms": 12000,
+    "positive_styles": [
+     "60 BPM",
+     "D minor",
+     "slow haunting dark ambient score",
+     "slow free-floating pulse",
+     "modal and unresolved",
+     "ominous, vast, lonely and cosmic",
+     "mournful and desolate",
+     "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved",
+     "solo bowed cello, close and expressive, plays the five-note falling hook again",
+     "bowed metal rings beneath",
+     "drone continues",
+     "same level as the hook section, still playing at the last second"
+    ],
+    "negative_styles": [
+     "drums",
+     "EDM beat",
+     "major key",
+     "uplifting chord changes",
+     "hopeful",
+     "bright arpeggios",
+     "heroic brass",
+     "booming sub-bass",
+     "fade-out",
+     "ending",
+     "slowing down",
+     "silence",
+     "final chord"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ },
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true
+}

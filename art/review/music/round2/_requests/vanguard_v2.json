@@ -1,0 +1,170 @@
+{
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Intro]",
+    "duration_ms": 13521,
+    "positive_styles": [
+     "142 BPM",
+     "E-flat major",
+     "up-tempo melodic trance EDM",
+     "soaring, luminous Japanese mecha-anime electronic soundtrack feel",
+     "driving electronic drums with rolling off-beat hi-hats",
+     "pumping sidechained synth bass",
+     "glittering crystalline arpeggios",
+     "hopeful, propulsive and bright, clear rather than bass-heavy",
+     "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat",
+     "a bright detuned supersaw lead with a fast portamento glide plays the hook, stated right away, twice",
+     "arpeggios and filtered drums building",
+     "rising energy"
+    ],
+    "negative_styles": [
+     "vocals",
+     "choir",
+     "muddy boomy low end",
+     "fade-out"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Drop A]",
+    "duration_ms": 27042,
+    "positive_styles": [
+     "142 BPM",
+     "E-flat major",
+     "up-tempo melodic trance EDM",
+     "soaring, luminous Japanese mecha-anime electronic soundtrack feel",
+     "driving electronic drums with rolling off-beat hi-hats",
+     "pumping sidechained synth bass",
+     "glittering crystalline arpeggios",
+     "hopeful, propulsive and bright, clear rather than bass-heavy",
+     "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat",
+     "full-energy euphoric drop",
+     "a bright detuned supersaw lead with a fast portamento glide plays the hook again and again",
+     "big four-on-the-floor kick",
+     "arpeggios sparkle around the hook"
+    ],
+    "negative_styles": [
+     "vocals",
+     "choir",
+     "muddy boomy low end",
+     "fade-out"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Fuzz Riff]\n{octave-fuzz guitar riff}",
+    "duration_ms": 27043,
+    "positive_styles": [
+     "142 BPM",
+     "E-flat major",
+     "up-tempo melodic trance EDM",
+     "soaring, luminous Japanese mecha-anime electronic soundtrack feel",
+     "driving electronic drums with rolling off-beat hi-hats",
+     "pumping sidechained synth bass",
+     "glittering crystalline arpeggios",
+     "hopeful, propulsive and bright, clear rather than bass-heavy",
+     "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat",
+     "raw, overdriven octave-fuzz garage guitar riff leads, loud and upfront",
+     "the fuzz guitar plays the five-note hook as a swaggering riff",
+     "gritty octave-up fuzz tone with garage-blues attitude",
+     "synths step back to pads",
+     "drums and pumping bass keep full energy"
+    ],
+    "negative_styles": [
+     "vocals",
+     "choir",
+     "muddy boomy low end",
+     "fade-out",
+     "supersaw lead",
+     "clean guitar",
+     "metal"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Breakdown]",
+    "duration_ms": 13521,
+    "positive_styles": [
+     "142 BPM",
+     "E-flat major",
+     "up-tempo melodic trance EDM",
+     "soaring, luminous Japanese mecha-anime electronic soundtrack feel",
+     "driving electronic drums with rolling off-beat hi-hats",
+     "pumping sidechained synth bass",
+     "glittering crystalline arpeggios",
+     "hopeful, propulsive and bright, clear rather than bass-heavy",
+     "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat",
+     "airy breakdown of pads and arpeggios",
+     "the hook on a soft glassy bell synth",
+     "kick drops out, snare roll and riser build at the end"
+    ],
+    "negative_styles": [
+     "vocals",
+     "choir",
+     "muddy boomy low end",
+     "fade-out",
+     "silence"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Drop B]",
+    "duration_ms": 40563,
+    "positive_styles": [
+     "142 BPM",
+     "E-flat major",
+     "up-tempo melodic trance EDM",
+     "soaring, luminous Japanese mecha-anime electronic soundtrack feel",
+     "driving electronic drums with rolling off-beat hi-hats",
+     "pumping sidechained synth bass",
+     "glittering crystalline arpeggios",
+     "hopeful, propulsive and bright, clear rather than bass-heavy",
+     "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat",
+     "biggest drop, full energy, triumphant",
+     "the octave-fuzz guitar and the supersaw lead play the hook together in octaves",
+     "crisp drums and pumping bass"
+    ],
+    "negative_styles": [
+     "vocals",
+     "choir",
+     "muddy boomy low end",
+     "fade-out"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Run-out]",
+    "duration_ms": 27042,
+    "positive_styles": [
+     "142 BPM",
+     "E-flat major",
+     "up-tempo melodic trance EDM",
+     "soaring, luminous Japanese mecha-anime electronic soundtrack feel",
+     "driving electronic drums with rolling off-beat hi-hats",
+     "pumping sidechained synth bass",
+     "glittering crystalline arpeggios",
+     "hopeful, propulsive and bright, clear rather than bass-heavy",
+     "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat",
+     "full-energy euphoric drop, the same as the first drop",
+     "a bright detuned supersaw lead with a fast portamento glide plays the hook",
+     "big four-on-the-floor kick",
+     "same level, still playing at the last second"
+    ],
+    "negative_styles": [
+     "vocals",
+     "choir",
+     "muddy boomy low end",
+     "fade-out",
+     "ending",
+     "outro",
+     "slowing down",
+     "breakdown"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ },
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true
+}

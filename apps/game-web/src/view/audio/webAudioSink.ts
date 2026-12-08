@@ -31,6 +31,16 @@ const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend'] as const;
 const LOOP_GLIDE_SECONDS = 0.08;
 const LOOP_RELEASE_SECONDS = 0.25;
 
+/** A start offset within the buffer; past a set loop's end it wraps into the loop. */
+function loopOffset(seconds: number, source: AudioBufferSourceNode, duration: number): number {
+  const at = Math.max(0, seconds);
+  const loopEnd = source.loopEnd > 0 ? Math.min(source.loopEnd, duration) : duration;
+  const loopStart = source.loopEnd > 0 ? source.loopStart : 0;
+  if (at < loopEnd) return at;
+  const span = loopEnd - loopStart;
+  return span > 0 ? loopStart + ((at - loopStart) % span) : 0;
+}
+
 interface LoopVoice {
   sampleId: string;
   /** The looping take's trim (AudioSampleVariantV1.gain), applied under every level. */
@@ -287,7 +297,7 @@ export class WebAudioEventSink {
     panner.connect(this.getBusTarget(context, request.bus));
     // Start at a random point so two loops of the same sound don't phase against each other,
     // or from the top for music.
-    source.start(now, request.fromStart ? 0 : Math.random() * buffer.duration);
+    source.start(now, request.fromStart ? loopOffset(request.startAtSeconds ?? 0, source, buffer.duration) : Math.random() * buffer.duration);
     this.loops.set(key, { sampleId: definition.id, trim: variant.gain ?? 1, source, gain, panner, fadeSeconds });
   }
 

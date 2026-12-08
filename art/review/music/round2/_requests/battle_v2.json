@@ -1,0 +1,184 @@
+{
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Intro]",
+    "duration_ms": 13241,
+    "positive_styles": [
+     "145 BPM",
+     "B-flat minor",
+     "high-energy electronic battle theme",
+     "Japanese mecha-anime electronic soundtrack style",
+     "driving four-on-the-floor electronic drums with crisp hi-hats",
+     "sidechain-pumping synth bass",
+     "crystalline trance arpeggios",
+     "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat",
+     "hard-hitting intro",
+     "the octave-fuzz guitar states the riff hook straight away",
+     "the synth lead answers once",
+     "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone",
+     "a big riser at the end"
+    ],
+    "negative_styles": [
+     "muddy boomy low end",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Trade]\n{fuzz guitar and synth lead trade the hook}",
+    "duration_ms": 26483,
+    "positive_styles": [
+     "145 BPM",
+     "B-flat minor",
+     "high-energy electronic battle theme",
+     "Japanese mecha-anime electronic soundtrack style",
+     "driving four-on-the-floor electronic drums with crisp hi-hats",
+     "sidechain-pumping synth bass",
+     "crystalline trance arpeggios",
+     "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat",
+     "explosive full-energy drop",
+     "the fuzz guitar plays the hook, then the synth lead answers with the same hook, trading every two bars",
+     "call and response, both loud and upfront",
+     "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone",
+     "a screaming bright synth lead with wide vibrato",
+     "pumping bass and four-on-the-floor kick"
+    ],
+    "negative_styles": [
+     "muddy boomy low end",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Breakdown]\n(aah... aah... aah... ohh...)\n(aah... aah... aah... ohh...)",
+    "duration_ms": 13242,
+    "positive_styles": [
+     "145 BPM",
+     "B-flat minor",
+     "high-energy electronic battle theme",
+     "Japanese mecha-anime electronic soundtrack style",
+     "driving four-on-the-floor electronic drums with crisp hi-hats",
+     "sidechain-pumping synth bass",
+     "crystalline trance arpeggios",
+     "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat",
+     "half-time breakdown",
+     "an ethereal wordless female chant sings the hook slowly over pads",
+     "arpeggios shimmer",
+     "sparse drums"
+    ],
+    "negative_styles": [
+     "muddy boomy low end",
+     "fade-out"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Build]",
+    "duration_ms": 13241,
+    "positive_styles": [
+     "145 BPM",
+     "B-flat minor",
+     "high-energy electronic battle theme",
+     "Japanese mecha-anime electronic soundtrack style",
+     "driving four-on-the-floor electronic drums with crisp hi-hats",
+     "sidechain-pumping synth bass",
+     "crystalline trance arpeggios",
+     "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat",
+     "riser and snare roll",
+     "arpeggios play the hook faster and faster",
+     "short fuzz guitar stabs"
+    ],
+    "negative_styles": [
+     "muddy boomy low end",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Unison Drop]",
+    "duration_ms": 26483,
+    "positive_styles": [
+     "145 BPM",
+     "B-flat minor",
+     "high-energy electronic battle theme",
+     "Japanese mecha-anime electronic soundtrack style",
+     "driving four-on-the-floor electronic drums with crisp hi-hats",
+     "sidechain-pumping synth bass",
+     "crystalline trance arpeggios",
+     "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat",
+     "biggest drop, full energy",
+     "the fuzz guitar and the synth lead play the hook together in octaves",
+     "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone",
+     "a screaming bright synth lead with wide vibrato"
+    ],
+    "negative_styles": [
+     "muddy boomy low end",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Trade Again]\n{fuzz guitar and synth lead trade the hook}",
+    "duration_ms": 26482,
+    "positive_styles": [
+     "145 BPM",
+     "B-flat minor",
+     "high-energy electronic battle theme",
+     "Japanese mecha-anime electronic soundtrack style",
+     "driving four-on-the-floor electronic drums with crisp hi-hats",
+     "sidechain-pumping synth bass",
+     "crystalline trance arpeggios",
+     "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat",
+     "full-energy drop, the same as the first drop",
+     "the fuzz guitar plays the hook, then the synth lead answers with the same hook, trading every two bars",
+     "call and response, both loud and upfront",
+     "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone",
+     "a screaming bright synth lead with wide vibrato"
+    ],
+    "negative_styles": [
+     "muddy boomy low end",
+     "fade-out",
+     "vocals"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Run-out]",
+    "duration_ms": 26483,
+    "positive_styles": [
+     "145 BPM",
+     "B-flat minor",
+     "high-energy electronic battle theme",
+     "Japanese mecha-anime electronic soundtrack style",
+     "driving four-on-the-floor electronic drums with crisp hi-hats",
+     "sidechain-pumping synth bass",
+     "crystalline trance arpeggios",
+     "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat",
+     "full-energy drop, the same as the first drop",
+     "the fuzz guitar plays the hook, then the synth lead answers with the same hook, trading every two bars",
+     "call and response, both loud and upfront",
+     "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone",
+     "a screaming bright synth lead with wide vibrato",
+     "same level, still playing at the last second"
+    ],
+    "negative_styles": [
+     "muddy boomy low end",
+     "fade-out",
+     "vocals",
+     "ending",
+     "outro",
+     "slowing down",
+     "breakdown"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ },
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true
+}

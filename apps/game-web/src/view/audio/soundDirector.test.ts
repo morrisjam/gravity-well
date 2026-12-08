@@ -4,7 +4,7 @@ import type { RenderSnapshot } from '../../sim/types';
 import { roundFinishSnapshot } from '../roundCeremony';
 import { pickAudioSampleVariant } from './sampleLibrary';
 import { SoundDirector } from './soundDirector';
-import { MUSIC_TRACKS, PRELOAD_SAMPLE_IDS, roundMusicTrack } from './soundLibrary';
+import { MUSIC_TRACKS, pickTitleTrack, PRELOAD_SAMPLE_IDS, roundMusicStart, roundMusicTrack } from './soundLibrary';
 import type { SoundProfile } from './soundProfile';
 import type { AudioEvent, AudioLoopRequest } from './types';
 
@@ -154,6 +154,28 @@ describe('music', () => {
     expect(loops.get('music')?.sampleId).toBe('vanguard_theme');
     director.update({ now: 1.04, snapshot: null, roundCall: null, paused: false, music: null });
     expect(loops.get('music')).toBeNull();
+  });
+
+  test('a round\'s track starts so its big moment lands on "Engage"', () => {
+    // Vanguard's first drop is 13.5 s in; 2.85 s of countdown to go starts it 2.85 s early.
+    expect(roundMusicStart('vanguard_theme', 2.85)).toBeCloseTo(13.521 - 2.85);
+    // Late, a track picks up where it would have been.
+    expect(roundMusicStart('battle_theme', -1)).toBeCloseTo(67.207);
+    expect(roundMusicStart('hollow_theme', 30)).toBe(0);
+  });
+
+  test('the title takes alternate from one visit to the next', () => {
+    const stored = new Map<string, string>();
+    const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value); } };
+    expect([pickTitleTrack(storage), pickTitleTrack(storage), pickTitleTrack(storage)])
+      .toEqual([MUSIC_TRACKS.titleA, MUSIC_TRACKS.titleB, MUSIC_TRACKS.titleA]);
+    expect(pickTitleTrack(undefined)).toBe(MUSIC_TRACKS.titleA);
+  });
+
+  test('passes the start point with a new track', () => {
+    const { director, loops } = harness();
+    director.update({ now: 1, snapshot: null, roundCall: null, paused: false, music: 'battle_theme', musicStartAt: 63.4 });
+    expect(loops.get('music')).toMatchObject({ sampleId: 'battle_theme', fromStart: true, startAtSeconds: 63.4 });
   });
 
   test('the music is left out of the up-front preload', () => {

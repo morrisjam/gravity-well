@@ -355,3 +355,391 @@ The picks are in `apps/game-web/public/assets/audio/music/`. Each was cut 0.5 s 
 | `battle_theme.mp3` | `_earlier_brief/earlier_battle.mp3` | 42.900–122.353, 48 bars at 145 BPM (measured for the game; not in `loops.json`) | 0.626 |
 
 The trims bring each track's gated RMS from about −14 dB to −18 dB before the music bus. In a match, round 1 plays the first fighter's theme, round 2 the second fighter's, and the deciding round the battle theme (`soundLibrary.ts` `roundMusicTrack`). The title and menus have no music yet.
+
+## Title round 2: composition plan (2026-12-08), stopped before generating
+
+**Nothing was generated and no credits were spent.** The brief was to test ElevenLabs Music's section-by-section control
+(a composition plan) on two title takes, and to stop rather than fall back to plain prompts if that route was missing.
+It is missing from the MCP tools in this session, so the round stopped.
+
+- **What the tool offers:** `creative_get_model_schema` for `eleven_music_v2_5` (and v2 and v1) lists only `duration_seconds`,
+  `lyrics_type`, `instrumental` and `lyrics`, plus input ports `prompt`, `lyrics`, `audio` and `voice`. The model guide is the
+  generic "1–3 sentences" music guide and mentions no sections. No app in `creative_search_apps` exposes sections either.
+  Round one had already noted "no composition-plan input in this tool" (Summary table above).
+- **The probe:** a free `creative_add_flow_node` call with a `composition_plan` in `model_parameters` was refused:
+  "Unknown parameter(s) for model 'eleven_music_v2_5': composition_plan. Valid parameters: audio, duration_seconds,
+  instrumental, lyrics, lyrics_type." The node was not created. The flow made for this round,
+  "Gravity Well Music – title round 2 (composition plan)" `JwnXYDjzs6he9aDj4LdA`, is empty.
+- **Credits:** 23,269 of 90,000 used before and after (`account_get_usage`).
+- **Logged with ElevenLabs:** the missing capability was recorded through the server's `get_more_tools`.
+
+**Where section control does exist** (ElevenLabs docs, read by a web-fetch helper on 2026-12-08; not verified here):
+
+- **API:** `POST /v1/music` takes a `composition_plan` instead of a prompt. For `music_v2`/`music_v2_5` the plan is a list of
+  up to 30 `chunks`, each with `text`, `duration_ms` (3,000–120,000), `positive_styles`, `negative_styles` and
+  `context_adherence`. Section durations are "always enforced" for v2 and v2.5. The older `music_v1` plan uses `sections`
+  with global and local styles; v1 is due to be removed on 31 January 2027.
+  (https://elevenlabs.io/docs/eleven-api/guides/how-to/music/composition-plans)
+- **Web app (elevenlabs.io/app/music):** the docs describe editing lyrics, adding or removing sections, setting section
+  durations and per-section include and exclude styles, then pressing Generate. No API key is needed in the browser.
+  (https://elevenlabs.io/docs/eleven-creative/products/music)
+- **Also API-only:** inpainting (keep a time range of a stored song and regenerate the rest) and a documented loop
+  technique with a short `[Glue]` chunk. "Audio Reference" in the web app takes up to about 30 s of audio but "does not
+  copy or remix the uploaded audio", so it cannot carry a hummed hook.
+
+**The plan as drafted, ready for the web-app section editor or the API.** It is 96 s at 60 BPM (4 s bars), so every
+section boundary falls on a bar line. The intended loop is 12–84 s (18 bars). The 12 s run-out repeats the hook only
+so the loop end isn't in a fade. Cost at 15 credits per second: 1,440 per take, 2,880 for both.
+
+- **Global include, both takes:** slow haunting dark ambient score; 60 BPM, slow free-floating pulse; D minor, modal and
+  unresolved; ominous, vast, lonely, cosmic; one recurring hook of five slow falling notes, A, G, F, E, then a drop down
+  to B flat, held and left unresolved.
+- **Global exclude, both takes:** drums; EDM beat; major key; uplifting chord changes; bright arpeggios; heroic brass;
+  booming sub-bass; fade-out; sung words.
+
+Take A, voice-led:
+
+| Section | Length | Include | Exclude | Lines |
+|---|---|---|---|---|
+| Intro | 12 s | soft deep sustained drone, round and quiet; one distant slow tolling bell; faint glass harmonica shimmer; solo bowed cello hints the first three notes of the hook, very quiet | vocals; drums | none |
+| Hook | 24 s | breathy wordless solo female voice, close with long reverb, sings the hook twice; solo bowed cello answers each phrase from below; drone and glass shimmer continue; bell tolls once every two bars | choir; drums; major key | `Ah... ah... ah... ah... ooh...` ×2 |
+| Chant | 24 s | low male choir, wordless ritual chant in unison and open fifths, clearly audible as the lead; cello plays the hook in its low register beneath; drone and bell continue | female voice; drums; major key | `Ommm... ommm... ommm... ommm... ohhh...` ×2 |
+| Hook return | 24 s | female voice sings the hook an octave higher, more distant; male choir hums softly beneath; cello doubles the hook; glass shimmer; same steady level as the Hook | crescendo; drums; heroic brass | `Ah... ah... ah... ah... ooh...` ×2 |
+| Run-out | 12 s | exactly as the Hook section, same level, still playing at the last second | fade-out; ending; slowing down; silence | `Ah... ah... ah... ah... ooh...` |
+
+Take B, instrument-led: the same sections, lengths and global styles, with these changes.
+
+| Section | Include | Lines |
+|---|---|---|
+| Intro | drone; tolling bell; a bowed steel plate swelling slowly; glass shimmer | none |
+| Hook | solo bowed cello, close and expressive, plays the hook twice; bowed metal rings beneath; a breathy female voice holds a soft distant "ooh" far behind, as texture only | `Ooh...` |
+| Chant | low male choir chants as the lead, clearly audible; bowed metal plays the hook as a ghostly echo; cello holds a low drone | `Ommm... ommm... ommm... ommm... ohhh...` ×2 |
+| Hook return | bowed crystal carries the hook an octave higher; cello answers below; voice and choir as a soft pad; same steady level | `Ooh... ahh...` |
+| Run-out | the cello hook again as in the Hook section, same level, still playing at the last second | none |
+
+## Round 2 (API, composition plans), 2026-12-08
+
+Five new takes made with the ElevenLabs Music HTTP API directly. The MCP tools have no composition-plan input (see "Title round 2"
+above), but the API does. The takes are:
+
+- **title_a** and **title_b:** the two drafted title plans above.
+- **vanguard_v2**, **battle_v2** and **hollow_v2:** one variation each of the three tracks in the game. Each plan adds a stated hook, one
+  section where the signature texture leads, and steady sections to loop.
+
+Nothing is wired into the game, and nothing was committed. **Nobody has listened to these files.** Every judgement below is a
+measurement, and measurement cannot say whether a hook is memorable, or whether the fuzz guitar and the chant can actually be heard
+(see "What measurement can't tell").
+
+### Summary
+
+| | |
+|---|---|
+| Tool | `POST https://api.elevenlabs.io/v1/music`, called with curl. The key was sent only as a header from `~/.config/gravity-well/elevenlabs.header`. It is not in any file, command line or log here. |
+| Docs read | A web-fetch helper read these on 2026-12-08: the API reference pages `/docs/api-reference/music/compose`, `/create-composition-plan` and `/compose-detailed`; the capability page `/docs/capabilities/music`; the best-practices page; the composition-plans guide (`/docs/eleven-api/guides/how-to/music/composition-plans`); the models page. |
+| Model | `music_v2_5`, as in round one. v2 and v2.5 take the `chunks` plan shape. The `sections` shape, with `positive_global_styles` and `respect_sections_durations`, is only for `music_v1`, which is deprecated and due to be removed on 31 January 2027. |
+| Plan shape | `composition_plan.chunks[]`. Each chunk has `text` (a `[Section name]`, then lyric lines and `{directions}`), `duration_ms` (3,000–120,000), `positive_styles`, `negative_styles` and `context_adherence` (`high`). Per the docs, v2 and v2.5 always enforce durations. **The chunk shape has no global styles,** so the drafted global styles are repeated at the start of every chunk. ElevenLabs' own planner does the same with tempo and key (see below). |
+| Free checks | **The plan endpoint `POST /v1/music/plan` is free** (docs: "does not cost any credits"), and the credit readings confirm it. I used it twice over: once to see how the planner writes v2.5 chunks, and once per take, sending each plan as `source_composition_plan`. All five plans came back HTTP 200 with the same text and durations. The only change was one style reworded ("ghostly echo" to "ghostly hint"), which I did not adopt. |
+| Planner conventions adopted | Asked for a short piece with wordless female and male voices, the planner (`music_v2_5`) wrote wordless vocals as parenthesised syllables, one per line (`(ah)`, `(ahh...)`). It put the tempo and key first in every chunk and used about 9 short style phrases per chunk. The plans here follow that. Each hook phrase is one parenthesised line, for example `(ah... ah... ah... ah... ooh...)`. |
+| Output | `output_format=mp3_48000_320` **was accepted on Starter**. It is MPEG-1 Layer III, 320 kbps CBR, 48 kHz, joint stereo, the highest MP3 the API lists. `sign_with_c2pa: true` was sent, and every file has an ID3v2.4 tag (16,927 bytes) holding a GEOB frame (the C2PA manifest) and a TSSE frame. **There is no gapless Info tag,** unlike round one's MCP files, so the decoded length includes one extra frame: 96.024 s for a 96 s request. The other parameters were left at their defaults: `store_for_inpainting` false, no `seed`. |
+| Delivered | `round2/<name>.mp3`, **untouched API output**, byte-identical to the response body. `round2/_requests/<name>.json` holds the exact request bodies sent. `round2/loops.json` holds the loop points. `round2/_seams/` has 16 s seam clips (review aids only, re-encoded at 192 kbps): `<name>_seam.mp3` for the suggested loop, `<name>_alt_seam.mp3` for the alternative. |
+| Calls | Five compose calls, one per take, made one at a time (Starter's music concurrency limit is 2). **All returned HTTP 200 on the first try, with no failures and no retries.** Each took 14–21 s. Title A went first alone, to check the format and the price before the other four. |
+| Credits | **23,269 → 30,849 of 90,000: 7,580 for the round** (cap 9,500). That is **12.5 credits per second of music** through the API, against 15 through the MCP in round one. Title A, measured alone, cost 1,200 (23,269 → 24,469). The other four are inferred at 12.5 per second, and their sum matches the account exactly. The six plan-endpoint calls cost nothing. The reading was stable across two checks a minute apart. |
+| Monthly minutes | This round is 10.1 minutes of music, so the month's total is about 28.6. Round one found two figures for Starter's monthly music cap, 17 minutes (Music Terms) and 33 (/music page). Nothing has been refused yet. |
+
+No artist, composer, game, film or band names were used in any request. "Japanese mecha-anime electronic soundtrack"
+describes a style, as in round one.
+
+### The takes
+
+| Take | File | song-id (response header) | Started (UTC) | Requested → decoded | Credits |
+|---|---|---|---|---|---|
+| title_a | `round2/title_a.mp3` | `xPCGf2D6wfo8FogSTCfO` | 22:24:25 | 96.000 → 96.024 s | 1,200 (measured alone) |
+| title_b | `round2/title_b.mp3` | `bfk3xHafYdbrkUKb6bSW` | 22:26:45 | 96.000 → 96.024 s | 1,200 |
+| vanguard_v2 | `round2/vanguard_v2.mp3` | `dg0KNqY1hpKmCyre8mrP` | 22:26:59 | 148.732 → 148.752 s | 1,859 |
+| battle_v2 | `round2/battle_v2.mp3` | `V8tQH0Wouy22zXY0uzcv` | 22:27:18 | 145.655 → 145.680 s | 1,821 |
+| hollow_v2 | `round2/hollow_v2.mp3` | `iSkKT7q3b91PfmaiMG8B` | 22:27:36 | 120.000 → 120.072 s | 1,500 |
+| **Total** | | | | **606.4 s** | **7,580** |
+
+The API returns no generation or history id, only the `song-id` header (and an `x-trace-id`). The songs were not stored for
+inpainting, so these ids probably can't be used as `source_from` or `conditioning_ref` later. Set `store_for_inpainting: true` next time
+if section-by-section repairs might be wanted. Its cost is unknown.
+
+### Measurements
+
+Measured as in round one: Blender 5.2 `aud` decoding, numpy, BS.1770 loudness, band powers relative to the whole file
+(8,192-point FFT), and the fault scan (dropouts, DC offset, stuck samples). **No faults in any take.** Tempo is new this round: beats are tracked
+through each take with dynamic programming around the planned tempo, then fitted per section.
+
+| Take | Tempo (asked → measured) | Key (asked → chroma estimate) | Integrated loudness | LRA | Energy below 80 Hz | 2–6 kHz level | True peak | Fade |
+|---|---|---|---|---|---|---|---|---|
+| title_a | 60 → no pulse to measure | D minor → D-centred, third ambiguous (D minor 0.62, D major 0.61) | −14.9 LUFS | 15.2 LU | 42.3 % (−3.8 dB) | −25.6 dB | −0.24 dBTP | Yes: falls from about 82 s, 3 dB under its body level by 88 s; last 2 s at −56 LUFS |
+| title_b | 60 → no pulse to measure | D minor → D and A, open fifths; third ambiguous (D major 0.71, D minor 0.58) | −16.6 LUFS | 13.6 LU | 9.7 % (−9.1 dB) | −26.5 dB | −0.05 dBTP | Yes: falls from about 85 s, 3 dB under by 87 s; last 2 s at −52 LUFS |
+| vanguard_v2 | 142 → **141.97** (sections 141.90–142.35) | E♭ major → **G minor** (0.63, the same in every third) | −10.2 LUFS | 4.6 LU | 35.0 % (−4.7 dB) | −9.4 dB | +0.13 dBTP, 0 clipped | **None.** Full level to the last sample (−9.1 LUFS in the last second): a hard cut |
+| battle_v2 | 145 → **145.00** | B♭ minor → A♭ minor (0.60) | −9.6 LUFS | 4.3 LU | 32.5 % (−5.2 dB) | −9.2 dB | **+0.55 dBTP, 26 clipped samples** | **None.** −8.5 LUFS in the last second: a hard cut |
+| hollow_v2 | 140 → **140.00** | B♭ minor, flat second → unclear (A♭ minor 0.36) | −11.6 LUFS | **1.8 LU** | 49.5 % (−3.3 dB) | −15.7 dB | −0.37 dBTP | **None.** −11.3 LUFS in the last second: a hard cut |
+
+**The kept round-one tracks, for comparison:**
+
+| Track | Loudness | LRA | Energy below 80 Hz | 2–6 kHz level | Centroid |
+|---|---|---|---|---|---|
+| vanguard_2 | −12.2 LUFS | 8.1 LU | 50.5 % | −13.1 dB | 596 Hz |
+| earlier_battle | −11.3 LUFS | 2.2 LU | 31.8 % | −10.3 dB | 785 Hz |
+| hollow_2 | −12.0 LUFS | 7.7 LU | 39.5 % | −10.1 dB | 758 Hz |
+
+**How the variations compare:**
+
+- **vanguard_v2:** brighter, with 3.7 dB more at 2–6 kHz and a centroid of 988 Hz against 596. It is lighter below 80 Hz.
+- **battle_v2:** about the same spectral balance as earlier_battle (1.1 dB brighter at 2–6 kHz, centroid 833 Hz against 785), but 1.7 dB louder. Its LRA is 4.3 LU against 2.2, because the breakdown dips deeper.
+- **hollow_v2:** darker, 5.6 dB less at 2–6 kHz (centroid 354 Hz), and far steadier: an LRA of 1.8 LU against 7.7.
+- **Loudness:** the match variations are 0.4–2 dB louder than the tracks in the game. That doesn't matter there, because the game trims each track before the music bus.
+- **battle_v2 clips** (26 samples, +0.55 dBTP). Play it a dB or more below full scale.
+- **The titles:** both are dark, with 2–6 kHz at about −26 dB, much like round one's titles. That suits "haunting, less positive".
+
+**Per section.** Levels are LUFS. The band columns are dB relative to that section's own total power.
+
+| Take | Section (planned s) | LUFS | Below 80 Hz | 250 Hz–2 kHz | 2–6 kHz | Centroid |
+|---|---|---|---|---|---|---|
+| title_a | Intro 0–12 | −32.3 | 0.1 % | −8.4 | −44.6 | 164 Hz |
+| | Hook 12–36 | −19.8 | 0.0 % | −0.7 | −28.1 | 428 Hz |
+| | Chant 36–60 | −14.7 | **52.8 %** | −5.1 | −22.9 | 247 Hz |
+| | Hook Return 60–84 | −12.8 | 42.4 % | −3.7 | −28.7 | 290 Hz |
+| | Run-out 84–96 | −23.2 | 26.2 % | −1.5 | −25.3 | 355 Hz |
+| title_b | Intro 0–12 | −28.7 | 0.0 % | −7.8 | −46.3 | 183 Hz |
+| | Hook 12–36 | −17.2 | 0.0 % | −3.4 | −41.1 | 227 Hz |
+| | Chant 36–60 | −16.7 | 9.3 % | −2.7 | −27.0 | 264 Hz |
+| | Hook Return 60–84 | −16.1 | 23.4 % | −3.7 | −24.2 | 275 Hz |
+| | Run-out 84–96 | −24.2 | 15.4 % | −6.0 | −24.2 | 219 Hz |
+| vanguard_v2 | Intro 0–13.5 | −11.3 | 38.4 % | −9.1 | −13.8 | 569 Hz |
+| | Drop A 13.5–40.6 | −9.3 | 34.7 % | −8.6 | −9.0 | 1,084 Hz |
+| | **Fuzz Riff** 40.6–67.6 | −11.0 | 31.5 % | −8.0 | −8.7 | 1,057 Hz |
+| | Breakdown 67.6–81.1 | −9.1 | 34.5 % | −8.7 | −9.0 | 1,095 Hz |
+| | Drop B 81.1–121.7 | −9.2 | 33.3 % | −8.5 | −8.7 | 1,139 Hz |
+| | Run-out 121.7–148.7 | −12.8 | 34.8 % | −8.1 | −10.8 | 574 Hz |
+| battle_v2 | Intro 0–13.2 | −12.2 | 41.0 % | −10.4 | −14.2 | 517 Hz |
+| | **Trade** 13.2–39.7 | −9.8 | 31.8 % | −8.3 | −10.6 | 674 Hz |
+| | Breakdown 39.7–53.0 | −15.1 | **0.1 %** | −0.9 | −12.6 | 1,227 Hz |
+| | Build 53.0–66.2 | −9.7 | 31.4 % | −8.2 | −10.7 | 716 Hz |
+| | Unison Drop 66.2–92.7 | −9.7 | 31.8 % | −8.4 | −10.7 | 698 Hz |
+| | **Trade Again** 92.7–119.2 | −8.3 | 27.3 % | −7.9 | −7.2 | 1,075 Hz |
+| | Run-out 119.2–145.7 | −8.4 | 29.5 % | −8.4 | −7.9 | 988 Hz |
+| hollow_v2 | Intro 0–13.7 | −12.5 | 50.9 % | −10.3 | −20.1 | 177 Hz |
+| | Groove 13.7–41.1 | −12.2 | 49.0 % | −10.1 | −15.8 | 342 Hz |
+| | **Chant** 41.1–68.6 | −11.0 | 43.2 % | **−7.3** | −14.6 | 419 Hz |
+| | Groove Return 68.6–96.0 | −11.0 | 43.6 % | −6.9 | −15.5 | 426 Hz |
+| | Run-out 96.0–120.0 | −11.8 | 47.9 % | −9.4 | −15.9 | 294 Hz |
+
+### What the section control did and didn't do
+
+**It did:**
+
+- **It kept to the section timing.** In the three match tracks, each section's first tracked downbeat falls 1–17 ms from its
+  planned start. Two exceptions: vanguard's Fuzz Riff and Run-out are 120 ms off, and the intros are a beat in. The beat grid
+  restarts at chunk boundaries, as vanguard's Run-out shows: it shifts half a beat against Drop B. So each chunk seems to be rendered
+  on its own grid, placed at its planned time.
+- **Many sections change where the plan says.** A texture-novelty measure (a checkerboard kernel over 4 s, peaks above the take's
+  90th percentile) peaks within 0.7 s of 13 of the 23 planned boundaries:
+  - title_a: all four;
+  - vanguard_v2: Drop A, Fuzz Riff and Run-out;
+  - battle_v2: Trade, Breakdown, Build and Trade Again;
+  - hollow_v2: Chant (at −0.01 s, the strongest peak in the take). Its Groove and Run-out peak 1.3 s and 1.8 s off;
+  - title_b: Hook only.
+- **The tempos are exact:** 141.97, 145.00 and 140.00 BPM. Round one's autocorrelation method reads these same takes as 142.23,
+  144.76 and 140.3, so its figures for the kept tracks (142.2, 144.3, 140.3) are good only to a few tenths.
+- **The match tracks no longer fade.** All three play at full level to the last sample. In round one, every take faded or wound down.
+  The 16-bar run-out did its job of keeping any ending well after the loop end.
+- **Hollow is steady:** an LRA of 1.8 LU against hollow_2's 7.7 LU crescendo. "Steady intensity in repeating 16-bar sections"
+  plus a negative `crescendo` worked, as round one suggested.
+- **The planned dips happened in battle_v2.** Its Breakdown is 5 dB down, with practically nothing below 80 Hz, so the kick and bass drop out as asked.
+- **320 kbps output and a C2PA manifest,** both on Starter.
+
+**It didn't:**
+
+- **The titles still fade.** Despite `fade-out`, `ending`, `slowing down`, `silence` and `final chord` as negatives, and a run-out
+  restating the hook, both titles wind down from about 82–85 s into a decaying last phrase. A 12 s run-out is too short. The
+  model seems to treat the final chunk as an ending in this ambient style, and not in the EDM tracks.
+- **title_a crescendos.** "Same steady level" and a negative `crescendo` didn't stop it: Hook −19.8, Chant −14.7, Hook Return −12.8
+  LUFS, with an LRA of 15.2 LU. The **Chant brought in heavy low end** (52.8 % below 80 Hz, from 0.0 % in the Hook) despite the global
+  negative `booming sub-bass`.
+- **title_b shows almost no change** at three of its four planned boundaries. Its level jumps around: for example, a near-silence
+  at 35–40 s (−30.8 LUFS) across the Hook-to-Chant change, then −12.5 at 40–45 s. That suggests phrases separated by near-silence.
+- **The keys weren't followed.** vanguard_v2 came out in **G minor** where E♭ major was asked, battle_v2 in A♭ minor where B♭ minor was asked, and
+  hollow_v2 is unclear. The titles centre on D, but the chroma can't tell major from minor.
+- **vanguard_v2's sections didn't take the shapes asked.** Its Breakdown (67.6–81.1 s) is as loud as the drops, while dips of 4–6 dB
+  appear at the start of the **Fuzz Riff** (40–50 s) and of the **Run-out** (120–130 s) instead. So the Run-out did not come out "the same as
+  the first drop", and the planned loop (Drop A to Run-out) doesn't match at its seam.
+
+### What measurement can't tell
+
+**I cannot tell from these numbers whether any hook is memorable or even present, or whether the fuzz guitar and the chant can be heard.**
+The spectra give only indirect hints:
+
+- **vanguard_v2 Fuzz Riff:** something changes at 40.6 s (a novelty peak at +0.06 s, and the first ~8 s are 4–5 dB quieter). But the section
+  is spectrally almost identical to the drops (2–6 kHz −8.7 against −9.0 dB). Across the whole take, vanguard_v2 is 3.7 dB brighter at 2–6 kHz
+  than vanguard_2. That fits more guitar or lead in the upper mids, and it equally fits a brighter mix.
+- **battle_v2:** the Breakdown has the shape of pads and a voice (no low end, 250 Hz–2 kHz dominant), but a voice can't be confirmed.
+  Trade Again is the brightest section (2–6 kHz −7.2 dB, centroid 1,075 Hz). The Trade and Unison sections are spectrally alike.
+- **hollow_v2 Chant:** 250 Hz–2 kHz rises 2.8 dB above the Groove, and the centroid moves from 342 to 419 Hz. The rise stays through
+  Groove Return, where the chant was asked to answer underneath, and falls back in the Run-out, which was asked to have no vocals.
+  Low male voices sit in that band, but so do many synths.
+- **title_a Chant:** the jump below 80 Hz is more than low male voices alone would give, so a drone or sub tone probably came with them.
+- **Wordless vocals in general:** unverified, as in round one.
+
+James's ear is the test for all of it.
+
+### Loops
+
+Same intended use as round one: play from 0, then loop between `loop_start` and `loop_end` (Web Audio `loopStart`/`loopEnd`).
+All points are in `round2/loops.json`.
+
+**What changed from round one:** each loop now starts and ends **on a downbeat**, and in the match tracks it holds **a whole number of
+4-bar phrases**, with both ends at the same place in the phrase.
+
+- **Bars:** beats are tracked through the take. Each section's downbeats are counted from the tracked beat at its planned start.
+- **Candidates:** pairs of bar lines, scored like round one on texture match, rhythm match, waveform match and level match.
+  Level steps and clicks now weigh more.
+- **Refining:** the best 12 are refined (length ±40 ms by rhythm, then ±3 ms by waveform). The seam is slid at most ±20 ms so
+  it stays on the bar.
+- **Fade:** the loop must end before the take leaves 3 dB of its body level.
+- **Titles:** they have no measurable pulse, so the bars are the planned 4 s ones.
+- **The planned loop** (section 2's start to the run-out's start) is always measured. It is suggested only when it scores within 0.1 of
+  the best found. **It never did**, so it is the alternative everywhere.
+
+| Take | Suggested loop (s) | Length | Spans | Texture | Rhythm (one-bar range in the take) | Waveform | Click | Level before end → after start | Alternative (planned) |
+|---|---|---|---|---|---|---|---|---|---|
+| title_a | 35.984 → 83.963 | 47.979 s, 12 bars | Chant start → Run-out start (Chant and Hook Return) | 0.35 | n/a | 0.11 | 0.01 | −13.7 → −13.7 | 11.983 → 83.970 s, 18 bars: 7 dB step (−13.7 → −20.8) |
+| title_b | 23.989 → 75.961 | 51.972 s, 13 bars | Hook bar 4 → Hook Return bar 5 | 0.49 | n/a | 0.87 | 0.00 | −18.2 → −13.2 (the original rises the same way at 76 s: −13.3) | 12.011 → 84.036 s, 18 bars: texture −0.29 |
+| vanguard_v2 | 15.214 → 103.102 | 87.889 s, 52 bars (207.95 beats) | Drop A bar 2 → Drop B bar 14 (all of Fuzz Riff and Breakdown) | 0.74 | 0.55 (0.48–0.87) | 0.62 | 0.18 | −9.4 → −9.1 | 13.545 → 121.822 s, 64 bars: texture −0.25 (the Run-out opens with a dip) |
+| battle_v2 | 33.117 → 125.808 | 92.691 s, 56 bars (224.00 beats) | Trade bar 13 → Run-out bar 5 (everything else) | 0.40 | 0.48 (0.29–0.79) | 0.42 | 0.10 | −8.4 → −9.6 | 13.268 → 119.204 s, 64 bars: texture 0.05, click 0.71 |
+| hollow_v2 | 18.879 → 114.879 | 96.000 s, 56 bars (224.00 beats) | Groove bar 4 → Run-out bar 12 | 0.82 | 0.83 (0.49–0.68) | 0.60 | 0.16 | −12.4 → −11.9 | 13.737 → 96.031 s, 48 bars: rhythm 0.18 |
+
+- **How strong the seams are:** hollow_v2 and vanguard_v2 match well on every measure. battle_v2 is good on rhythm and waveform, with a
+  moderate texture match. **No seam scores near a click** (all under 0.2, where 1.0 is the 99th percentile of the take's own sample-to-sample change).
+- **The title loops are the weak ones.** Both titles are through-composed, with large level changes:
+  - **title_a's loop** omits the quieter first Hook.
+  - **title_b's loop** steps up 5 dB at the join, the same rise the original makes at that point.
+  - **If a title seam sounds wrong,** a short crossfade in the engine would hide it.
+- **Timeline caveat:** with no gapless tag, every decoder should include the same extra frame, so the round-one caveat about
+  WebKit ignoring the tag shouldn't apply. Decoders that skip the 529-sample MP3 decoder delay would shift points by 11 ms. That is untested.
+
+### Next time
+
+- **Titles:** make the run-out at least 24 s, or put the run-out's level as positive styles ("soft, quiet, intimate level") in every chunk.
+  Add `sub-bass` and `deep drone` to the Chant chunk's own negatives. The global negative alone did not hold.
+- **Keys:** naming a key didn't hold for vanguard (it came out G minor). If key matters, add "major key" to the positives and "minor key" to the
+  negatives of every chunk, and check one short take first.
+- **Repairs:** set `store_for_inpainting: true`, so a good take with one wrong section can be repaired by regenerating that section
+  (`source_from` with the song id) instead of paying for the whole track again.
+- **Ending:** the match tracks end with a hard cut at full level. That is fine for looping, but a take played to its end would need a
+  short fade added in the engine.
+
+### Per-take request bodies
+
+Each body was sent as `POST https://api.elevenlabs.io/v1/music?output_format=mp3_48000_320`, with `Content-Type: application/json` and the
+`xi-api-key` header. The exact bytes sent are in `round2/_requests/<name>.json`. Below they are reformatted with one chunk per line;
+the content is identical (checked by parsing both).
+
+**title_a** (voice-led; song-id `xPCGf2D6wfo8FogSTCfO`, 1,200 credits)
+
+```json
+{"composition_plan": {"chunks": [
+  {"text": "[Intro]", "duration_ms": 12000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "soft deep sustained drone, round and quiet", "one distant slow tolling bell", "faint glass harmonica shimmer", "solo bowed cello hints the first three notes of the hook, A, G, F, very quiet"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Hook]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)", "duration_ms": 24000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "breathy wordless solo female voice, close, with long reverb", "the voice sings the five-note falling hook twice", "solo bowed cello answers each phrase from below", "drone and glass shimmer continue", "the bell tolls once every two bars"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "choir"], "context_adherence": "high"},
+  {"text": "[Chant]\n(ommm... ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ommm... ohhh...)", "duration_ms": 24000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "low male choir, wordless ritual chant in unison and open fifths", "the male chant is the lead, clearly audible and upfront", "the chant follows the five-note falling hook", "cello plays the hook in its low register beneath", "drone and bell continue"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "female voice"], "context_adherence": "high"},
+  {"text": "[Hook Return]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)", "duration_ms": 24000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "breathy wordless solo female voice sings the hook an octave higher, more distant", "low male choir hums softly beneath", "bowed cello doubles the hook", "glass harmonica shimmer", "same steady level as the first hook section"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "crescendo"], "context_adherence": "high"},
+  {"text": "[Run-out]\n(ah... ah... ah... ah... ooh...)", "duration_ms": 12000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "breathy wordless solo female voice, close, with long reverb, sings the hook", "solo bowed cello answers from below", "drone and glass shimmer continue", "same level as the hook section, still playing at the last second"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "ending", "slowing down", "silence", "final chord"], "context_adherence": "high"}
+]}, "model_id": "music_v2_5", "sign_with_c2pa": true}
+```
+
+**title_b** (cello and bowed metal; song-id `bfk3xHafYdbrkUKb6bSW`, 1,200 credits)
+
+```json
+{"composition_plan": {"chunks": [
+  {"text": "[Intro]", "duration_ms": 12000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "soft deep sustained drone, round and quiet", "one distant slow tolling bell", "a bowed steel plate swelling slowly", "faint glass harmonica shimmer"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Hook]\n(ooh...)", "duration_ms": 24000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "solo bowed cello, close and expressive, plays the five-note falling hook twice", "bowed metal rings beneath", "a breathy female voice holds one soft distant ooh far behind, as texture only", "drone continues"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "choir"], "context_adherence": "high"},
+  {"text": "[Chant]\n(ommm... ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ommm... ohhh...)", "duration_ms": 24000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "low male choir, wordless ritual chant in unison and open fifths", "the male chant is the lead, clearly audible and upfront", "bowed metal plays the hook as a ghostly echo", "the cello holds a low drone"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "female voice"], "context_adherence": "high"},
+  {"text": "[Hook Return]\n(ooh... ahh...)", "duration_ms": 24000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "bowed crystal glass carries the hook an octave higher", "solo bowed cello answers below", "female voice and male choir as a soft distant pad", "same steady level as the first hook section"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "crescendo"], "context_adherence": "high"},
+  {"text": "[Run-out]", "duration_ms": 12000, "positive_styles": ["60 BPM", "D minor", "slow haunting dark ambient score", "slow free-floating pulse", "modal and unresolved", "ominous, vast, lonely and cosmic", "mournful and desolate", "one recurring hook of five slow falling notes: A, G, F, E, then a drop down to B-flat, held and left unresolved", "solo bowed cello, close and expressive, plays the five-note falling hook again", "bowed metal rings beneath", "drone continues", "same level as the hook section, still playing at the last second"], "negative_styles": ["drums", "EDM beat", "major key", "uplifting chord changes", "hopeful", "bright arpeggios", "heroic brass", "booming sub-bass", "fade-out", "ending", "slowing down", "silence", "final chord"], "context_adherence": "high"}
+]}, "model_id": "music_v2_5", "sign_with_c2pa": true}
+```
+
+**vanguard_v2** (song-id `dg0KNqY1hpKmCyre8mrP`, 1,859 credits)
+
+```json
+{"composition_plan": {"chunks": [
+  {"text": "[Intro]", "duration_ms": 13521, "positive_styles": ["142 BPM", "E-flat major", "up-tempo melodic trance EDM", "soaring, luminous Japanese mecha-anime electronic soundtrack feel", "driving electronic drums with rolling off-beat hi-hats", "pumping sidechained synth bass", "glittering crystalline arpeggios", "hopeful, propulsive and bright, clear rather than bass-heavy", "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat", "a bright detuned supersaw lead with a fast portamento glide plays the hook, stated right away, twice", "arpeggios and filtered drums building", "rising energy"], "negative_styles": ["vocals", "choir", "muddy boomy low end", "fade-out"], "context_adherence": "high"},
+  {"text": "[Drop A]", "duration_ms": 27042, "positive_styles": ["142 BPM", "E-flat major", "up-tempo melodic trance EDM", "soaring, luminous Japanese mecha-anime electronic soundtrack feel", "driving electronic drums with rolling off-beat hi-hats", "pumping sidechained synth bass", "glittering crystalline arpeggios", "hopeful, propulsive and bright, clear rather than bass-heavy", "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat", "full-energy euphoric drop", "a bright detuned supersaw lead with a fast portamento glide plays the hook again and again", "big four-on-the-floor kick", "arpeggios sparkle around the hook"], "negative_styles": ["vocals", "choir", "muddy boomy low end", "fade-out"], "context_adherence": "high"},
+  {"text": "[Fuzz Riff]\n{octave-fuzz guitar riff}", "duration_ms": 27043, "positive_styles": ["142 BPM", "E-flat major", "up-tempo melodic trance EDM", "soaring, luminous Japanese mecha-anime electronic soundtrack feel", "driving electronic drums with rolling off-beat hi-hats", "pumping sidechained synth bass", "glittering crystalline arpeggios", "hopeful, propulsive and bright, clear rather than bass-heavy", "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat", "raw, overdriven octave-fuzz garage guitar riff leads, loud and upfront", "the fuzz guitar plays the five-note hook as a swaggering riff", "gritty octave-up fuzz tone with garage-blues attitude", "synths step back to pads", "drums and pumping bass keep full energy"], "negative_styles": ["vocals", "choir", "muddy boomy low end", "fade-out", "supersaw lead", "clean guitar", "metal"], "context_adherence": "high"},
+  {"text": "[Breakdown]", "duration_ms": 13521, "positive_styles": ["142 BPM", "E-flat major", "up-tempo melodic trance EDM", "soaring, luminous Japanese mecha-anime electronic soundtrack feel", "driving electronic drums with rolling off-beat hi-hats", "pumping sidechained synth bass", "glittering crystalline arpeggios", "hopeful, propulsive and bright, clear rather than bass-heavy", "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat", "airy breakdown of pads and arpeggios", "the hook on a soft glassy bell synth", "kick drops out, snare roll and riser build at the end"], "negative_styles": ["vocals", "choir", "muddy boomy low end", "fade-out", "silence"], "context_adherence": "high"},
+  {"text": "[Drop B]", "duration_ms": 40563, "positive_styles": ["142 BPM", "E-flat major", "up-tempo melodic trance EDM", "soaring, luminous Japanese mecha-anime electronic soundtrack feel", "driving electronic drums with rolling off-beat hi-hats", "pumping sidechained synth bass", "glittering crystalline arpeggios", "hopeful, propulsive and bright, clear rather than bass-heavy", "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat", "biggest drop, full energy, triumphant", "the octave-fuzz guitar and the supersaw lead play the hook together in octaves", "crisp drums and pumping bass"], "negative_styles": ["vocals", "choir", "muddy boomy low end", "fade-out"], "context_adherence": "high"},
+  {"text": "[Run-out]", "duration_ms": 27042, "positive_styles": ["142 BPM", "E-flat major", "up-tempo melodic trance EDM", "soaring, luminous Japanese mecha-anime electronic soundtrack feel", "driving electronic drums with rolling off-beat hi-hats", "pumping sidechained synth bass", "glittering crystalline arpeggios", "hopeful, propulsive and bright, clear rather than bass-heavy", "one catchy hook: a short rising five-note motif, B-flat, E-flat, F, G, then up to a long high B-flat", "full-energy euphoric drop, the same as the first drop", "a bright detuned supersaw lead with a fast portamento glide plays the hook", "big four-on-the-floor kick", "same level, still playing at the last second"], "negative_styles": ["vocals", "choir", "muddy boomy low end", "fade-out", "ending", "outro", "slowing down", "breakdown"], "context_adherence": "high"}
+]}, "model_id": "music_v2_5", "sign_with_c2pa": true}
+```
+
+**battle_v2** (song-id `V8tQH0Wouy22zXY0uzcv`, 1,821 credits)
+
+```json
+{"composition_plan": {"chunks": [
+  {"text": "[Intro]", "duration_ms": 13241, "positive_styles": ["145 BPM", "B-flat minor", "high-energy electronic battle theme", "Japanese mecha-anime electronic soundtrack style", "driving four-on-the-floor electronic drums with crisp hi-hats", "sidechain-pumping synth bass", "crystalline trance arpeggios", "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat", "hard-hitting intro", "the octave-fuzz guitar states the riff hook straight away", "the synth lead answers once", "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone", "a big riser at the end"], "negative_styles": ["muddy boomy low end", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Trade]\n{fuzz guitar and synth lead trade the hook}", "duration_ms": 26483, "positive_styles": ["145 BPM", "B-flat minor", "high-energy electronic battle theme", "Japanese mecha-anime electronic soundtrack style", "driving four-on-the-floor electronic drums with crisp hi-hats", "sidechain-pumping synth bass", "crystalline trance arpeggios", "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat", "explosive full-energy drop", "the fuzz guitar plays the hook, then the synth lead answers with the same hook, trading every two bars", "call and response, both loud and upfront", "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone", "a screaming bright synth lead with wide vibrato", "pumping bass and four-on-the-floor kick"], "negative_styles": ["muddy boomy low end", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Breakdown]\n(aah... aah... aah... ohh...)\n(aah... aah... aah... ohh...)", "duration_ms": 13242, "positive_styles": ["145 BPM", "B-flat minor", "high-energy electronic battle theme", "Japanese mecha-anime electronic soundtrack style", "driving four-on-the-floor electronic drums with crisp hi-hats", "sidechain-pumping synth bass", "crystalline trance arpeggios", "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat", "half-time breakdown", "an ethereal wordless female chant sings the hook slowly over pads", "arpeggios shimmer", "sparse drums"], "negative_styles": ["muddy boomy low end", "fade-out"], "context_adherence": "high"},
+  {"text": "[Build]", "duration_ms": 13241, "positive_styles": ["145 BPM", "B-flat minor", "high-energy electronic battle theme", "Japanese mecha-anime electronic soundtrack style", "driving four-on-the-floor electronic drums with crisp hi-hats", "sidechain-pumping synth bass", "crystalline trance arpeggios", "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat", "riser and snare roll", "arpeggios play the hook faster and faster", "short fuzz guitar stabs"], "negative_styles": ["muddy boomy low end", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Unison Drop]", "duration_ms": 26483, "positive_styles": ["145 BPM", "B-flat minor", "high-energy electronic battle theme", "Japanese mecha-anime electronic soundtrack style", "driving four-on-the-floor electronic drums with crisp hi-hats", "sidechain-pumping synth bass", "crystalline trance arpeggios", "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat", "biggest drop, full energy", "the fuzz guitar and the synth lead play the hook together in octaves", "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone", "a screaming bright synth lead with wide vibrato"], "negative_styles": ["muddy boomy low end", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Trade Again]\n{fuzz guitar and synth lead trade the hook}", "duration_ms": 26482, "positive_styles": ["145 BPM", "B-flat minor", "high-energy electronic battle theme", "Japanese mecha-anime electronic soundtrack style", "driving four-on-the-floor electronic drums with crisp hi-hats", "sidechain-pumping synth bass", "crystalline trance arpeggios", "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat", "full-energy drop, the same as the first drop", "the fuzz guitar plays the hook, then the synth lead answers with the same hook, trading every two bars", "call and response, both loud and upfront", "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone", "a screaming bright synth lead with wide vibrato"], "negative_styles": ["muddy boomy low end", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Run-out]", "duration_ms": 26483, "positive_styles": ["145 BPM", "B-flat minor", "high-energy electronic battle theme", "Japanese mecha-anime electronic soundtrack style", "driving four-on-the-floor electronic drums with crisp hi-hats", "sidechain-pumping synth bass", "crystalline trance arpeggios", "one hook: a punchy syncopated four-note riff, B-flat, D-flat, E-flat, then a slide down to A-flat", "full-energy drop, the same as the first drop", "the fuzz guitar plays the hook, then the synth lead answers with the same hook, trading every two bars", "call and response, both loud and upfront", "raw, overdriven octave-fuzz garage-blues guitar with a gritty octave-up tone", "a screaming bright synth lead with wide vibrato", "same level, still playing at the last second"], "negative_styles": ["muddy boomy low end", "fade-out", "vocals", "ending", "outro", "slowing down", "breakdown"], "context_adherence": "high"}
+]}, "model_id": "music_v2_5", "sign_with_c2pa": true}
+```
+
+**hollow_v2** (song-id `iSkKT7q3b91PfmaiMG8B`, 1,500 credits)
+
+```json
+{"composition_plan": {"chunks": [
+  {"text": "[Intro]", "duration_ms": 13714, "positive_styles": ["140 BPM with a heavy half-time groove", "B-flat minor with a dark flat second", "ominous, slow-burning dark electronic dance music", "thick with dread, infernal and unsettling", "sparse, crushing industrial drum hits with metallic echoes", "a detuned, distorted synth bass that growls and snarls in the mid-range", "steady intensity in repeating 16-bar sections", "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E", "brooding intro over dissonant drones", "a cold, bit-crushed metallic bell-synth lead plays the four-note motif twice", "the heavy half-time drums enter"], "negative_styles": ["metal song", "double-time", "crescendo", "major key", "uplifting", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Groove]", "duration_ms": 27429, "positive_styles": ["140 BPM with a heavy half-time groove", "B-flat minor with a dark flat second", "ominous, slow-burning dark electronic dance music", "thick with dread, infernal and unsettling", "sparse, crushing industrial drum hits with metallic echoes", "a detuned, distorted synth bass that growls and snarls in the mid-range", "steady intensity in repeating 16-bar sections", "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E", "heavy half-time groove at full weight", "a cold, bit-crushed metallic bell-synth lead plays the four-note motif again and again", "dissonant minor-second synth stabs", "short down-tuned guitar chugs as accents"], "negative_styles": ["metal song", "double-time", "crescendo", "major key", "uplifting", "fade-out", "vocals"], "context_adherence": "high"},
+  {"text": "[Chant]\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)", "duration_ms": 27428, "positive_styles": ["140 BPM with a heavy half-time groove", "B-flat minor with a dark flat second", "ominous, slow-burning dark electronic dance music", "thick with dread, infernal and unsettling", "sparse, crushing industrial drum hits with metallic echoes", "a detuned, distorted synth bass that growls and snarls in the mid-range", "steady intensity in repeating 16-bar sections", "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E", "a dark wordless chant of low male voices leads, loud, upfront and clearly audible", "the low chant sings the four-note motif", "ritual, menacing dread", "heavy half-time drums and the growling bass keep full weight underneath", "the synth lead steps back"], "negative_styles": ["metal song", "double-time", "crescendo", "major key", "uplifting", "fade-out", "female voice", "bell-synth lead"], "context_adherence": "high"},
+  {"text": "[Groove Return]\n(ommm... ommm... ommm... ohhh...)\n(ommm... ommm... ommm... ohhh...)", "duration_ms": 27429, "positive_styles": ["140 BPM with a heavy half-time groove", "B-flat minor with a dark flat second", "ominous, slow-burning dark electronic dance music", "thick with dread, infernal and unsettling", "sparse, crushing industrial drum hits with metallic echoes", "a detuned, distorted synth bass that growls and snarls in the mid-range", "steady intensity in repeating 16-bar sections", "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E", "heavy half-time groove at full weight", "a cold, bit-crushed metallic bell-synth lead plays the four-note motif", "the low chant answers the motif underneath", "a ghostly female wail high above"], "negative_styles": ["metal song", "double-time", "crescendo", "major key", "uplifting", "fade-out"], "context_adherence": "high"},
+  {"text": "[Run-out]", "duration_ms": 24000, "positive_styles": ["140 BPM with a heavy half-time groove", "B-flat minor with a dark flat second", "ominous, slow-burning dark electronic dance music", "thick with dread, infernal and unsettling", "sparse, crushing industrial drum hits with metallic echoes", "a detuned, distorted synth bass that growls and snarls in the mid-range", "steady intensity in repeating 16-bar sections", "one hook: a slow sinister four-note motif, B-flat, up a half step to C-flat, back to B-flat, then a tritone drop to E", "heavy half-time groove at full weight, the same as the first groove", "a cold, bit-crushed metallic bell-synth lead plays the four-note motif", "dissonant minor-second synth stabs", "same level, still playing at the last second"], "negative_styles": ["metal song", "double-time", "crescendo", "major key", "uplifting", "fade-out", "vocals", "ending", "outro", "slowing down"], "context_adherence": "high"}
+]}, "model_id": "music_v2_5", "sign_with_c2pa": true}
+```
+
+**How the drafted plans were adapted:**
+
+- **The titles follow the draft above,** with the global include and exclude lists added to every chunk and lines in the planner's
+  parenthesised form. Two deliberate changes:
+  - The global exclude `sung words` was dropped, because it risked suppressing the voice altogether. Round one's "No sung words" prompts may
+    be why no chant was heard.
+  - "mournful and desolate" and `hopeful` were added, for "way less positive".
+- **The match tracks** take their global styles from the round-one prompts: vanguard_2's for vanguard_v2, earlier_battle's (on flow
+  `Cb07O5Y3CKANbv8GLpVA`) for battle_v2, and hollow_2's for hollow_v2.
+- **Keys** come from a chroma estimate of the kept takes: vanguard_2 E♭ major (0.67), earlier_battle B♭ minor (0.37, weak), hollow_2
+  B♭ with a strong B♮.
+- **Hooks** were written for those keys: rising B♭–E♭–F–G–high B♭ (Vanguard); a syncopated B♭–D♭–E♭, sliding to A♭ (battle); B♭–C♭–B♭, then
+  a tritone drop to E (Hollow).
+- **hollow_2's double-time section was left out,** to keep the loop steady.
+
+**Section lengths** are whole bars, rounded on the cumulative timeline:
+
+- **vanguard_v2:** 8 + 16 + 16 + 8 + 24 + 16 = 88 bars at 142 BPM.
+- **battle_v2:** 8 + 16 + 8 + 8 + 16 + 16 + 16 = 88 bars at 145 BPM.
+- **hollow_v2:** 8 + 16 + 16 + 16 + 14 = 70 bars at 140 BPM.
+- **titles:** 3 + 6 + 6 + 6 + 3 bars of 4 s.
+
+The measurement scripts are in `/tmp/gw-music-r2/tools/` on homebox (`analyse.py` and `faults.py` from round one, plus `bars.py`,
+`key.py` and `make_plans.py`, which built these bodies). `/tmp` is not kept.
+
+## Round 2 in the game (2026-12-08)
+
+James's verdict: both titles are good and he hasn't chosen between them; all three v2 match tracks "should go in". He was worried the tracks are too long to hear their best bits in a single match.
+
+- **The v2 tracks replace round one's match music.** Each was cut 0.5 s after its loop end, as nothing later plays, and re-encoded at 160 kbps, 48 kHz with Blender's FFmpeg. Each is trimmed to about −18 dB gated RMS before the music bus.
+
+| In game | Source | Loop (s) | Trim | Starts so this lands on "Engage" |
+|---|---|---|---|---|
+| `vanguard_theme_v2.mp3` | `round2/vanguard_v2.mp3` | 15.214–103.102 | 0.573 | Drop A, 13.521 s |
+| `hollow_theme_v2.mp3` | `round2/hollow_v2.mp3` | 18.879–114.879 | 0.552 | Groove, 13.714 s |
+| `battle_theme_v2.mp3` | `round2/battle_v2.mp3` | 33.117–125.808 | 0.525 | Unison Drop, 66.207 s (the deciding round) |
+| `title_theme_a.mp3` | `round2/title_a.mp3` | 35.984–83.963 | 0.783 | — (from the top) |
+| `title_theme_b.mp3` | `round2/title_b.mp3` | 23.989–75.961 | 1.065 | — (from the top) |
+
+- **Round start:** each round's track begins just before its first big moment, so that moment hits on "Engage" (`roundMusicStart` in `soundLibrary.ts`). Vanguard's fuzz section and the Hollow's chant then arrive about 27 s into the round, and the battle theme's trade about 26 s in.
+- **Title:** the title and menus play title A or B, alternating from one visit to the next (`pickTitleTrack`), until James picks one.
+- **Checked in the browser:** the drop landed 2.9 s after the match started, against 2.85 s of countdown.

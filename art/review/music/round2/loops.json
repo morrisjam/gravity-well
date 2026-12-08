@@ -1,0 +1,406 @@
+{
+ "_about": "Round 2 suggested loop points, measured on the untouched ElevenLabs API MP3s (48 kHz, 320 kbps, no gapless Info tag, so the decoded timeline includes one extra 1152-sample frame: 96.024 s for a 96 s request). Times and samples are in that decoded timeline. Play from 0, jump from loop_end back to loop_start (Web Audio loopStart/loopEnd). Loop starts and ends sit on downbeats: beats are tracked through each take, and each section's first downbeat is the tracked beat at its planned start. Match-track loops are a whole number of 4-bar phrases with both ends at the same phrase position. The titles have no measurable pulse, so their bars are the planned 4 s bars. Measurement picks only, nobody has listened: check each by ear with _seams/<name>_seam.mp3 (pick) and _seams/<name>_alt_seam.mp3 (alternative). See ../PROVENANCE.md, 'Round 2'.",
+ "sample_rate": 48000,
+ "takes": {
+  "title_a": {
+   "tempo_planned": 60,
+   "tempo_measured": 60.0,
+   "loop": {
+    "which": "searched",
+    "loop_start_s": 35.984,
+    "loop_end_s": 83.963,
+    "loop_start_sample": 1727232,
+    "loop_end_sample": 4030224,
+    "loop_len_s": 47.979,
+    "loop_bars": 12,
+    "loop_beats_at_median_tempo": 47.98,
+    "context_similarity": 0.345,
+    "onset_corr_at_seam": 0.001,
+    "waveform_corr_at_seam": 0.112,
+    "seam_click_score": 0.01,
+    "seam_slide_ms": -16.0,
+    "level_4s_before_end": -13.7,
+    "level_4s_after_start": -13.7,
+    "level_4s_after_end": -19.5
+   },
+   "alternative": {
+    "which": "planned (section 2 start to run-out start)",
+    "loop_start_s": 11.98317,
+    "loop_end_s": 83.96971,
+    "loop_start_sample": 575192,
+    "loop_end_sample": 4030546,
+    "loop_len_s": 71.9865,
+    "loop_bars": 18,
+    "loop_beats_at_median_tempo": 71.99,
+    "context_similarity": 0.284,
+    "onset_corr_at_seam": -0.064,
+    "waveform_corr_at_seam": 0.141,
+    "seam_click_score": 0.08,
+    "seam_slide_ms": -16.8,
+    "level_4s_before_end": -13.7,
+    "level_4s_after_start": -20.8,
+    "level_4s_after_end": -19.5
+   },
+   "onset_corr_one_bar_ref": [
+    0.089,
+    0.175,
+    -0.005,
+    -0.17,
+    -0.037,
+    -0.038
+   ],
+   "seam_clip": "_seams/title_a_seam.mp3",
+   "alt_seam_clip": "_seams/title_a_alt_seam.mp3",
+   "sections": [
+    [
+     "Intro",
+     0.0,
+     12.0
+    ],
+    [
+     "Hook",
+     12.0,
+     36.0
+    ],
+    [
+     "Chant",
+     36.0,
+     60.0
+    ],
+    [
+     "Hook Return",
+     60.0,
+     84.0
+    ],
+    [
+     "Run-out",
+     84.0,
+     96.0
+    ]
+   ]
+  },
+  "title_b": {
+   "tempo_planned": 60,
+   "tempo_measured": 60.0,
+   "loop": {
+    "which": "searched",
+    "loop_start_s": 23.98867,
+    "loop_end_s": 75.9606,
+    "loop_start_sample": 1151456,
+    "loop_end_sample": 3646109,
+    "loop_len_s": 51.9719,
+    "loop_bars": 13,
+    "loop_beats_at_median_tempo": 51.97,
+    "context_similarity": 0.487,
+    "onset_corr_at_seam": 0.009,
+    "waveform_corr_at_seam": 0.867,
+    "seam_click_score": 0.0,
+    "seam_slide_ms": -11.3,
+    "level_4s_before_end": -18.2,
+    "level_4s_after_start": -13.2,
+    "level_4s_after_end": -13.3
+   },
+   "alternative": {
+    "which": "planned (section 2 start to run-out start)",
+    "loop_start_s": 12.01117,
+    "loop_end_s": 84.0356,
+    "loop_start_sample": 576536,
+    "loop_end_sample": 4033709,
+    "loop_len_s": 72.0244,
+    "loop_bars": 18,
+    "loop_beats_at_median_tempo": 72.02,
+    "context_similarity": -0.291,
+    "onset_corr_at_seam": 0.045,
+    "waveform_corr_at_seam": 0.345,
+    "seam_click_score": 0.14,
+    "seam_slide_ms": 11.2,
+    "level_4s_before_end": -16.7,
+    "level_4s_after_start": -15.2,
+    "level_4s_after_end": -19.9
+   },
+   "onset_corr_one_bar_ref": [
+    0.006,
+    0.055,
+    -0.013,
+    0.005,
+    -0.008,
+    0.064
+   ],
+   "seam_clip": "_seams/title_b_seam.mp3",
+   "alt_seam_clip": "_seams/title_b_alt_seam.mp3",
+   "sections": [
+    [
+     "Intro",
+     0.0,
+     12.0
+    ],
+    [
+     "Hook",
+     12.0,
+     36.0
+    ],
+    [
+     "Chant",
+     36.0,
+     60.0
+    ],
+    [
+     "Hook Return",
+     60.0,
+     84.0
+    ],
+    [
+     "Run-out",
+     84.0,
+     96.0
+    ]
+   ]
+  },
+  "vanguard_v2": {
+   "tempo_planned": 142,
+   "tempo_measured": 141.97,
+   "loop": {
+    "which": "searched",
+    "loop_start_s": 15.21383,
+    "loop_end_s": 103.10229,
+    "loop_start_sample": 730264,
+    "loop_end_sample": 4948910,
+    "loop_len_s": 87.8885,
+    "loop_bars": 52,
+    "loop_beats_at_median_tempo": 207.95,
+    "context_similarity": 0.744,
+    "onset_corr_at_seam": 0.552,
+    "waveform_corr_at_seam": 0.618,
+    "seam_click_score": 0.18,
+    "seam_slide_ms": -2.2,
+    "level_4s_before_end": -9.4,
+    "level_4s_after_start": -9.1,
+    "level_4s_after_end": -9.1
+   },
+   "alternative": {
+    "which": "planned (section 2 start to run-out start)",
+    "loop_start_s": 13.54517,
+    "loop_end_s": 121.8224,
+    "loop_start_sample": 650168,
+    "loop_end_sample": 5847475,
+    "loop_len_s": 108.2772,
+    "loop_bars": 64,
+    "loop_beats_at_median_tempo": 256.19,
+    "context_similarity": -0.254,
+    "onset_corr_at_seam": 0.358,
+    "waveform_corr_at_seam": 0.091,
+    "seam_click_score": 0.68,
+    "seam_slide_ms": 19.8,
+    "level_4s_before_end": -9.4,
+    "level_4s_after_start": -9.1,
+    "level_4s_after_end": -16.5
+   },
+   "onset_corr_one_bar_ref": [
+    0.476,
+    0.58,
+    0.581,
+    0.638,
+    0.585,
+    0.87
+   ],
+   "seam_clip": "_seams/vanguard_v2_seam.mp3",
+   "alt_seam_clip": "_seams/vanguard_v2_alt_seam.mp3",
+   "sections": [
+    [
+     "Intro",
+     0.0,
+     13.52
+    ],
+    [
+     "Drop A",
+     13.52,
+     40.56
+    ],
+    [
+     "Fuzz Riff",
+     40.56,
+     67.61
+    ],
+    [
+     "Breakdown",
+     67.61,
+     81.13
+    ],
+    [
+     "Drop B",
+     81.13,
+     121.69
+    ],
+    [
+     "Run-out",
+     121.69,
+     148.73
+    ]
+   ]
+  },
+  "battle_v2": {
+   "tempo_planned": 145,
+   "tempo_measured": 145.0,
+   "loop": {
+    "which": "searched",
+    "loop_start_s": 33.1165,
+    "loop_end_s": 125.80758,
+    "loop_start_sample": 1589592,
+    "loop_end_sample": 6038764,
+    "loop_len_s": 92.6911,
+    "loop_bars": 56,
+    "loop_beats_at_median_tempo": 224.0,
+    "context_similarity": 0.397,
+    "onset_corr_at_seam": 0.476,
+    "waveform_corr_at_seam": 0.418,
+    "seam_click_score": 0.1,
+    "seam_slide_ms": 7.2,
+    "level_4s_before_end": -8.4,
+    "level_4s_after_start": -9.6,
+    "level_4s_after_end": -8.5
+   },
+   "alternative": {
+    "which": "planned (section 2 start to run-out start)",
+    "loop_start_s": 13.268,
+    "loop_end_s": 119.20433,
+    "loop_start_sample": 636864,
+    "loop_end_sample": 5721808,
+    "loop_len_s": 105.9363,
+    "loop_bars": 64,
+    "loop_beats_at_median_tempo": 256.01,
+    "context_similarity": 0.045,
+    "onset_corr_at_seam": 0.224,
+    "waveform_corr_at_seam": 0.053,
+    "seam_click_score": 0.71,
+    "seam_slide_ms": 20.0,
+    "level_4s_before_end": -8.2,
+    "level_4s_after_start": -9.8,
+    "level_4s_after_end": -8.3
+   },
+   "onset_corr_one_bar_ref": [
+    0.792,
+    0.423,
+    0.461,
+    0.449,
+    0.292,
+    0.376
+   ],
+   "seam_clip": "_seams/battle_v2_seam.mp3",
+   "alt_seam_clip": "_seams/battle_v2_alt_seam.mp3",
+   "sections": [
+    [
+     "Intro",
+     0.0,
+     13.24
+    ],
+    [
+     "Trade",
+     13.24,
+     39.72
+    ],
+    [
+     "Breakdown",
+     39.72,
+     52.97
+    ],
+    [
+     "Build",
+     52.97,
+     66.21
+    ],
+    [
+     "Unison Drop",
+     66.21,
+     92.69
+    ],
+    [
+     "Trade Again",
+     92.69,
+     119.17
+    ],
+    [
+     "Run-out",
+     119.17,
+     145.66
+    ]
+   ]
+  },
+  "hollow_v2": {
+   "tempo_planned": 140,
+   "tempo_measured": 140.0,
+   "loop": {
+    "which": "searched",
+    "loop_start_s": 18.87867,
+    "loop_end_s": 114.87881,
+    "loop_start_sample": 906176,
+    "loop_end_sample": 5514183,
+    "loop_len_s": 96.0001,
+    "loop_bars": 56,
+    "loop_beats_at_median_tempo": 224.0,
+    "context_similarity": 0.82,
+    "onset_corr_at_seam": 0.831,
+    "waveform_corr_at_seam": 0.603,
+    "seam_click_score": 0.16,
+    "seam_slide_ms": 20.0,
+    "level_4s_before_end": -12.4,
+    "level_4s_after_start": -11.9,
+    "level_4s_after_end": -11.4
+   },
+   "alternative": {
+    "which": "planned (section 2 start to run-out start)",
+    "loop_start_s": 13.737,
+    "loop_end_s": 96.03067,
+    "loop_start_sample": 659376,
+    "loop_end_sample": 4609472,
+    "loop_len_s": 82.2937,
+    "loop_bars": 48,
+    "loop_beats_at_median_tempo": 192.02,
+    "context_similarity": 0.464,
+    "onset_corr_at_seam": 0.181,
+    "waveform_corr_at_seam": 0.04,
+    "seam_click_score": 0.49,
+    "seam_slide_ms": 19.7,
+    "level_4s_before_end": -11.1,
+    "level_4s_after_start": -11.9,
+    "level_4s_after_end": -11.7
+   },
+   "onset_corr_one_bar_ref": [
+    0.637,
+    0.678,
+    0.485,
+    0.615,
+    0.521,
+    0.582
+   ],
+   "seam_clip": "_seams/hollow_v2_seam.mp3",
+   "alt_seam_clip": "_seams/hollow_v2_alt_seam.mp3",
+   "sections": [
+    [
+     "Intro",
+     0.0,
+     13.71
+    ],
+    [
+     "Groove",
+     13.71,
+     41.14
+    ],
+    [
+     "Chant",
+     41.14,
+     68.57
+    ],
+    [
+     "Groove Return",
+     68.57,
+     96.0
+    ],
+    [
+     "Run-out",
+     96.0,
+     120.0
+    ]
+   ]
+  }
+ }
+}

@@ -34,10 +34,10 @@ function sample(
 const MUSIC_ROOT = '/assets/audio/music';
 
 /** A music track that plays its intro once, then repeats from loopStart to loopEnd. */
-function track(id: string, gain: number, loopStartSeconds: number, loopEndSeconds: number): AudioSampleDefinitionV1 {
+function track(id: string, file: string, gain: number, loopStartSeconds: number, loopEndSeconds: number): AudioSampleDefinitionV1 {
   return {
     id,
-    variants: [{ id: '1', sources: [{ src: `${MUSIC_ROOT}/${id}.mp3`, mimeType: 'audio/mpeg' }], gain, loopStartSeconds, loopEndSeconds }],
+    variants: [{ id: '1', sources: [{ src: `${MUSIC_ROOT}/${file}.mp3`, mimeType: 'audio/mpeg' }], gain, loopStartSeconds, loopEndSeconds }],
     maxConcurrent: 1,
     overflowPolicy: 'steal-oldest',
   };
@@ -129,21 +129,70 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
       line('lost_to_the_well', 1.585),
       ],
     },
-  // Music (ElevenLabs Music; James's picks, 2026-12-08; art/review/music/PROVENANCE.md),
-  // trimmed to about -18 dB under the music bus. Loop points are on whole bars.
-  track('vanguard_theme', 0.626, 16.974, 139.511),
-  track('hollow_theme', 0.666, 56.733, 104.736),
-  track('battle_theme', 0.626, 42.9, 122.353),
+  // Music (ElevenLabs Music round 2, composed section by section; James kept all five,
+  // 2026-12-08; art/review/music/PROVENANCE.md), trimmed to about -18 dB under the music
+  // bus. Loop points are on whole bars (art/review/music/round2/loops.json).
+  track('vanguard_theme', 'vanguard_theme_v2', 0.573, 15.214, 103.102),
+  track('hollow_theme', 'hollow_theme_v2', 0.552, 18.879, 114.879),
+  track('battle_theme', 'battle_theme_v2', 0.525, 33.117, 125.808),
+  track('title_theme_a', 'title_theme_a', 0.783, 35.984, 83.963),
+  track('title_theme_b', 'title_theme_b', 1.065, 23.989, 75.961),
   ],
 };
 
 /** Music tracks, loaded when first played rather than up front, since each is large. */
-export const MUSIC_TRACKS = { vanguard: 'vanguard_theme', duelist: 'hollow_theme', battle: 'battle_theme' } as const;
+export const MUSIC_TRACKS = {
+  vanguard: 'vanguard_theme',
+  duelist: 'hollow_theme',
+  battle: 'battle_theme',
+  titleA: 'title_theme_a',
+  titleB: 'title_theme_b',
+} as const;
 export type MusicTrackId = typeof MUSIC_TRACKS[keyof typeof MUSIC_TRACKS];
 const MUSIC_TRACK_IDS: ReadonlySet<string> = new Set(Object.values(MUSIC_TRACKS));
 
 /** Every sample but the music, for the preload when audio unlocks. */
 export const PRELOAD_SAMPLE_IDS = SOUND_LIBRARY.samples.map((sample) => sample.id).filter((id) => !MUSIC_TRACK_IDS.has(id));
+
+/**
+ * Where each match track's big moment starts, in seconds: Vanguard's first drop, the
+ * Hollow's groove, and the battle theme's unison drop (the guitar and synth leads playing
+ * the hook together). A round's track starts so this lands on "Engage", so a single round
+ * reaches the hook and, about half a minute in, the fuzz-guitar or chant section (James:
+ * the tracks were too long to hear their best bits in a match).
+ */
+const MUSIC_ENGAGE_AT: Readonly<Partial<Record<MusicTrackId, number>>> = {
+  vanguard_theme: 13.521,
+  hollow_theme: 13.714,
+  battle_theme: 66.207,
+};
+
+/** Where to start a round's track, `secondsToEngage` before the round's "Engage". */
+export function roundMusicStart(track: MusicTrackId, secondsToEngage: number): number {
+  return Math.max(0, (MUSIC_ENGAGE_AT[track] ?? 0) - secondsToEngage);
+}
+
+const TITLE_TRACK_KEY = 'gravity_well.title_track';
+
+/**
+ * The title and menu track for this visit: the two takes alternate from one visit to the
+ * next, so both are heard in place while James picks one.
+ */
+export function pickTitleTrack(storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage): MusicTrackId {
+  let last: string | null = null;
+  try {
+    last = storage?.getItem(TITLE_TRACK_KEY) ?? null;
+  } catch {
+    // Storage unavailable: start with A.
+  }
+  const next = last === MUSIC_TRACKS.titleA ? MUSIC_TRACKS.titleB : MUSIC_TRACKS.titleA;
+  try {
+    storage?.setItem(TITLE_TRACK_KEY, next);
+  } catch {
+    // Storage unavailable: this visit's pick isn't remembered.
+  }
+  return next;
+}
 
 /**
  * The track for a round: the first fighter's theme on odd rounds, the second's on even

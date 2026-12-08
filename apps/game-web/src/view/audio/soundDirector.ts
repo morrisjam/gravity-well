@@ -29,6 +29,8 @@ export interface SoundDirectorFrame {
   paused: boolean;
   /** The music track to play (soundLibrary.ts roundMusicTrack), or null for none. */
   music?: MusicTrackId | null;
+  /** Where a newly started track begins, in seconds (soundLibrary.ts roundMusicStart). */
+  musicStartAt?: number;
 }
 
 /** Announcer lines' lengths in seconds, to queue one after another. */
@@ -108,7 +110,7 @@ export class SoundDirector {
     this.output.setLoop('ambience', { sampleId: SOUND_LOOPS.ambience, bus: 'sfx', level: snapshot ? 1 : 0.8 });
     // A new track crossfades in from its top; the same track carries on.
     this.output.setLoop('music', frame.music
-      ? { sampleId: frame.music, bus: 'music', level: 1, fromStart: true, fadeSeconds: MUSIC_FADE_SECONDS }
+      ? { sampleId: frame.music, bus: 'music', level: 1, fromStart: true, startAtSeconds: frame.musicStartAt ?? 0, fadeSeconds: MUSIC_FADE_SECONDS }
       : null);
     if (paused) {
       this.releaseThrusters();
