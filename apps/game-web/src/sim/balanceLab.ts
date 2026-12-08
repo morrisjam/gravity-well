@@ -3646,6 +3646,7 @@ function buildBalanceLabLoopStages(
         'launchBasePower',
         'dunkRecoveryDurationSeconds',
         'dunkRecoveryMoveSpeed',
+        'dunkHitHoldShare',
       ],
       relatedAiBehavior: ['dunkWeightScale'],
       relatedCharacterControls: ['launch', 'dunk'],
@@ -4990,6 +4991,7 @@ const LEGACY_REQUIRED_TUNING_KEYS = [
   'dunkRecoveryDurationSeconds',
   'dunkRecoveryMoveSpeed',
   'dunkRecoveryFuelFraction',
+  'dunkHitHoldShare',
 ] as const satisfies readonly (keyof GameTuning)[];
 
 export function parseBalanceLabDraft(value: unknown): BalanceLabDraft | null {

@@ -821,6 +821,25 @@ function advanceLaunchAttempt(
   }
 }
 
+/**
+ * After a dunk lands the dunker holds, without control, while the dunked fighter is down,
+ * so it can't chase the recovery and both come back together in neutral. It is held as
+ * stunned: nothing can punish it, since the dunked fighter can't act either, and both
+ * timers run out on the same frame at the default full share.
+ */
+function holdDunker(state: GameState, attacker: PlayerState, target: PlayerState): void {
+  if (state.winner || target.recovering <= 0) {
+    return;
+  }
+  const hold = target.recovering * state.tuning.dunkHitHoldShare;
+  if (hold <= 0) {
+    return;
+  }
+  attacker.stunned = Math.max(attacker.stunned, hold);
+  finishCommittedBoost(attacker, true);
+  finishSuperBoost(state, attacker);
+}
+
 function startDunkRecovery(state: GameState, attacker: PlayerState, target: PlayerState): void {
   const tuning = state.tuning;
   const targetStats = getCharacterStats(state, target);
@@ -930,6 +949,7 @@ function advanceDunkAttempt(
     const hitRecoverySeconds = framesToSeconds(dunkFrameData.recoveryOnHitFrames);
     attacker.endLag = Math.max(attacker.endLag, hitRecoverySeconds);
     attacker.cool.dunk = Math.max(attacker.cool.dunk, hitRecoverySeconds);
+    holdDunker(state, attacker, target);
     return;
   }
 
@@ -1604,6 +1624,7 @@ function applyWellHazard(state: GameState, player: PlayerState, dt: number): voi
     if (launcherId) {
       player.dunkFlash = DUNK_FLASH_SECONDS;
       startDunkRecovery(state, state.players[launcherId], player);
+      holdDunker(state, state.players[launcherId], player);
     }
   }
 }

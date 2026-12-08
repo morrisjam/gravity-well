@@ -78,6 +78,11 @@ export interface GameTuning {
   dunkRecoveryDurationSeconds: number;
   dunkRecoveryMoveSpeed: number;
   dunkRecoveryFuelFraction: number;
+  /**
+   * Share of the dunked fighter's recovery the dunker is held for afterwards, without
+   * control; at 1 both come back together and the fight restarts from neutral.
+   */
+  dunkHitHoldShare: number;
   wellCoreRadius: number;
   wellCoronaRadius: number;
   wellCoronaDrainPerSecond: number;

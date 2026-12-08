@@ -380,7 +380,8 @@ describe('combat replay determinism', () => {
     let sawDunkRecovery = false;
     for (let frame = 0; frame < 220; frame += 1) {
       const input = {
-        p1: { ...neutral(), dunk: frame === 15, parry: frame === 110 },
+        // The parry comes after the dunker's hold, once both are back in neutral.
+        p1: { ...neutral(), dunk: frame === 15, parry: frame === 150 },
         p2: frame < 100 ? { ...neutral(), superBoost: true, moveX: -1, moveY: 0.2 } : neutral(),
       };
       step(state, input, DT);

@@ -344,6 +344,7 @@ const TUNING_FIELDS: TuningField[] = [
   { key: 'dunkRecoveryFuelFraction', label: 'Dunk Recovery Fuel Fraction', step: 0.01, min: 0, max: 1 },
   { key: 'dunkRecoveryDurationSeconds', label: 'Dunk Recovery Duration', step: 0.01, min: 0.1, max: 8 },
   { key: 'dunkRecoveryMoveSpeed', label: 'Dunk Recovery Move Speed', step: 0.5, min: 1, max: 300 },
+  { key: 'dunkHitHoldShare', label: 'Dunker Hold (share of recovery)', step: 0.05, min: 0, max: 1 },
   { key: 'wellCoreRadius', label: 'Well Core Radius (0 = Off)', step: 0.5, min: 0, max: 40 },
   { key: 'wellCoronaRadius', label: 'Well Corona Radius (0 = Off)', step: 0.5, min: 0, max: 72 },
   { key: 'wellCoronaDrainPerSecond', label: 'Well Corona Fuel Drain', step: 0.5, min: 0, max: 60 },
@@ -411,6 +412,7 @@ const GLOBAL_TUNING_SECTIONS: ReadonlyArray<{
       'dunkRecoveryFuelFraction',
       'dunkRecoveryDurationSeconds',
       'dunkRecoveryMoveSpeed',
+      'dunkHitHoldShare',
     ],
   },
   {
