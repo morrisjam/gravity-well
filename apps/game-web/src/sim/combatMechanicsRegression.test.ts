@@ -44,7 +44,10 @@ describe('frame-authored timers', () => {
     player.chain = 1;
     player.chainTimer = duration;
     player.cool = { boost: duration, special: duration, launch: duration, dunk: duration };
+    // Isolate the authored helpless timer from the speed release and the
+    // release stagger that follows a natural release (covered in sim.test).
     state.tuning.helplessReleaseSpeedRatio = 0;
+    state.tuning.launchReleaseStaggerSeconds = 0;
     player.vel.x = 100;
     player.recoveryDir = { x: 1, y: 0 };
     state.projectiles.push({

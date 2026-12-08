@@ -969,6 +969,16 @@ describe('match telemetry tracker', () => {
       onControlReturnReset: (event) => controlReturnResets.push(event),
     });
     tracker.recordFrame(neutralInput(), state, 1 / 60, [], [], controlReturnResets);
+    // The reset lands at release; control returns once the release stagger ends.
+    expect(Math.hypot(
+      state.players.P2.pos.x - state.players.P1.pos.x,
+      state.players.P2.pos.y - state.players.P1.pos.y,
+    )).toBeCloseTo(26, 6);
+    expect(state.players.P2.stunned).toBeGreaterThan(0);
+    while (state.players.P2.stunned > 0) {
+      step(state, neutralInput(), 1 / 60);
+      tracker.recordFrame(neutralInput(), state, 1 / 60);
+    }
 
     const controlReturn = tracker.toSummary().combat.events.find((event) => (
       event.type === 'control_return'
@@ -977,7 +987,10 @@ describe('match telemetry tracker', () => {
     expect(controlReturnResets[0]?.preResetDistance).toBeGreaterThan(8);
     expect(controlReturn).toMatchObject({
       actorId: 'P2',
-      distance: 26,
+      distance: Number(Math.hypot(
+        state.players.P2.pos.x - state.players.P1.pos.x,
+        state.players.P2.pos.y - state.players.P1.pos.y,
+      ).toFixed(2)),
       controlReturnStartDistance: Number(controlReturnResets[0]?.preResetDistance.toFixed(2)),
     });
   });

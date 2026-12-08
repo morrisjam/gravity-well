@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-05T10:40:13.503Z",
+  "generatedAt": "2026-12-08T06:15:29.436Z",
   "profileIds": [
     "default",
     "mobility_focus_v1",
@@ -18,88 +18,88 @@
     "default": {
       "fixtures": {
         "launch_connect": {
-          "finalChecksum": 404131117
+          "finalChecksum": 3687814357
         },
         "launch_vs_parry": {
-          "finalChecksum": 3213307891
+          "finalChecksum": 3052859147
         },
         "dunk_connect": {
-          "finalChecksum": 1124545965
+          "finalChecksum": 454949237
         },
         "special_projectile_spawn": {
-          "finalChecksum": 1433905853
+          "finalChecksum": 3220540997
         },
         "special_guard_window": {
-          "finalChecksum": 1365713510
+          "finalChecksum": 1170190206
         },
         "special_dash_resolve": {
-          "finalChecksum": 1777338320
+          "finalChecksum": 3501150984
         }
       }
     },
     "mobility_focus_v1": {
       "fixtures": {
         "launch_connect": {
-          "finalChecksum": 892448110
+          "finalChecksum": 4190300975
         },
         "launch_vs_parry": {
-          "finalChecksum": 1221548008
+          "finalChecksum": 3894310493
         },
         "dunk_connect": {
-          "finalChecksum": 2226717494
+          "finalChecksum": 1258942879
         },
         "special_projectile_spawn": {
-          "finalChecksum": 2153271748
+          "finalChecksum": 1095471075
         },
         "special_guard_window": {
-          "finalChecksum": 25164469
+          "finalChecksum": 3077521492
         },
         "special_dash_resolve": {
-          "finalChecksum": 1785012983
+          "finalChecksum": 1077816762
         }
       }
     },
     "control_focus_v1": {
       "fixtures": {
         "launch_connect": {
-          "finalChecksum": 3219707619
+          "finalChecksum": 528358368
         },
         "launch_vs_parry": {
-          "finalChecksum": 3366678841
+          "finalChecksum": 893959796
         },
         "dunk_connect": {
-          "finalChecksum": 3793697515
+          "finalChecksum": 968125858
         },
         "special_projectile_spawn": {
-          "finalChecksum": 1076963671
+          "finalChecksum": 1319904712
         },
         "special_guard_window": {
-          "finalChecksum": 3277495520
+          "finalChecksum": 2022976641
         },
         "special_dash_resolve": {
-          "finalChecksum": 988862494
+          "finalChecksum": 1652253579
         }
       }
     },
     "well_hazard_v1": {
       "fixtures": {
         "launch_connect": {
-          "finalChecksum": 1282652006
+          "finalChecksum": 226728818
         },
         "launch_vs_parry": {
-          "finalChecksum": 3986799621
+          "finalChecksum": 1181080784
         },
         "dunk_connect": {
-          "finalChecksum": 629863607
+          "finalChecksum": 89014798
         },
         "special_projectile_spawn": {
-          "finalChecksum": 3205585771
+          "finalChecksum": 2804454956
         },
         "special_guard_window": {
-          "finalChecksum": 2855153388
+          "finalChecksum": 4017551053
         },
         "special_dash_resolve": {
-          "finalChecksum": 1672942594
+          "finalChecksum": 3717721407
         }
       }
     }

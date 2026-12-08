@@ -10,7 +10,13 @@ describe('game tuning', () => {
   test('ships the locally validated flow candidate as explicit defaults', () => {
     const defaults = createDefaultTuning();
 
-    expect(defaults.helplessVelocityDamping).toBe(0.995);
+    // Short launches: momentum bleeds off fast, releases at 0.75x boost speed,
+    // caps at 2 s, and leaves a 0.5 s stagger; the launch fuel penalty is off.
+    expect(defaults.helplessVelocityDamping).toBe(0.99);
+    expect(defaults.helplessReleaseSpeedRatio).toBe(0.75);
+    expect(defaults.launchHelplessSeconds).toBe(2);
+    expect(defaults.launchReleaseStaggerSeconds).toBe(0.5);
+    expect(defaults.launchFuelDamageFraction).toBe(0);
     expect(defaults.actionRecoveryControlMultiplier).toBe(1);
     expect(defaults.combatBoostReacquireDelaySeconds).toBe(0);
     expect(defaults.committedLocomotionInputAuthority).toBe(0);

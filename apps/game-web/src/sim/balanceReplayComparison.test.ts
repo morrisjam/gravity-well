@@ -19,6 +19,11 @@ import { createCharacterBalanceConfig } from './characterBalance';
 import { LocalRoundReplayRecorder } from './localRoundReplayRecorder';
 
 const FIXED_DT = 1 / 60;
+// Short launches end in a 0.5 s release stagger, so a dunk startup much beyond
+// the authored 31 frames can no longer finish this chase. Both recordings use
+// startups that finish, at different times.
+const SHORT_DUNK_STARTUP_FRAMES = 26;
+const AUTHORED_DUNK_STARTUP_FRAMES = 31;
 
 function recordFinish(dunkStartupFrames: number): ReplayPayload {
   const vanguard = createCharacterBalanceConfig('vanguard');
@@ -93,12 +98,14 @@ function createReplay(options: {
 
 describe('balance replay comparison', () => {
   it('pairs unequal terminal recordings and retains their full tails and finish outcomes', () => {
-    const baseline = recordFinish(1);
-    const candidate = recordFinish(60);
+    const baseline = recordFinish(SHORT_DUNK_STARTUP_FRAMES);
+    const candidate = recordFinish(AUTHORED_DUNK_STARTUP_FRAMES);
     expect(candidate.inputTimeline.length).not.toBe(baseline.inputTimeline.length);
     const comparison = attachBalanceReplayCandidate(createBalanceReplayComparison(baseline), candidate, [{
       scope: 'character', characterId: 'vanguard', path: 'moves.dunk.startupFrames',
-      baselineValue: 1, candidateValue: 60, delta: 59,
+      baselineValue: SHORT_DUNK_STARTUP_FRAMES,
+      candidateValue: AUTHORED_DUNK_STARTUP_FRAMES,
+      delta: AUTHORED_DUNK_STARTUP_FRAMES - SHORT_DUNK_STARTUP_FRAMES,
     }]);
     expect(comparison.baseline.payload.inputTimeline).toHaveLength(baseline.inputTimeline.length);
     expect(comparison.candidate?.payload.inputTimeline).toHaveLength(candidate.inputTimeline.length);
@@ -119,7 +126,10 @@ describe('balance replay comparison', () => {
   it('allows an unfinished longer run, but rejects an unfinished shorter capture', () => {
     // Startup changes also change AI commitment timing; compare recorded lengths,
     // not an assumed ordering of two adaptive policies.
-    const [terminal, longer] = [recordFinish(60), recordFinish(1)]
+    const [terminal, longer] = [
+      recordFinish(AUTHORED_DUNK_STARTUP_FRAMES),
+      recordFinish(SHORT_DUNK_STARTUP_FRAMES),
+    ]
       .sort((a, b) => a.inputTimeline.length - b.inputTimeline.length);
     expect(longer.inputTimeline.length).toBeGreaterThan(terminal.inputTimeline.length + 1);
     const truncate = (payload: ReplayPayload, frames: number): ReplayPayload => ({

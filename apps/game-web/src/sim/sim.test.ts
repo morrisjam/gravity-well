@@ -709,6 +709,53 @@ describe('launch recovery and spacing', () => {
     expect(state.players.P2.helpless).toBe(0);
   });
 
+  test('a launch that runs its course leaves a release stagger before control returns', () => {
+    const state = createInitialState();
+    state.players.P2.helpless = 4;
+    state.players.P2.vel = { x: 6, y: 0 };
+    const staggerFrames = Math.round(state.tuning.launchReleaseStaggerSeconds * 60);
+
+    step(state, neutralInput(), FIXED_DT);
+    expect(state.players.P2.helpless).toBe(0);
+    expect(state.players.P2.stunned).toBeCloseTo(state.tuning.launchReleaseStaggerSeconds, 10);
+    for (let frame = 1; frame < staggerFrames; frame += 1) {
+      step(state, neutralInput(), FIXED_DT);
+    }
+    expect(state.players.P2.stunned).toBeGreaterThan(0);
+    step(state, neutralInput(), FIXED_DT);
+    expect(state.players.P2.stunned).toBe(0);
+  });
+
+  test('a launch break skips the release stagger and keeps its own recovery', () => {
+    const state = createInitialState();
+    state.players.P2.helpless = 1;
+    state.players.P2.vel = { x: 120, y: 0 };
+    const input = neutralInput();
+    input.p2.breakLaunch = true;
+
+    step(state, input, FIXED_DT);
+
+    const breakRecovery = framesToSeconds(
+      createCharacterBalanceConfig(state.players.P2.characterId).moves.break.recoveryFrames,
+    );
+    expect(state.players.P2.helpless).toBe(0);
+    expect(state.players.P2.stunned).toBeCloseTo(breakRecovery - FIXED_DT, 10);
+  });
+
+  test('a landed launch costs the configured share of max fuel', () => {
+    const state = createInitialState();
+    state.tuning.launchFuelDamageFraction = 0.1;
+    state.players.P1.pos = { x: 0, y: 0 };
+    state.players.P2.pos = { x: 5, y: 0 };
+    state.players.P1.launchActive = framesToSeconds(3);
+    const fuelBefore = state.players.P2.fuel;
+
+    step(state, neutralInput(), FIXED_DT);
+
+    expect(state.players.P2.helpless).toBeGreaterThan(0);
+    expect(fuelBefore - state.players.P2.fuel).toBeCloseTo(state.players.P2.maxFuel * 0.1, 6);
+  });
+
   test('launch release speed ratio can preserve control loss at the same drift speed', () => {
     const state = createInitialState();
     state.tuning.helplessReleaseSpeedRatio = 0.05;
@@ -1336,7 +1383,14 @@ describe('launch recovery and spacing', () => {
     state.players.P1.postControlCounterPending = true;
     state.players.P2.launchAttemptSerial = 4;
 
+    // A natural release leaves the release stagger; the window opens only when
+    // control actually returns at its end.
     step(state, neutralInput(), FIXED_DT);
+    expect(state.players.P1.stunned).toBeCloseTo(state.tuning.launchReleaseStaggerSeconds, 10);
+    expect(state.players.P1.postControlCounterWindow).toBe(0);
+    while (state.players.P1.stunned > 0) {
+      step(state, neutralInput(), FIXED_DT);
+    }
     expect(state.players.P1.postControlCounterWindow).toBe(1);
     expect(state.players.P1.postControlCounterOpponentLaunchSerialAtReturn).toBe(4);
 

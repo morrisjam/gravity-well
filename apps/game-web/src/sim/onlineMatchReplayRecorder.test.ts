@@ -239,7 +239,8 @@ describe('OnlineMatchReplayRecorder', () => {
     })).toThrow('expected frame 0');
     expect(() => recorder.recordSynchronizedFrame({
       ...validFrame,
-      checksum: checksum ^ 1,
+      // Keep the tampered value a well-formed unsigned checksum: XOR is signed.
+      checksum: (checksum ^ 1) >>> 0,
     })).toThrow('checksum mismatch');
     expect(recorder.frameCount).toBe(0);
 

@@ -316,9 +316,12 @@ describe('balance scenario semantics', () => {
     baseline.players.P2.pos.x -= 0.5;
     candidate.players.P2.pos.x -= 0.5;
 
+    // A natural release now leaves P1 in the release stagger, so the chase
+    // presses in through its startup rather than P1 stepping into it.
     for (let frame = 0; frame < 8; frame += 1) {
       const input = neutralInput();
       input.p1.moveX = 1;
+      input.p2.moveX = -1;
       step(baseline, input, 1 / 60);
       step(candidate, input, 1 / 60);
     }
