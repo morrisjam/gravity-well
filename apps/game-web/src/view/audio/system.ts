@@ -123,6 +123,11 @@ const DEFAULT_ROUTE_TABLE: Record<AudioEventType, AudioRoute> = {
     bus: 'sfx',
     cue: { waveform: 'sine', frequencyHz: 520, durationSeconds: 0.05, gain: 0.01 },
   },
+  // Character layers: near-silent stand-ins, as they ride under another sound.
+  'layer.vanguard_servo': { bus: 'sfx', cue: { waveform: 'sine', frequencyHz: 1200, durationSeconds: 0.03, gain: 0.002 } },
+  'layer.vanguard_metal': { bus: 'sfx', cue: { waveform: 'sine', frequencyHz: 2400, durationSeconds: 0.03, gain: 0.002 } },
+  'layer.hollow_bone': { bus: 'sfx', cue: { waveform: 'sine', frequencyHz: 900, durationSeconds: 0.03, gain: 0.002 } },
+  'layer.hollow_ember': { bus: 'sfx', cue: { waveform: 'sine', frequencyHz: 1600, durationSeconds: 0.03, gain: 0.002 } },
 };
 
 /** The tone routes for every event; layer sampled routes over these (soundLibrary.ts). */

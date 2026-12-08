@@ -4,15 +4,16 @@ import type { RenderSnapshot } from '../../sim/types';
 import { roundFinishSnapshot } from '../roundCeremony';
 import { pickAudioSampleVariant } from './sampleLibrary';
 import { SoundDirector } from './soundDirector';
+import type { SoundProfile } from './soundProfile';
 import type { AudioEvent, AudioLoopRequest } from './types';
 
-function harness() {
+function harness(profile: SoundProfile = 'impact') {
   const events: AudioEvent[] = [];
   const loops = new Map<string, AudioLoopRequest | null>();
   const director = new SoundDirector({
     emit: (event) => events.push(event),
     setLoop: (key, request) => loops.set(key, request),
-  }, () => 0.5);
+  }, () => 0.5, () => profile);
   const lines = () => events.filter((event) => event.type === 'voice.announcer').map((event) => event.sampleVariantId);
   return { director, events, loops, lines };
 }
@@ -72,11 +73,66 @@ describe('sound director', () => {
     expect(events.filter((event) => event.type === 'well.fall').map((event) => event.sampleVariantId)).toEqual(['1', '2']);
     director.update({ now: 3, snapshot: roundFinishSnapshot(won, 2, 'P1'), roundCall: null, paused: false });
     expect(events.some((event) => event.type === 'well.flash')).toBe(true);
-    director.announceMatchWinner('vanguard');
+    director.announceMatchWinner('P1', 'vanguard');
     for (let now = 3.1; now < 7; now += 0.1) {
       director.update({ now, snapshot: roundFinishSnapshot(won, 2 + now - 3, 'P1'), roundCall: null, paused: false });
     }
-    expect(lines()).toEqual(['lost_to_the_well', 'vanguard_wins']);
+    // Never dunked this match: "Perfect".
+    expect(lines()).toEqual(['lost_to_the_well', 'vanguard_wins', 'perfect']);
+    expect(events.filter((event) => event.type === 'combat.dunk')).toHaveLength(1);
+  });
+
+  test('sounds a landed launch once, at the fighter struck, and counts dunks against "Perfect"', () => {
+    const { director, events, lines } = harness();
+    const base = start();
+    director.startMatch();
+    director.update({ now: 1, snapshot: base, roundCall: null, paused: false });
+    const launched: RenderSnapshot = {
+      ...base,
+      players: {
+        P1: { ...base.players.P1, launchFlash: 0.3 },
+        P2: { ...base.players.P2, launchFlash: 0.3, helpless: 1 },
+      },
+    };
+    director.update({ now: 1.02, snapshot: launched, roundCall: null, paused: false });
+    const hits = events.filter((event) => event.type === 'combat.launch');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].pan).toBeCloseTo(base.players.P2.pos.x / 30);
+    const dunked: RenderSnapshot = { ...launched, players: { ...launched.players, P1: { ...launched.players.P1, recovering: 1, recoveryProgress: 0.1 } } };
+    director.update({ now: 3, snapshot: dunked, roundCall: null, paused: false });
+    expect(events.some((event) => event.type === 'combat.dunk')).toBe(true);
+    director.announceMatchWinner('P1', 'vanguard');
+    for (let now = 3.1; now < 6; now += 0.1) director.update({ now, snapshot: null, roundCall: null, paused: false });
+    expect(lines()).not.toContain('perfect');
+  });
+});
+
+describe('sound profiles', () => {
+  const launch = (): [RenderSnapshot, RenderSnapshot] => {
+    const base = start();
+    return [base, { ...base, players: { P1: { ...base.players.P1, launchFlash: 0.3 }, P2: { ...base.players.P2, launchFlash: 0.3, helpless: 1 } } }];
+  };
+
+  test('the original profile leaves hits to the effects events but still calls them', () => {
+    const { director, events, lines } = harness('original');
+    const [before, after] = launch();
+    director.update({ now: 1, snapshot: before, roundCall: null, paused: false });
+    director.update({ now: 1.02, snapshot: after, roundCall: null, paused: false });
+    expect(events.some((event) => event.type === 'combat.launch')).toBe(false);
+    expect(lines()).toEqual(['launch']);
+  });
+
+  test('flavoured profiles add the striker\'s character layer under its hit', () => {
+    const subtle = harness('impact_subtle');
+    const plain = harness('impact');
+    for (const { director } of [subtle, plain]) {
+      const [before, after] = launch();
+      director.update({ now: 1, snapshot: before, roundCall: null, paused: false });
+      director.update({ now: 1.02, snapshot: after, roundCall: null, paused: false });
+    }
+    const layer = subtle.events.find((event) => event.type === 'layer.vanguard_metal');
+    expect(layer?.gain).toBeCloseTo(0.35);
+    expect(plain.events.some((event) => event.type.startsWith('layer.'))).toBe(false);
   });
 });
 

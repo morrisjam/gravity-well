@@ -68,7 +68,8 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   // Steady thruster hum, looped per fighter at its thrust.
   sample('thruster_loop', [take('thruster_loop_1', 0.237)], 1, 'steal-oldest'),
   // The loser plunging, played as both takes layered: 1 the bright whoosh, 2 the deep drop.
-  sample('well_fall', [take('well_fall_1', 0.933), take('well_fall_2', 0.226)], 2, 'steal-oldest'),
+  // Both at -19 dBFS (James: give the fall more weight).
+  sample('well_fall', [take('well_fall_1', 1.175), take('well_fall_2', 0.452)], 2, 'steal-oldest'),
   // Sub boom and shimmer as the loser is lost.
   sample('well_flash', [take('well_flash_1', 1.216), take('well_flash_2', 1.318)], 1, 'steal-oldest'),
   // Low cosmic drone, looped under everything.

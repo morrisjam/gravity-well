@@ -1,5 +1,6 @@
 import { createLogo } from './brand';
 import type { AudioSettings } from './audio/settings';
+import { getSoundProfile, nextSoundProfile, setSoundProfile, SOUND_PROFILE_LABELS } from './audio/soundProfile';
 import { FIGHTER_PALETTE_COUNT, fighterPaletteLabel } from './fighter3d/paletteLabels';
 import type { FighterRendererPreference } from './fighter3d/preferences';
 import {
@@ -490,6 +491,9 @@ export class StartMenu {
   private readonly titleLogoCore: Element | null;
   /** The Settings audio column's rows, one per SETTINGS_VOLUMES entry. */
   private readonly volumeRows = SETTINGS_VOLUMES.map(({ key, label }) => this.createVolumeRow(key, label));
+  /** Which version of the fighter sound plays (soundProfile.ts), to compare and go back. */
+  private readonly soundProfileRow = this.createActionRow('', () => this.cycleSoundProfile(1));
+  private readonly soundProfileNote = document.createElement('div');
   private readonly continueButton: HTMLButtonElement;
   private readonly mainOnlineButton: HTMLButtonElement | null;
   private readonly mainLocalButton: HTMLButtonElement;
@@ -1282,7 +1286,16 @@ export class StartMenu {
     const settingsAudioHeading = document.createElement('div');
     settingsAudioHeading.className = 'start-section-heading';
     settingsAudioHeading.textContent = 'Audio';
-    settingsAudioColumn.append(settingsAudioHeading, ...this.volumeRows.map((volume) => volume.row));
+    this.soundProfileRow.row.classList.add('start-selector-row');
+    this.soundProfileNote.className = 'start-mode-options';
+    this.soundProfileNote.textContent = 'Compare versions of the fighter sounds; Original is the first set.';
+    this.refreshSoundProfileRow();
+    settingsAudioColumn.append(
+      settingsAudioHeading,
+      ...this.volumeRows.map((volume) => volume.row),
+      this.soundProfileRow.row,
+      this.soundProfileNote,
+    );
     settingsAudioColumn.hidden = !this.options.getAudioSettings || !this.options.setAudioSettings;
     settingsLayout.append(settingsAccountColumn, settingsPresentationColumn, settingsAudioColumn);
     settingsActions.append(settingsBackRow.row);
@@ -1297,6 +1310,7 @@ export class StartMenu {
       settingsFighterPaletteRow.row,
       settingsControlsRow.row,
       ...(settingsAudioColumn.hidden ? [] : this.volumeRows.map((volume) => volume.row)),
+      this.soundProfileRow.row,
       settingsBackRow.row,
     ]);
 
@@ -1757,6 +1771,15 @@ export class StartMenu {
     });
     row.appendChild(button);
     return { key, row, fill, value };
+  }
+
+  private cycleSoundProfile(direction: 1 | -1): void {
+    setSoundProfile(nextSoundProfile(getSoundProfile(), direction));
+    this.refreshSoundProfileRow();
+  }
+
+  private refreshSoundProfileRow(): void {
+    this.soundProfileRow.button.textContent = `Fighter sounds: ${SOUND_PROFILE_LABELS[getSoundProfile()]}`;
   }
 
   private stepVolume(key: (typeof SETTINGS_VOLUMES)[number]['key'], delta: number): void {
@@ -2573,6 +2596,10 @@ export class StartMenu {
     const volume = this.volumeRows.find((candidate) => candidate.row === activeRow);
     if (volume) {
       this.stepVolume(volume.key, direction * VOLUME_STEP);
+      return;
+    }
+    if (activeRow === this.soundProfileRow.row) {
+      this.cycleSoundProfile(direction);
       return;
     }
     const rowIndex = this.getCurrentRowIndex();

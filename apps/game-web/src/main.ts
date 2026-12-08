@@ -284,7 +284,8 @@ import {
 import { buildInputHistoryView } from './view/inputHistory';
 import { createAudioSystem, TONE_ROUTE_TABLE } from './view/audio/system';
 import { SOUND_LIBRARY, SOUND_ROUTES } from './view/audio/soundLibrary';
-import { SoundDirector } from './view/audio/soundDirector';
+import { CHARACTER_LAYERS, SoundDirector } from './view/audio/soundDirector';
+import { getSoundProfile, SOUND_PROFILE_LAYER_GAIN } from './view/audio/soundProfile';
 import { createMusicStateController, type MusicState } from './view/audio/musicState';
 import { createVoiceCalloutSystem } from './view/audio/voiceLines';
 import {
@@ -449,11 +450,21 @@ const sceneContext = createScene(canvas, {
   stageModelEntries: DEFAULT_ASSET_MANIFEST.models,
   textureEntries: DEFAULT_ASSET_MANIFEST.textures,
   onCombatAudioCue: (event) => {
-    audioSystem.emit({
-      type: toCombatAudioEventType(event.type),
-      playerId: event.playerId,
-      pan: Math.max(-1, Math.min(1, event.position.x / 30)),
-    });
+    const profile = getSoundProfile();
+    const pan = Math.max(-1, Math.min(1, event.position.x / 30));
+    // In the original profile every effects event sounds, as first shipped. Otherwise hits,
+    // parries, clashes and breaks sound as they land (soundDirector.ts), since these events
+    // also fire when attacks start or recover, and for both fighters.
+    const startsSomething = event.type === 'boost' || event.type === 'super_boost' || event.type === 'special' || event.type === 'projectile';
+    if (profile !== 'original' && !startsSomething) {
+      return;
+    }
+    audioSystem.emit({ type: toCombatAudioEventType(event.type), playerId: event.playerId, pan });
+    const layerGain = SOUND_PROFILE_LAYER_GAIN[profile];
+    const boostLayer = CHARACTER_LAYERS[event.characterId]?.boost;
+    if (layerGain > 0 && boostLayer && (event.type === 'boost' || event.type === 'super_boost')) {
+      audioSystem.emit({ type: boostLayer, gain: layerGain, pan });
+    }
   },
 });
 const hud = createHud({
@@ -4415,6 +4426,7 @@ function beginMode(
   p1RoundWins = 0;
   p2RoundWins = 0;
   roundTransitionRemaining = 0;
+  soundDirector.startMatch();
   resetRoundState();
   appPhase = 'playing';
   recordRuntimeDiagnosticEvent('match_started', 0);
@@ -6532,7 +6544,7 @@ function commitRoundWin(winner: PlayerId): void {
     : 2;
   if (p1RoundWins >= roundsToWin || p2RoundWins >= roundsToWin) {
     // The announcer names the match's winner after the fall.
-    soundDirector.announceMatchWinner(state.players[winner].characterId);
+    soundDirector.announceMatchWinner(winner, state.players[winner].characterId);
     if (selectedMode === 'arcade' && arcadeRun) {
       persistRollbackDiagnostics('arcade_match_end');
       const resolution = resolveArcadeMatch(arcadeRun, winner, p1RoundWins, p2RoundWins, Date.now());

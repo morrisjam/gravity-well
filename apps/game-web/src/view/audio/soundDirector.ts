@@ -4,12 +4,14 @@ import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from '../fight
 import type { RoundIntroCall } from '../roundCeremony';
 import type { AnnouncerLine } from './soundLibrary';
 import { SOUND_LOOPS } from './soundLibrary';
+import { getSoundProfile, SOUND_PROFILE_LAYER_GAIN, type SoundProfile } from './soundProfile';
 import type { AudioEvent, AudioLoopRequest } from './types';
 
-// Sound that follows what is on screen rather than single combat events: the vortex bed and
-// its lightning, each fighter's thruster hum, attack wind-ups, the round's countdown and
-// finish, and the announcer (soundLibrary.ts). main.ts feeds it the shown snapshot each
-// frame; the combat hits themselves come from the effects events (render.ts).
+// Sound that follows what is on screen: the vortex bed and its lightning, each fighter's
+// thruster hum, attack wind-ups, the hits as they land (from the same outcome detection as
+// the HUD's callouts, so a launch or dunk sounds when it connects, not when it starts), the
+// round's countdown and finish, and the announcer (soundLibrary.ts). main.ts feeds it the
+// shown snapshot each frame; boosts, specials and projectiles come from the effects events.
 
 export interface SoundDirectorOutput {
   emit(event: AudioEvent): void;
@@ -39,7 +41,19 @@ const HIT_CALL_SPACING_SECONDS = 1.6;
 const HIT_CALLS: Partial<Record<FighterOutcome, AnnouncerLine>> = {
   launch_hit: 'launch', dunk_hit: 'dunk', parried: 'parry', launch_break: 'break', clash: 'clash',
 };
+/** The hit sound for each outcome, from the side that caused it (clash from either). */
+const HIT_SOUNDS: Partial<Record<FighterOutcome, AudioEvent['type']>> = {
+  launch_hit: 'combat.launch', dunk_hit: 'combat.dunk', parried: 'combat.parry', launch_break: 'combat.break', clash: 'combat.clash',
+};
 const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = { vanguard: 'vanguard_wins', duelist: 'hollow_wins' };
+/**
+ * Each fighter's character layers, under the shared sound in the flavoured profiles
+ * (soundProfile.ts): on its wind-ups, its landed hits and its boosts.
+ */
+export const CHARACTER_LAYERS: Partial<Record<CharacterId, { swing: AudioEvent['type']; hit: AudioEvent['type']; boost: AudioEvent['type'] }>> = {
+  vanguard: { swing: 'layer.vanguard_servo', hit: 'layer.vanguard_metal', boost: 'layer.vanguard_servo' },
+  duelist: { swing: 'layer.hollow_bone', hit: 'layer.hollow_ember', boost: 'layer.hollow_ember' },
+};
 /** The countdown tick climbs a step for each count. */
 const COUNT_PITCH: Readonly<Record<string, number>> = { 3: 1, 2: 1.12, 1: 1.26 };
 const LIGHTNING_GAP_SECONDS: readonly [number, number] = [5, 11];
@@ -66,8 +80,21 @@ export class SoundDirector {
   private readonly queue: QueuedLine[] = [];
   private finishStarted = false;
   private flashCalled = false;
+  /** Times each fighter has been dunked this match, for "Perfect". */
+  private readonly dunked: Record<PlayerId, number> = { P1: 0, P2: 0 };
 
-  constructor(private readonly output: SoundDirectorOutput, private readonly random: () => number = Math.random) {}
+  constructor(
+    private readonly output: SoundDirectorOutput,
+    private readonly random: () => number = Math.random,
+    private readonly profile: () => SoundProfile = getSoundProfile,
+  ) {}
+
+  /** A character layer for `kind`, at the current profile's level, if it has one. */
+  private layer(characterId: CharacterId, kind: 'swing' | 'hit' | 'boost', pan: number): void {
+    const gain = SOUND_PROFILE_LAYER_GAIN[this.profile()];
+    const type = CHARACTER_LAYERS[characterId]?.[kind];
+    if (gain > 0 && type) this.output.emit({ type, gain, pan });
+  }
 
   update(frame: SoundDirectorFrame): void {
     const { now, snapshot, paused } = frame;
@@ -103,20 +130,24 @@ export class SoundDirector {
       if (previous) this.updateSwing(id, snapshot, previous);
     }
     if (previous) {
-      this.updateHitCalls(snapshot, previous, now);
+      this.updateHits(snapshot, previous, now);
       this.updateFinish(snapshot);
     }
     this.previous = snapshot;
     this.flushQueue(now);
   }
 
-  /**
-   * The match's winner, after "Lost to the Well". ("Perfect" waits on a clean measure of a
-   * flawless match: fuel isn't one, as super boosts spend it.)
-   */
-  announceMatchWinner(winnerCharacterId: CharacterId): void {
+  /** A new match: the dunk count for "Perfect" starts again. */
+  startMatch(): void {
+    this.dunked.P1 = 0;
+    this.dunked.P2 = 0;
+  }
+
+  /** The match's winner, after "Lost to the Well", and "Perfect" if they were never dunked. */
+  announceMatchWinner(winnerId: PlayerId, winnerCharacterId: CharacterId): void {
     const line = WIN_LINES[winnerCharacterId];
     if (line) this.say(line);
+    if (this.dunked[winnerId] === 0) this.say('perfect');
   }
 
   /** Queue a line after whatever is being said. */
@@ -181,26 +212,47 @@ export class SoundDirector {
   private updateSwing(id: PlayerId, snapshot: RenderSnapshot, previous: RenderSnapshot): void {
     const action = snapshot.players[id].presentationAction;
     if ((action === 'launch' || action === 'dunk') && previous.players[id].presentationAction !== action) {
-      this.output.emit({ type: 'combat.launch_swing', playerId: id, pan: Math.max(-1, Math.min(1, snapshot.players[id].pos.x / 30)) });
+      const pan = Math.max(-1, Math.min(1, snapshot.players[id].pos.x / 30));
+      this.output.emit({ type: 'combat.launch_swing', playerId: id, pan });
+      this.layer(snapshot.players[id].characterId, 'swing', pan);
     }
   }
 
-  private updateHitCalls(snapshot: RenderSnapshot, previous: RenderSnapshot, now: number): void {
-    if (snapshot.winner || now - this.lastHitCallAt < HIT_CALL_SPACING_SECONDS || now < this.announcerBusyUntil) return;
+  /**
+   * Hits as they land, each sounded once at the struck fighter, and called by the announcer
+   * (spaced out so a flurry doesn't chatter). Dunks are counted toward "Perfect".
+   */
+  private updateHits(snapshot: RenderSnapshot, previous: RenderSnapshot, now: number): void {
+    // The round's finish sounds its own slam (updateFinish); its shown state isn't a hit.
+    if (snapshot.winner) return;
+    // The original profile leaves the hits to the effects events (main.ts), as first shipped.
+    const sounded = this.profile() !== 'original';
     const frame = (s: RenderSnapshot, own: PlayerId): OutcomeFrame => ({
       own: s.players[own],
       opponent: s.players[own === 'P1' ? 'P2' : 'P1'],
       winner: s.winner,
     });
+    const heard = new Set<FighterOutcome>();
+    let call: AnnouncerLine | null = null;
     for (const id of PLAYER_IDS) {
+      const target = snapshot.players[id === 'P1' ? 'P2' : 'P1'];
       for (const outcome of detectOutcomes(id, frame(previous, id), frame(snapshot, id))) {
-        const line = HIT_CALLS[outcome];
-        if (line) {
-          this.lastHitCallAt = now;
-          this.say(line);
-          return;
+        if (outcome === 'dunked') this.dunked[id] += 1;
+        const sound = HIT_SOUNDS[outcome];
+        if (!sound || heard.has(outcome)) continue;
+        heard.add(outcome);
+        const at = outcome === 'clash' || outcome === 'launch_break' ? snapshot.players[id].pos : target.pos;
+        const pan = Math.max(-1, Math.min(1, at.x / 30));
+        if (sounded) {
+          this.output.emit({ type: sound, playerId: id, pan });
+          if (outcome !== 'launch_break' && outcome !== 'parried') this.layer(snapshot.players[id].characterId, 'hit', pan);
         }
+        call ??= HIT_CALLS[outcome] ?? null;
       }
+    }
+    if (call && !snapshot.winner && now - this.lastHitCallAt >= HIT_CALL_SPACING_SECONDS && now >= this.announcerBusyUntil) {
+      this.lastHitCallAt = now;
+      this.say(call);
     }
   }
 
@@ -210,6 +262,10 @@ export class SoundDirector {
     if (falling && !this.finishStarted) {
       this.finishStarted = true;
       this.queue.length = 0;
+      // The winning dunk ends the round outright (no recovery starts), so the outcome
+      // detection doesn't see it land: sound the slam here. (The original profile sounded
+      // it from the effects event as the dunk started.)
+      if (this.profile() !== 'original') this.output.emit({ type: 'combat.dunk' });
       this.output.emit({ type: 'well.fall', sampleVariantId: '1' });
       this.output.emit({ type: 'well.fall', sampleVariantId: '2' });
     }
