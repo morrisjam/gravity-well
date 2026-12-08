@@ -243,11 +243,14 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
         }
         return { state, replay: recorder.buildPayload(), telemetry: telemetry.toSummary() };
       };
-      // Adaptive decisions can reverse which startup setting finishes first.
-      // This UI regression needs a terminal baseline and a shorter terminal candidate.
-      const samples = [record(1), record(60)]
+      // Adaptive decisions can reverse which startup setting finishes first, and a slow dunk
+      // can let the target recover and the round run out. This UI regression needs a terminal
+      // baseline and a shorter terminal candidate, so take the longest and shortest finishes.
+      const finished = [1, 24, 36, 60].map(record)
+        .filter((sample) => sample.state.winner)
         .sort((a, b) => b.replay.inputTimeline.length - a.replay.inputTimeline.length);
-      if (samples.some((sample) => !sample.state.winner)
+      const samples = [finished[0], finished[finished.length - 1]];
+      if (finished.length < 2
         || samples[0].replay.inputTimeline.length <= samples[1].replay.inputTimeline.length) {
         throw new Error('Expected two completed recordings with distinct lengths.');
       }

@@ -27,7 +27,7 @@ The September candidate uses `prototype-2026.09`. The environment examples below
 | Primary DB | Neon (AWS region) | Postgres | via `DATABASE_URL` secret |
 | DNS + TLS | Cloudflare | Zone `gravitywell.space` | manages DNS records and certs |
 | Domain registrar | GoDaddy | `gravitywell.space` | registrar only |
-| Source control | GitHub | `morrisjam/animated-octo-lana` | `master` production branch |
+| Source control | GitHub | `morrisjam/gravity-well` (renamed from `animated-octo-lana` on 2026-12-08; the Pages project keeps the old name) | `master` production branch |
 
 ## DNS records currently in use
 
