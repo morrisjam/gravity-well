@@ -1,5 +1,11 @@
 import { resolveCharacterBalanceConfig } from './characterBalance';
 import { canInterceptFinish, finishChaseInput } from './aiFinish';
+import {
+  estimateBoostBrakeTravel,
+  forecastLaunchContact,
+  resolveAiNeutralGeometry,
+  resolveNeutralPositioning,
+} from './aiNeutral';
 import { ARENA_RADIUS } from './constants';
 import { fingerprintDeterministicValue } from './fingerprint';
 import { framesToSeconds, secondsToFrames } from './moveData';
@@ -8,7 +14,7 @@ import type { FrameInput, GameState, PlayerFrameInput, PlayerId, PlayerState } f
 
 export type AiDifficultyId = 'rookie' | 'cadet' | 'veteran' | 'ace';
 
-export const AI_POLICY_REVISION = 'flow-v26';
+export const AI_POLICY_REVISION = 'flow-v27';
 export const AI_RECOVERY_POLICY_IDS = ['legacy', 'spacing', 'evasive'] as const;
 export type AiRecoveryPolicyId = (typeof AI_RECOVERY_POLICY_IDS)[number];
 export const DEFAULT_AI_RECOVERY_POLICY: AiRecoveryPolicyId = 'legacy';
@@ -248,6 +254,36 @@ export function fingerprintAiBehaviorTuning(value: AiBehaviorTuning): string {
   return fingerprintDeterministicValue(sanitiseAiBehaviorTuning(value));
 }
 
+/**
+ * Neutral-game skill. Each chance is rolled on the controller's separate
+ * neutral RNG stream, so spacing play never reorders the main decision stream.
+ */
+export interface AiNeutralGameProfile {
+  /** Chance a neutral re-plan uses spacing play rather than a direct approach. */
+  spacingChance: number;
+  /** Shortest and longest hold before the strafe direction may change. */
+  strafeHoldMinFrames: number;
+  strafeHoldMaxFrames: number;
+  /** Relative weight of stepping into the opponent's reach to draw a commitment. */
+  probeWeight: number;
+  /** Relative weight of a boost approach that aborts before committing. */
+  feintWeight: number;
+  /** Relative weight of a boost approach that commits to a launch. */
+  rushWeight: number;
+  /**
+   * Chance to read an opponent's launch as out of reach and step out of it
+   * rather than parry. At 0.5 or above the fighter also holds pressure and
+   * recovery-chase launches that its forecast says would whiff.
+   */
+  whiffReadChance: number;
+  /** Chance to recognise and attack an opponent's recovery window. */
+  punishChance: number;
+  /** Weight on arena boundary and well positioning when choosing an orbit direction. */
+  positioningWeight: number;
+  /** Weight of fuel and launch-break counts in risk/reward choices. */
+  resourceAwareness: number;
+}
+
 export interface AiDifficultyProfile {
   id: AiDifficultyId;
   label: string;
@@ -265,6 +301,7 @@ export interface AiDifficultyProfile {
     parry: number;
     breakLaunch: number;
   };
+  neutralGame: AiNeutralGameProfile;
 }
 
 export const AI_DIFFICULTY_ORDER: AiDifficultyId[] = ['rookie', 'cadet', 'veteran', 'ace'];
@@ -287,6 +324,18 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       parry: 0.45,
       breakLaunch: 0.55,
     },
+    neutralGame: {
+      spacingChance: 0.15,
+      strafeHoldMinFrames: 40,
+      strafeHoldMaxFrames: 84,
+      probeWeight: 0.3,
+      feintWeight: 0,
+      rushWeight: 0.2,
+      whiffReadChance: 0.1,
+      punishChance: 0.2,
+      positioningWeight: 0,
+      resourceAwareness: 0.2,
+    },
   },
   cadet: {
     id: 'cadet',
@@ -304,6 +353,18 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       dunk: 0.78,
       parry: 0.72,
       breakLaunch: 0.76,
+    },
+    neutralGame: {
+      spacingChance: 0.45,
+      strafeHoldMinFrames: 26,
+      strafeHoldMaxFrames: 62,
+      probeWeight: 0.5,
+      feintWeight: 0.15,
+      rushWeight: 0.3,
+      whiffReadChance: 0.4,
+      punishChance: 0.5,
+      positioningWeight: 0.3,
+      resourceAwareness: 0.5,
     },
   },
   veteran: {
@@ -323,6 +384,18 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       parry: 0.95,
       breakLaunch: 0.94,
     },
+    neutralGame: {
+      spacingChance: 0.75,
+      strafeHoldMinFrames: 16,
+      strafeHoldMaxFrames: 46,
+      probeWeight: 0.6,
+      feintWeight: 0.45,
+      rushWeight: 0.4,
+      whiffReadChance: 0.72,
+      punishChance: 0.8,
+      positioningWeight: 0.6,
+      resourceAwareness: 0.8,
+    },
   },
   ace: {
     id: 'ace',
@@ -340,6 +413,18 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       dunk: 1.05,
       parry: 1.2,
       breakLaunch: 1.08,
+    },
+    neutralGame: {
+      spacingChance: 0.9,
+      strafeHoldMinFrames: 9,
+      strafeHoldMaxFrames: 32,
+      probeWeight: 0.65,
+      feintWeight: 0.6,
+      rushWeight: 0.45,
+      whiffReadChance: 0.92,
+      punishChance: 0.95,
+      positioningWeight: 0.85,
+      resourceAwareness: 1,
     },
   },
 };
@@ -403,7 +488,30 @@ export interface AiControllerState {
   wasOpponentWithoutControl: boolean;
   pursuitPolicyId: AiPursuitPolicyId;
   behaviorTuning: AiBehaviorTuning;
+  neutralRngState: number;
+  neutralPlan: AiNeutralPlan;
+  neutralPlanFramesRemaining: number;
+  neutralTargetDistance: number;
+  neutralStrafeSign: -1 | 1;
+  neutralStrafeFramesRemaining: number;
+  neutralBoostFramesRemaining: number;
+  neutralApproachStarted: boolean;
+  neutralPatience: number;
+  opponentLaunchWhiffRead: boolean;
+  wasOpponentRushing: boolean;
+  opponentRushRead: boolean;
+  punishWindowFrames: number;
+  punishAccepted: boolean;
+  launchBreakAwaitsThreat: boolean;
 }
+
+/**
+ * Neutral plans: `direct` keeps the original approach-and-launch navigation,
+ * `space` strafes just outside the opponent's launch reach, `probe` steps into
+ * that reach to draw a commitment, `feint` starts a boost approach and aborts
+ * it, and `rush` starts the same boost approach and commits to a launch.
+ */
+export type AiNeutralPlan = 'none' | 'direct' | 'space' | 'probe' | 'feint' | 'rush';
 
 export const AI_DECISION_TRACE_SCHEMA_VERSION = 'gw.ai-decision-trace.v4';
 
@@ -425,6 +533,12 @@ export const AI_MOVEMENT_INTENTS = [
   'long_range_approach',
   'mid_range_orbit',
   'close_range_orbit',
+  'whiff_punish',
+  'bait_evade',
+  'neutral_spacing',
+  'neutral_probe',
+  'neutral_feint',
+  'neutral_rush',
   'mistake_drift',
   'scripted_passive',
   'scripted_defend',
@@ -695,7 +809,26 @@ export function createAiController(seedOrOptions?: number | CreateAiControllerOp
     wasOpponentWithoutControl: false,
     pursuitPolicyId: options.pursuitPolicyId ?? DEFAULT_AI_PURSUIT_POLICY,
     behaviorTuning,
+    neutralRngState: deriveNeutralRngState(rngState),
+    neutralPlan: 'none',
+    neutralPlanFramesRemaining: 0,
+    neutralTargetDistance: 0,
+    neutralStrafeSign: 1,
+    neutralStrafeFramesRemaining: 0,
+    neutralBoostFramesRemaining: 0,
+    neutralApproachStarted: false,
+    neutralPatience: 0,
+    opponentLaunchWhiffRead: false,
+    wasOpponentRushing: false,
+    opponentRushRead: false,
+    punishWindowFrames: 0,
+    punishAccepted: false,
+    launchBreakAwaitsThreat: false,
   };
+}
+
+function deriveNeutralRngState(rngState: number): number {
+  return sanitiseSeed((rngState ^ 0x85ebca6b) >>> 0);
 }
 
 export function tickAiController(state: GameState, playerId: PlayerId, controller: AiControllerState): AiTickResult {
@@ -816,6 +949,36 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   let wasOpponentStrikeCommitted = controller.wasOpponentStrikeCommitted ?? false;
   let wasPlayerWithoutControl = controller.wasPlayerWithoutControl ?? false;
   let wasOpponentWithoutControl = controller.wasOpponentWithoutControl ?? false;
+  const neutralGame = profile.neutralGame;
+  let neutralRngState = controller.neutralRngState ?? deriveNeutralRngState(controller.rngState);
+  let neutralPlan: AiNeutralPlan = controller.neutralPlan ?? 'none';
+  let neutralPlanFramesRemaining = Math.max(
+    0,
+    Math.floor(controller.neutralPlanFramesRemaining ?? 0) - 1,
+  );
+  let neutralTargetDistance = controller.neutralTargetDistance ?? 0;
+  let neutralStrafeSign = controller.neutralStrafeSign ?? controller.strafeSign;
+  let neutralStrafeFramesRemaining = Math.max(
+    0,
+    Math.floor(controller.neutralStrafeFramesRemaining ?? 0) - 1,
+  );
+  let neutralBoostFramesRemaining = Math.max(
+    0,
+    Math.floor(controller.neutralBoostFramesRemaining ?? 0) - 1,
+  );
+  let neutralApproachStarted = controller.neutralApproachStarted ?? false;
+  let neutralPatience = Math.max(0, Math.floor(controller.neutralPatience ?? 0));
+  let opponentLaunchWhiffRead = controller.opponentLaunchWhiffRead ?? false;
+  let wasOpponentRushing = controller.wasOpponentRushing ?? false;
+  let opponentRushRead = controller.opponentRushRead ?? false;
+  let punishWindowFrames = Math.max(0, Math.floor(controller.punishWindowFrames ?? 0));
+  let punishAccepted = controller.punishAccepted ?? false;
+  let launchBreakAwaitsThreat = controller.launchBreakAwaitsThreat ?? false;
+  const rollNeutral = (): number => {
+    const sample = nextAiRoll(neutralRngState);
+    neutralRngState = sample.rngState;
+    return sample.roll;
+  };
   const clashFlashVisible = state.players.P1.launchFlash > 0
     && state.players.P2.launchFlash > 0
     && state.players.P1.helpless <= 0
@@ -846,6 +1009,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         (0.28 + profile.riskAppetite * 0.18 + fuelRisk * 0.34) * reserveMultiplier,
       );
       launchBreakPlanned = planRoll.roll < planChance;
+      // A resource-aware fighter holds its break for a chase that can actually
+      // cost fuel or the round, instead of spending it on a timer.
+      launchBreakAwaitsThreat = rollNeutral() < neutralGame.resourceAwareness;
     } else {
       launchBreakDelayFramesRemaining = Math.max(0, launchBreakDelayFramesRemaining - 1);
     }
@@ -859,6 +1025,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     }
     launchBreakDelayFramesRemaining = 0;
     launchBreakPlanned = false;
+    launchBreakAwaitsThreat = false;
   }
 
   const deltaX = opponent.pos.x - player.pos.x;
@@ -933,6 +1100,14 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const incomingProjectileUrgent = hasIncomingProjectile && projectileThreat.incomingProjectileDistance < 9;
   const friendlyProjectileCount = projectileThreat.friendlyProjectileCount;
   const lowFuel = player.fuel < player.maxFuel * (0.22 + (1 - profile.riskAppetite) * 0.08);
+  const fuelRatio = player.fuel / Math.max(1, player.maxFuel);
+  const opponentFuelRatio = opponent.fuel / Math.max(1, opponent.maxFuel);
+  // Low fuel is a reason to retreat only while behind on fuel; a level
+  // low-fuel fight stays contested. The fighter with the fuel lead presses.
+  const lowFuelRetreat = lowFuel && fuelRatio <= opponentFuelRatio + 0.05;
+  const pressLowFuelOpponent = !lowFuel
+    && opponentFuelRatio < 0.3
+    && fuelRatio >= opponentFuelRatio + 0.08;
   const opponentOpen = opponent.endLag > 0
     || opponent.stunned > 0
     || opponent.recovering > 0
@@ -963,6 +1138,67 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const opponentLaunchThreatening = opponent.launchStartup > 0 && distance < opponentThreatRange;
   const opponentParryableThreatening = opponentLaunchCommitted && distance < opponentThreatRange;
   observedOpponentLaunchCommitment = opponentLaunchCommitted;
+  const neutralGeometry = resolveAiNeutralGeometry(state, playerId);
+  if (opponentLaunchStartedThisFrame) {
+    opponentLaunchWhiffRead = rollNeutral() < neutralGame.whiffReadChance;
+  } else if (!opponentLaunchCommitted) {
+    opponentLaunchWhiffRead = false;
+  }
+  // A read fighter steps out of a launch that cannot reach it rather than
+  // spending a parry, which leaves the attacker its full whiff recovery.
+  let evadingOpponentLaunch = false;
+  if (
+    opponentLaunchWhiffRead
+    && opponentLaunchCommitted
+    && playerHasControl
+    && player.parry <= 0
+    && !hasAttackCommitment(player)
+  ) {
+    const opponentFirstCheckFrames = opponent.launchStartup > 0
+      ? secondsToFrames(opponent.launchStartup)
+      : 0;
+    const opponentLaunchForecast = forecastLaunchContact({
+      distance,
+      attackerClosingSpeed: neutralGeometry.opponentClosingSpeed,
+      defenderOpeningSpeed: -neutralGeometry.closingSpeed,
+      tangentialSpeed: neutralGeometry.tangentialSpeed,
+      attacker: {
+        ...neutralGeometry.opponent,
+        launchStartupFrames: Math.max(0, opponentFirstCheckFrames - 1),
+        launchActiveFrames: opponent.launchStartup > 0
+          ? opponentMoves.launch.activeFrames
+          : Math.max(1, secondsToFrames(opponent.launchActive)),
+      },
+      attackerMode: opponent.boostActive || opponent.superBoost > 0 ? 'boost' : 'walk',
+      defender: neutralGeometry.own,
+      defenderMode: 'retreat',
+      contactRange: neutralGeometry.contactRange + 0.75,
+    });
+    // A slow startup can instead be launched through before it goes active.
+    const counterLaunchForecast = player.cool.launch <= 0 && player.endLag <= 0
+      ? forecastLaunchContact({
+        distance,
+        attackerClosingSpeed: neutralGeometry.closingSpeed,
+        defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
+        tangentialSpeed: neutralGeometry.tangentialSpeed,
+        attacker: neutralGeometry.own,
+        attackerMode: 'walk',
+        defender: neutralGeometry.opponent,
+        defenderMode: 'coast',
+        contactRange: neutralGeometry.contactRange - 0.3,
+      })
+      : null;
+    const counterLandsFirst = counterLaunchForecast?.contactFrame != null
+      && counterLaunchForecast.contactFrame < opponentFirstCheckFrames;
+    evadingOpponentLaunch = !opponentLaunchForecast.connects && !counterLandsFirst;
+  }
+  const opponentLaunchNeedsAnswer = opponentParryableThreatening && !evadingOpponentLaunch;
+  // A dunk only pursues a launched target, so walking out of its range beats it.
+  const evadingOpponentDunk = neutralGame.spacingChance > 0
+    && opponent.dunkStartup > 0
+    && opponent.helpless <= 0
+    && playerHasControl
+    && distance < opponentMoves.dunk.hitRange + 6;
   const strikeCommittedNow = player.launchStartup > 0
     || player.launchActive > 0
     || player.dunkStartup > 0
@@ -1465,6 +1701,390 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     maneuverFramesRemaining = Math.round(18 + (1 - profile.errorRate) * 18 + maneuverRoll.roll * 12);
   }
 
+  // Neutral game. Risk appetite is weighed against both fighters' resources:
+  // press an opponent that is low on fuel or out of launch breaks, and play
+  // for their commitment when this fighter's own resources are short.
+  const neutralAggression = clamp01(
+    profile.riskAppetite
+    + neutralGame.resourceAwareness * (
+      (1 - opponentFuelRatio) * 0.3
+      - (1 - fuelRatio) * 0.3
+      + (opponent.launchBreaks <= 0 ? 0.2 : 0)
+      - (player.launchBreaks <= 0 ? 0.12 : 0)
+      + (player.launchBreaks - opponent.launchBreaks) * 0.04
+    ),
+  );
+  const ownMotion = neutralGeometry.own;
+  // Ordinary boost locks its direction when it starts. A held boost that no
+  // longer points at the opponent is released so the next one re-aims.
+  const boostAlignment = player.boostActive
+    ? player.boostDir.x * dirX + player.boostDir.y * dirY
+    : 1;
+  const boostReady = (player.boostActive && boostAlignment >= 0.94)
+    || (!player.boostActive && player.cool.boost <= 0);
+  const boostFuelled = playerMoves.boost.holdFuelPerSecond <= 0 || player.fuel > 0;
+  const opponentParryFrames = secondsToFrames(opponent.parry);
+
+  // Whiff punish: an opponent in end lag or stun after a whiff, parry, or
+  // blocked commitment, or still in a slow dunk startup. One skill roll per
+  // window; the response waits for the fighter's reaction delay and is taken
+  // only when the launch (or a dunk on a stunned target, which no launch break
+  // can escape) lands before the opponent can act again.
+  const opponentDunkStartupFrames = opponent.dunkStartup > 0
+    ? secondsToFrames(opponent.dunkStartup)
+    : 0;
+  const opponentCommittedOtherThanDunkStartup = opponent.launchStartup > 0
+    || opponent.launchActive > 0
+    || opponent.dunkActive > 0
+    || opponent.specialStartup > 0
+    || opponent.specialActive > 0;
+  const opponentLockFrames = Math.max(
+    secondsToFrames(Math.max(opponent.stunned, opponent.endLag)),
+    opponentDunkStartupFrames,
+  );
+  // A parry whose window outlasts its end lag protects the whole recovery.
+  // A launch break's own stun is the price of escaping, not an opening: its
+  // reset already separates the fighters, so it is left alone.
+  const opponentPunishable = !state.winner
+    && opponent.helpless <= 0
+    && opponent.recovering <= 0
+    && !opponentCommittedOtherThanDunkStartup
+    && !(opponent.stunned > 0 && opponent.breakFlash > 0)
+    && opponentLockFrames > opponentParryFrames + 1;
+  if (!opponentPunishable) {
+    punishWindowFrames = 0;
+    punishAccepted = false;
+  } else {
+    punishWindowFrames += 1;
+    if (punishWindowFrames === 1) {
+      punishAccepted = rollNeutral() < neutralGame.punishChance;
+    }
+  }
+  // A dunk has no pursuit against a target that is not launched, so it only
+  // punishes a stun from inside its range.
+  const punishCanStrike = profile.actionWeights.launch > 0
+    || (
+      profile.actionWeights.dunk > 0
+      && opponent.stunned > 0
+      && distance < playerMoves.dunk.hitRange + 2
+    );
+  const punishControl = opponentPunishable && punishAccepted && punishCanStrike;
+  const punishBoost = boostReady && boostFuelled && distance > neutralGeometry.contactRange;
+  const punishClosingSpeed = Math.max(
+    1,
+    (punishBoost ? ownMotion.boostSpeed : ownMotion.terminalWalkSpeed)
+      - (opponent.stunned > 0 ? 0 : neutralGeometry.opponent.terminalWalkSpeed),
+  );
+  const punishArrivalFrames = Math.max(
+    ownMotion.launchStartupFrames + 1,
+    Math.ceil(Math.max(0, distance - neutralGeometry.contactRange) / punishClosingSpeed * 60),
+  ) + secondsToFrames(player.endLag);
+  const punishActive = punishControl
+    && punishWindowFrames > profile.reactionDelayFrames
+    && playerHasControl
+    && !hasAttackCommitment(player)
+    && !finishOpportunity
+    && punishArrivalFrames <= opponentLockFrames - 1;
+  const punishForecast = punishActive && profile.actionWeights.launch > 0
+    ? forecastLaunchContact({
+      distance,
+      attackerClosingSpeed: neutralGeometry.closingSpeed,
+      defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
+      tangentialSpeed: neutralGeometry.tangentialSpeed,
+      attacker: ownMotion,
+      attackerMode: punishBoost ? 'boost' : 'walk',
+      attackerBoostAlignment: boostAlignment,
+      defender: neutralGeometry.opponent,
+      defenderMode: opponent.stunned > 0 ? 'locked' : 'retreat',
+      contactRange: neutralGeometry.contactRange - 0.3,
+    })
+    : null;
+  const punishDunkReady = punishActive
+    && profile.actionWeights.dunk > 0
+    && opponent.stunned > 0
+    && opponentLockFrames >= playerMoves.dunk.startupFrames + 2
+    && distance < playerMoves.dunk.hitRange - 0.6
+    && Math.hypot(opponent.vel.x - player.vel.x, opponent.vel.y - player.vel.y) < 8
+    && player.cool.dunk <= 0;
+  const punishLaunchReady = !punishDunkReady
+    && punishForecast !== null
+    && punishForecast.contactFrame !== null
+    && punishForecast.contactFrame <= opponentLockFrames - 1
+    && punishForecast.contactFrame >= opponentParryFrames;
+
+  // Spacing plans run only while both fighters are free to play neutral.
+  // Low fuel, a depleted target, finishes, and projectile kits keep their
+  // dedicated navigation.
+  const neutralSpacingContext = neutralGame.spacingChance > 0
+    && !state.winner
+    && playerHasControl
+    && !hasAttackCommitment(player)
+    && opponent.helpless <= 0
+    && opponent.recovering <= 0
+    && !finishOpportunity
+    && !opponentNearDepleted
+    && !(lowFuelRetreat && distance < pressureDistance + 4.5)
+    && specialMove.behaviorId !== 'special.projectile.v1'
+    && distance <= neutralGeometry.opponentBoostLaunchReach + 12;
+  if (!neutralSpacingContext) {
+    neutralPlan = 'none';
+    neutralPlanFramesRemaining = 0;
+  }
+  const spacingDistance = (margin: number): number => Math.max(
+    neutralGeometry.separationFloor + 1.5,
+    neutralGeometry.opponentWalkLaunchReach + margin,
+  );
+  // Feints and rushes start their boost from the same distance, so the
+  // approach alone does not reveal which is coming. A feint is sized so its
+  // brake drift stops just outside the opponent's walk-in reach.
+  const boostStep = ownMotion.boostSpeed / 60;
+  const boostBrakeTravel = estimateBoostBrakeTravel(ownMotion);
+  const feintStopDistance = spacingDistance(0.8);
+  const approachStartDistance = feintStopDistance + boostBrakeTravel + boostStep * 4;
+  if (
+    neutralSpacingContext
+    && neutralPlan === 'probe'
+    && distance <= neutralTargetDistance + 0.35
+    && neutralPlanFramesRemaining > 8
+  ) {
+    // Dwell briefly at the edge of the opponent's reach before stepping out or committing.
+    neutralPlanFramesRemaining = 3 + Math.round(rollNeutral() * 5);
+  }
+  if (
+    neutralSpacingContext
+    && player.endLag > 0
+    && (neutralPlan === 'probe' || neutralPlan === 'feint' || neutralPlan === 'rush')
+  ) {
+    // Back off while recovering from an own whiff rather than pressing in.
+    neutralPlan = 'space';
+    neutralTargetDistance = Math.max(neutralTargetDistance, spacingDistance(3.5));
+    neutralPlanFramesRemaining = Math.max(neutralPlanFramesRemaining, secondsToFrames(player.endLag) + 6);
+  }
+  if (neutralSpacingContext && (neutralPlan === 'none' || neutralPlanFramesRemaining <= 0)) {
+    const afterProbe = neutralPlan === 'probe';
+    if (neutralPlan === 'space' || neutralPlan === 'probe' || neutralPlan === 'feint') {
+      neutralPatience += 1;
+    }
+    const patienceBonus = Math.min(0.5, neutralPatience * 0.1);
+    const spacingRoll = rollNeutral();
+    if (player.endLag > 0 && spacingRoll < neutralGame.spacingChance) {
+      neutralPlan = 'space';
+      neutralTargetDistance = spacingDistance(3.5 + rollNeutral() * 2);
+      neutralPlanFramesRemaining = secondsToFrames(player.endLag) + 6;
+    } else if (
+      player.endLag > 0
+      || (!afterProbe && spacingRoll >= neutralGame.spacingChance * (1 - patienceBonus))
+    ) {
+      neutralPlan = 'direct';
+      neutralPlanFramesRemaining = 45 + Math.round(rollNeutral() * 45);
+    } else {
+      const spaceWeight = afterProbe
+        ? 1.2 - neutralAggression * 0.7
+        : 1.1 - neutralAggression * 0.5;
+      const probeWeight = afterProbe || distance > spacingDistance(9)
+        ? 0
+        : neutralGame.probeWeight * (0.6 + neutralAggression * 0.6);
+      const feintWeight = afterProbe || boostStep <= 0
+        ? 0
+        : neutralGame.feintWeight;
+      const rushWeight = distance > Math.max(neutralGeometry.boostLaunchReach, approachStartDistance) + 6
+        ? 0
+        : neutralGame.rushWeight
+          * (0.4 + neutralAggression)
+          * (1 + patienceBonus * 2)
+          * (afterProbe ? 1.6 : 1);
+      const planRoll = rollNeutral() * (spaceWeight + probeWeight + feintWeight + rushWeight);
+      const shapeRoll = rollNeutral();
+      if (planRoll < spaceWeight) {
+        neutralPlan = 'space';
+        neutralTargetDistance = spacingDistance(
+          1.2 + shapeRoll * 3.2 + (1 - neutralAggression) * 1.5,
+        );
+        neutralPlanFramesRemaining = 12 + neutralGame.strafeHoldMinFrames + Math.round(
+          shapeRoll * (neutralGame.strafeHoldMaxFrames - neutralGame.strafeHoldMinFrames),
+        );
+      } else if (planRoll < spaceWeight + probeWeight) {
+        neutralPlan = 'probe';
+        neutralTargetDistance = Math.max(
+          neutralGeometry.separationFloor + 0.4,
+          neutralGeometry.opponentWalkLaunchReach - 0.6 - shapeRoll * 1.2,
+        );
+        neutralPlanFramesRemaining = 30;
+      } else if (planRoll < spaceWeight + probeWeight + feintWeight) {
+        neutralPlan = 'feint';
+        neutralApproachStarted = false;
+        neutralTargetDistance = approachStartDistance + shapeRoll * 1.5;
+        neutralPlanFramesRemaining = 75;
+      } else {
+        // Half of rushes first set up from the feint distance; the rest go now.
+        neutralPlan = 'rush';
+        neutralApproachStarted = shapeRoll >= 0.5 || distance >= approachStartDistance - 1;
+        neutralTargetDistance = approachStartDistance;
+        neutralPlanFramesRemaining = neutralApproachStarted ? 36 : 75;
+      }
+    }
+  }
+  if (
+    neutralSpacingContext
+    && (neutralPlan === 'feint' || neutralPlan === 'rush')
+    && !neutralApproachStarted
+    && Math.abs(distance - neutralTargetDistance) <= 1.5
+    && boostReady
+  ) {
+    neutralApproachStarted = true;
+    if (neutralPlan === 'feint') {
+      // The opponent's own approach shortens the room the feint has.
+      const opponentApproachStep = Math.max(0, neutralGeometry.opponentClosingSpeed) / 60;
+      neutralBoostFramesRemaining = boostStep > 0
+        ? clamp(
+          Math.floor(
+            (distance - feintStopDistance - boostBrakeTravel - opponentApproachStep * 10)
+              / (boostStep + opponentApproachStep),
+          ),
+          2,
+          8,
+        )
+        : 0;
+      neutralPlanFramesRemaining = neutralBoostFramesRemaining + 16;
+    } else {
+      neutralPlanFramesRemaining = 36;
+    }
+  }
+  if (neutralSpacingContext && neutralStrafeFramesRemaining <= 0) {
+    // Orbit unpredictably, but lean toward the side that keeps a retreat open
+    // or, with an active well, that launches the opponent toward its core.
+    const positioning = resolveNeutralPositioning(state, playerId);
+    const followPosition = positioning.preferredStrafeSign !== 0
+      && rollNeutral() < neutralGame.positioningWeight;
+    neutralStrafeSign = followPosition
+      ? positioning.preferredStrafeSign as -1 | 1
+      : rollNeutral() < 0.5 ? -1 : 1;
+    neutralStrafeFramesRemaining = neutralGame.strafeHoldMinFrames + Math.round(
+      rollNeutral() * (neutralGame.strafeHoldMaxFrames - neutralGame.strafeHoldMinFrames),
+    );
+  }
+  const neutralSpacingPlanActive = neutralSpacingContext
+    && neutralPlan !== 'none'
+    && neutralPlan !== 'direct';
+  const neutralApproachSetup = neutralSpacingPlanActive
+    && (neutralPlan === 'feint' || neutralPlan === 'rush')
+    && !neutralApproachStarted;
+  const neutralFeintBoosting = neutralSpacingPlanActive
+    && neutralPlan === 'feint'
+    && neutralApproachStarted
+    && neutralBoostFramesRemaining > 0;
+  if (neutralPlan !== 'feint' && !(player.launchStartup > 0 || player.launchActive > 0)) {
+    neutralBoostFramesRemaining = 0;
+  }
+  const neutralRushBoosting = neutralSpacingPlanActive
+    && neutralPlan === 'rush'
+    && neutralApproachStarted
+    && boostReady
+    && boostFuelled
+    && !(player.boostActive && separationSpeed > 2);
+  // In spacing play a launch is pressed only when the forecast says it lands:
+  // a boost rush, or a counter-poke against an opponent walking into reach.
+  let neutralLaunchWanted = false;
+  let neutralLaunchReason: string | null = null;
+  if (
+    neutralSpacingPlanActive
+    && !neutralFeintBoosting
+    && !opponentCommittedAttack
+    && profile.actionWeights.launch > 0
+  ) {
+    const neutralLaunchForecast = forecastLaunchContact({
+      distance,
+      attackerClosingSpeed: neutralGeometry.closingSpeed,
+      defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
+      tangentialSpeed: neutralGeometry.tangentialSpeed,
+      attacker: ownMotion,
+      attackerMode: neutralRushBoosting ? 'boost' : 'walk',
+      attackerBoostAlignment: boostAlignment,
+      defender: neutralGeometry.opponent,
+      defenderMode: 'coast',
+      contactRange: neutralGeometry.contactRange - (neutralRushBoosting ? 0.4 : 0.8),
+    });
+    if (
+      neutralLaunchForecast.connects
+      && (neutralLaunchForecast.contactFrame ?? 0) >= opponentParryFrames
+    ) {
+      neutralLaunchWanted = true;
+      neutralLaunchReason = neutralRushBoosting ? 'boost_rush' : 'counter_poke';
+    }
+  }
+  // A dunk-recovery target is still carried away from the attacker; a
+  // whiff-aware fighter launches at it only when the forecast reaches.
+  const recoveryLaunchWhiffs = opponent.recovering > 0
+    && neutralGame.whiffReadChance >= 0.5
+    && !forecastLaunchContact({
+      distance,
+      attackerClosingSpeed: neutralGeometry.closingSpeed,
+      defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
+      tangentialSpeed: neutralGeometry.tangentialSpeed,
+      attacker: ownMotion,
+      attackerMode: 'walk',
+      defender: neutralGeometry.opponent,
+      defenderMode: 'carried',
+      contactRange: neutralGeometry.contactRange - 0.3,
+    }).connects;
+  // Spacing play owns the launch decision in neutral, including an opening
+  // the fighter did not recognise; an accepted punish owns it against an
+  // opening. The original reactive rules still answer a committed launch that
+  // is not being stepped out of.
+  const neutralLaunchControl = punishControl
+    || (neutralSpacingPlanActive && !(opponentLaunchCommitted && !evadingOpponentLaunch));
+  // Designer-enabled commitment probes keep their own navigation.
+  const experimentalCommitmentWindowActive = opponentControlReturnObserveActive
+    || commitmentResetActive
+    || commitmentObserveActive
+    || commitmentPressActive;
+  const launchCarryActive = neutralBoostFramesRemaining > 0
+    && (player.launchStartup > 0 || player.launchActive > 0)
+    && playerHasControl
+    && opponent.helpless <= 0;
+  const neutralPositioning = neutralSpacingPlanActive || evadingOpponentLaunch || evadingOpponentDunk
+    ? resolveNeutralPositioning(state, playerId)
+    : null;
+  const neutralTangentX = -dirY * neutralStrafeSign;
+  const neutralTangentY = dirX * neutralStrafeSign;
+  // A rush (boost, super boost, or dash closing faster than a walk) is read
+  // once as it starts. A less experienced fighter is more likely to answer it
+  // early with a parry or Guard, which a feint can bait. Guard's longer
+  // protected window makes that read a little safer, so Guard users take it
+  // more often.
+  const opponentRushing = neutralGeometry.opponentClosingSpeed
+    > neutralGeometry.opponent.terminalWalkSpeed * 1.4;
+  const guardAnswerReady = specialMove.behaviorId === 'special.block_guard.v1'
+    && player.cool.special <= 0
+    && player.fuel >= specialFuelCost
+    && profile.actionWeights.special > 0;
+  if (
+    opponentRushing
+    && !wasOpponentRushing
+    && neutralGame.spacingChance > 0
+    && distance <= neutralGeometry.opponentBoostLaunchReach + 10
+  ) {
+    opponentRushRead = rollNeutral()
+      < (guardAnswerReady ? 0.3 : 0.15) + (1 - neutralGame.whiffReadChance) * 0.5;
+  } else if (!opponentRushing) {
+    opponentRushRead = false;
+  }
+  wasOpponentRushing = opponentRushing;
+  // Time the answer so its protected window is centred on the rush's arrival.
+  const rushAnswerLeadFrames = guardAnswerReady
+    ? specialMove.timing.startupFrames + (specialMove.block?.guardFrames ?? 0) * 0.5
+    : playerMoves.parry.startupFrames + playerMoves.parry.activeFrames * 0.5;
+  const rushClosingSpeed = neutralGeometry.opponentClosingSpeed + neutralGeometry.closingSpeed;
+  const rushArrivalFrames = rushClosingSpeed > 1
+    ? Math.max(0, distance - neutralGeometry.contactRange) / rushClosingSpeed * 60
+    : Number.POSITIVE_INFINITY;
+  const anticipateRush = neutralLaunchControl
+    && !punishControl
+    && opponentRushRead
+    && opponentRushing
+    && !opponentLaunchCommitted
+    && rushArrivalFrames <= rushAnswerLeadFrames;
+
   const applyTacticalRepositionMovement = (): void => {
     movementIntent = 'tactical_reposition';
     const targetDistance = Math.max(28, pressureDistance + 17);
@@ -1485,6 +2105,12 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveX = clampAxis(-projectileThreat.incomingDirY * strafeSign + toCenterX * 0.55);
     input.moveY = clampAxis(projectileThreat.incomingDirX * strafeSign + toCenterY * 0.55);
     input.boost = incomingProjectileUrgent && player.fuel > player.maxFuel * 0.08;
+  } else if (launchCarryActive) {
+    // Keep a boosted launch travelling through startup so the forecast holds.
+    movementIntent = punishWindowFrames > 0 ? 'whiff_punish' : 'neutral_rush';
+    input.moveX = dirX;
+    input.moveY = dirY;
+    input.boost = boostFuelled;
   } else if (postRecoveryDecisionActive) {
     movementIntent = 'post_event_spacing';
     const retreatBias = postRecoveryMode === 'retreat' ? -1 : -0.18;
@@ -1532,18 +2158,42 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveX = clampAxis(dirX * 0.92 + toCenterX * 0.15);
     input.moveY = clampAxis(dirY * 0.92 + toCenterY * 0.15);
     input.boost = distance > playerMoves.dunk.hitRange + 2 && player.fuel > player.maxFuel * 0.1;
-  } else if (opponentNearDepleted) {
+  } else if (punishActive && !experimentalCommitmentWindowActive) {
+    movementIntent = 'whiff_punish';
+    input.moveX = dirX;
+    input.moveY = dirY;
+    input.boost = punishBoost && player.fuel > player.maxFuel * 0.02;
+  } else if ((evadingOpponentLaunch || evadingOpponentDunk) && !experimentalCommitmentWindowActive) {
+    // Step straight out of a strike that cannot reach, keeping a little drift.
+    // Momentum toward the opponent bleeds off fastest with no input at all.
+    movementIntent = 'bait_evade';
+    if (neutralGeometry.closingSpeed <= ownMotion.terminalWalkSpeed) {
+      const hazardX = neutralPositioning?.hazardBiasX ?? 0;
+      const hazardY = neutralPositioning?.hazardBiasY ?? 0;
+      input.moveX = clampAxis(-dirX * 0.94 + neutralTangentX * 0.3 + hazardX * 0.5);
+      input.moveY = clampAxis(-dirY * 0.94 + neutralTangentY * 0.3 + hazardY * 0.5);
+    }
+  } else if (opponentNearDepleted || (pressLowFuelOpponent && !neutralSpacingPlanActive)) {
     movementIntent = 'depleted_target_pressure';
     input.moveX = clampAxis(dirX * 0.9 + tangentX * 0.18 + toCenterX * 0.12);
     input.moveY = clampAxis(dirY * 0.9 + tangentY * 0.18 + toCenterY * 0.12);
     input.boost = distance > pressureDistance * 0.78 && player.fuel > player.maxFuel * 0.04;
     input.superBoost = distance > pressureDistance + 8
       && player.fuel > player.maxFuel * 0.16;
-  } else if (lowFuel && distance < pressureDistance + 4.5) {
+  } else if (lowFuelRetreat && distance < pressureDistance + 4.5) {
     movementIntent = 'low_fuel_retreat';
     input.moveX = clampAxis(-dirX * 0.82 + tangentX * 0.45 + toCenterX * 0.3);
     input.moveY = clampAxis(-dirY * 0.82 + tangentY * 0.45 + toCenterY * 0.3);
-    input.boost = player.fuel > player.maxFuel * 0.07;
+    // Ordinary boost locks onto the opponent unless tuning lets held movement
+    // steer it, so it only helps this retreat when that steering points away.
+    const retreatInputLength = Math.hypot(input.moveX, input.moveY);
+    const boostSteerAuthority = clamp01(state.tuning.committedLocomotionInputAuthority);
+    const escapeBoostInward = (1 - boostSteerAuthority) + boostSteerAuthority * (
+      retreatInputLength > 0
+        ? (input.moveX * dirX + input.moveY * dirY) / retreatInputLength
+        : 0
+    );
+    input.boost = escapeBoostInward < 0 && player.fuel > player.maxFuel * 0.07;
   } else if (opponentControlReturnObserveActive) {
     movementIntent = 'commitment_observe';
     const targetDistance = Math.max(24, pressureDistance + 12);
@@ -1587,6 +2237,42 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveY = clampAxis(dirY * 0.82 + tangentY * 0.34 + toCenterY * 0.12);
     input.boost = distance > pressureDistance + 8
       && player.fuel > player.maxFuel * (0.12 - profile.riskAppetite * 0.05);
+  } else if (neutralSpacingPlanActive) {
+    const hazardX = neutralPositioning?.hazardBiasX ?? 0;
+    const hazardY = neutralPositioning?.hazardBiasY ?? 0;
+    if ((neutralPlan === 'rush' && !neutralApproachSetup) || neutralFeintBoosting) {
+      // Feints and rushes share the same boost approach until a rush commits.
+      movementIntent = neutralPlan === 'rush' ? 'neutral_rush' : 'neutral_feint';
+      input.moveX = dirX;
+      input.moveY = dirY;
+      input.boost = neutralPlan === 'rush' ? neutralRushBoosting : boostFuelled;
+    } else if (
+      neutralPlan === 'feint'
+      && !neutralApproachSetup
+      && neutralGeometry.closingSpeed > ownMotion.terminalWalkSpeed
+    ) {
+      // An aborted boost stops fastest with no input, before stepping back out.
+      movementIntent = 'neutral_feint';
+    } else {
+      if (neutralPlan === 'feint' && !neutralApproachSetup) {
+        // Step back out after the aborted approach.
+        neutralTargetDistance = spacingDistance(4.5);
+      }
+      movementIntent = neutralPlan === 'probe'
+        ? 'neutral_probe'
+        : neutralPlan === 'feint' && !neutralApproachSetup
+          ? 'neutral_feint'
+          : 'neutral_spacing';
+      // Give extra room to an opponent that is rushing in rather than walking.
+      const targetDistance = neutralPlan === 'probe'
+        ? neutralTargetDistance
+        : neutralTargetDistance + (opponentRushing ? 3 : 0);
+      const rangeBias = clampAxis((distance - targetDistance) / 2.5)
+        * (neutralPlan === 'probe' ? 0.95 : 0.8);
+      const orbitBias = neutralPlan === 'probe' ? 0.35 : 0.85;
+      input.moveX = clampAxis(dirX * rangeBias + neutralTangentX * orbitBias + hazardX * 0.6);
+      input.moveY = clampAxis(dirY * rangeBias + neutralTangentY * orbitBias + hazardY * 0.6);
+    }
   } else if (specialMove.behaviorId === 'special.projectile.v1' && friendlyProjectileCount > 0) {
     movementIntent = 'projectile_spacing';
     input.moveX = clampAxis(-dirX * 0.28 + tangentX * 0.82 + toCenterX * 0.25);
@@ -1599,8 +2285,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveY = clampAxis(dirY * inwardBias + tangentY * orbitBias);
     input.boost = distance > neutralBoostDistance
       && player.fuel > player.maxFuel * (0.12 - profile.riskAppetite * 0.05);
+    // Super boost spends fuel up front; a resource-aware fighter keeps a
+    // larger reserve before paying for a faster approach.
     input.superBoost = distance > pressureDistance + 11
-      && player.fuel > player.maxFuel * 0.3
+      && fuelRatio > 0.3 + neutralGame.resourceAwareness * 0.2
       && !lowFuel
       && (profile.riskAppetite > 0.55 || opponentOpen);
   } else if (distance > pressureDistance * 0.64) {
@@ -1675,9 +2363,26 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     naturalRecoveryImminent = player.helpless <= 0.45
       || helplessSpeed <= naturalReleaseSpeed * 1.12;
     urgentBreak = boundaryRisk || committedFinishThreat;
-    plannedBreak = launchBreakPlanned
-      && launchBreakDelayFramesRemaining <= 0
-      && !naturalRecoveryImminent;
+    if (launchBreakAwaitsThreat) {
+      // Spend the break only into a committed dunk or relaunch that can reach:
+      // the break then also leaves that commitment to whiff. The last break is
+      // kept for a dunk that would empty the tank.
+      const chaseThreat = (
+        (opponent.dunkStartup > 0 || opponent.dunkActive > 0)
+        && distance < opponentMoves.dunk.hitRange
+          + opponentMoves.dunk.startupPursuitSpeed * opponent.dunkStartup + 3
+      ) || (opponentLaunchCommitted && distance < opponentThreatRange);
+      const dunkRecoveryCost = player.maxFuel
+        * state.tuning.dunkRecoveryFuelFraction
+        * playerStats.dunkRecoveryFuelMultiplier;
+      plannedBreak = chaseThreat
+        && (launchBreakPlanned || player.fuel <= dunkRecoveryCost * 2)
+        && (player.launchBreaks >= 2 || player.fuel <= dunkRecoveryCost * 1.25);
+    } else {
+      plannedBreak = launchBreakPlanned
+        && launchBreakDelayFramesRemaining <= 0
+        && !naturalRecoveryImminent;
+    }
     if (urgentBreak || plannedBreak) {
       const breakRoll = nextAiRoll(rngState);
       rngState = breakRoll.rngState;
@@ -1810,6 +2515,26 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       : 0,
   );
 
+  // Pressing a low-fuel opponent keeps the original approach, but a
+  // whiff-aware fighter launches when the forecast lands (including at the
+  // end of a boost) rather than whenever it is inside pressure range.
+  const pressureLaunchForecast = !neutralLaunchControl
+    && neutralGame.whiffReadChance >= 0.5
+    && (opponentNearDepleted || pressLowFuelOpponent);
+  const pressureLaunchLands = pressureLaunchForecast
+    && opponent.helpless <= 0
+    && forecastLaunchContact({
+      distance,
+      attackerClosingSpeed: neutralGeometry.closingSpeed,
+      defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
+      tangentialSpeed: neutralGeometry.tangentialSpeed,
+      attacker: ownMotion,
+      attackerMode: input.boost ? 'boost' : 'walk',
+      attackerBoostAlignment: boostAlignment,
+      defender: neutralGeometry.opponent,
+      defenderMode: 'coast',
+      contactRange: neutralGeometry.contactRange - 0.5,
+    }).connects;
   if (
     !shouldMakeMistake
     && !input.dunk
@@ -1825,8 +2550,17 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   ) {
     launchReady = player.cool.launch <= 0
       && opponent.helpless <= 0
-      && distance < pressureDistance + profile.riskAppetite * 1.4
-      && opponent.parry <= 0
+      && (
+        neutralLaunchControl
+          ? punishControl ? punishLaunchReady : neutralLaunchWanted
+          : (
+            pressureLaunchForecast
+              ? pressureLaunchLands
+              : distance < pressureDistance + profile.riskAppetite * 1.4
+          )
+            && opponent.parry <= 0
+            && !recoveryLaunchWhiffs
+      )
       && !incomingProjectileUrgent
       && !postRecoveryDefenseActive
       && (!postControlSteeringActive || opponentLaunchThreatening);
@@ -1835,13 +2569,29 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       || unsafePostControlDash
       || postControlChaseLockActive
       || postControlCounterstepDecisionWindow
+      || neutralLaunchControl
     ) && specialMove.behaviorId === 'special.movement_dash.v1';
     specialReady = player.cool.special <= 0
       && player.fuel >= specialFuelCost
       && !movementDashSuppressed;
-    dunkReady = dunkCommitReady;
+    dunkReady = dunkCommitReady || (punishControl && punishDunkReady);
     parryReady = player.parry <= 0
-      && (opponentParryableThreatening || incomingProjectileUrgent);
+      && (opponentLaunchNeedsAnswer || incomingProjectileUrgent);
+    if (anticipateRush && !parryReady) {
+      // Answer the read rush now; a feint leaves this answer to whiff.
+      if (guardAnswerReady) {
+        input.special = true;
+      } else if (player.parry <= 0 && profile.actionWeights.parry > 0) {
+        input.parry = true;
+      }
+      if (input.special || input.parry) {
+        launchReady = false;
+        specialReady = false;
+        parryReady = false;
+        decisionLockFrames = Math.max(2, Math.round(2 + (1 - profile.riskAppetite) * 3));
+        reactionFramesRemaining = profile.reactionDelayFrames;
+      }
+    }
     const repositionTargetDistance = Math.max(28, pressureDistance + 17);
     repositionReady = repositionOpportunityWeightScale > 0
       && opponentHasNeutralControl
@@ -1886,9 +2636,15 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
             break;
           case 'special.block_guard.v1':
             if (opponent.helpless <= 0 && !opponentNearDepleted) {
-              const guardReadMultiplier = opponentParryableThreatening || incomingProjectileClose
+              // Spacing play reads an approach once, when it starts, instead
+              // of guarding every frame the opponent stands in range.
+              const guardReadMultiplier = opponentLaunchNeedsAnswer || incomingProjectileClose
                 ? 1.28
-                : !commitmentPressActive && distance < pressureDistance + 2
+                : !commitmentPressActive
+                  && !neutralLaunchControl
+                  && !opponentPunishable
+                  && opponent.recovering <= 0
+                  && distance < pressureDistance + 2
                   ? 0.38
                   : 0;
               specialWeight = profile.actionWeights.special * guardReadMultiplier;
@@ -1906,6 +2662,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         if (opponentNearDepleted && opponent.helpless <= 0) {
           specialWeight *= 0.2;
         }
+        if (neutralLaunchControl && (launchReady || dunkReady)) {
+          // A forecast launch or punish is the decision; do not dilute it.
+          specialWeight = 0;
+        }
       }
 
       dunkWeight = dunkReady
@@ -1913,7 +2673,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         : 0;
       parryWeight = parryReady
         ? profile.actionWeights.parry
-          * ((incomingProjectileUrgent || opponentParryableThreatening) ? 1.2 : 0.65)
+          * ((incomingProjectileUrgent || opponentLaunchNeedsAnswer) ? 1.2 : 0.65)
           * (specialMove.behaviorId === 'special.block_guard.v1' ? 0.7 : 1)
         : 0;
       if (repositionReady) {
@@ -1996,7 +2756,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   if (
     !shouldMakeMistake
     && !committedLaunchGuardTriggered
-    && opponentParryableThreatening
+    && opponentLaunchNeedsAnswer
     && player.parry <= 0
     && canChooseTacticalAction
     && !input.special
@@ -2082,6 +2842,13 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     superBoostStartsSinceTacticalAction = 0;
     tacticalRepositionOpportunityFramesRemaining = 0;
     exchangeRepositionOpportunityFramesRemaining = 0;
+    const boostedLaunch = input.launch && input.boost && (neutralRushBoosting || punishControl);
+    neutralBoostFramesRemaining = boostedLaunch
+      ? ownMotion.launchStartupFrames + ownMotion.launchActiveFrames + 1
+      : 0;
+    neutralPlan = 'none';
+    neutralPlanFramesRemaining = 0;
+    neutralPatience = 0;
   }
   const startingSuperBoost = input.superBoost && player.superBoost <= 0;
   if (
@@ -2106,6 +2873,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       movementIntent === 'long_range_approach'
       || movementIntent === 'depleted_target_pressure'
       || movementIntent === 'commitment_press'
+      || movementIntent === 'neutral_feint'
+      || movementIntent === 'neutral_rush'
     );
   if (postControlBoostSuppressed) {
     input.boost = false;
@@ -2164,8 +2933,17 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
                         : null;
   const intrinsicLaunchReady = player.cool.launch <= 0
     && opponent.helpless <= 0
-    && distance < pressureDistance + profile.riskAppetite * 1.4
-    && opponent.parry <= 0
+    && (
+      neutralLaunchControl
+        ? punishControl ? punishLaunchReady : neutralLaunchWanted
+        : (
+          pressureLaunchForecast
+            ? pressureLaunchLands
+            : distance < pressureDistance + profile.riskAppetite * 1.4
+        )
+          && opponent.parry <= 0
+          && !recoveryLaunchWhiffs
+    )
     && !incomingProjectileUrgent
     && !postRecoveryDefenseActive
     && (!postControlSteeringActive || opponentLaunchThreatening);
@@ -2207,11 +2985,17 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         ? 'post_control_defense'
       : postControlSteeringActive && !opponentLaunchThreatening
         ? 'post_control_bait'
+      : punishControl
+        ? punishActive ? 'punish_timing' : 'punish_reaction'
+      : neutralLaunchControl || pressureLaunchForecast
+        ? 'neutral_forecast_whiff'
       : distance >= pressureDistance + profile.riskAppetite * 1.4
         ? 'out_of_range'
         : opponent.parry > 0
           ? 'target_parry_active'
-          : 'projectile_threat';
+          : recoveryLaunchWhiffs
+            ? 'recovery_forecast_whiff'
+            : 'projectile_threat';
   const specialUnavailableReason = player.cool.special > 0
     ? 'cooldown'
     : player.fuel < specialFuelCost
@@ -2301,23 +3085,35 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     postControlFirstChoiceFramesRemaining = 0;
   }
   const selectedReason = selectedAction === 'launch_break'
-    ? urgentBreak ? 'urgent_survival_break' : 'planned_delayed_break'
+    ? urgentBreak
+      ? 'urgent_survival_break'
+      : launchBreakAwaitsThreat ? 'threat_timed_break' : 'planned_delayed_break'
     : selectedAction === 'dunk'
-      ? finishOpportunity ? 'zero_fuel_finish_window' : 'helpless_follow_up'
+      ? finishOpportunity
+        ? 'zero_fuel_finish_window'
+        : opponent.helpless > 0 ? 'helpless_follow_up' : 'whiff_punish'
       : selectedAction === 'parry'
         ? postRecoveryThreatParryTriggered
           ? 'post_control_threat_parry'
           : incomingProjectileUrgent
             ? 'incoming_projectile'
-            : 'opponent_commitment'
+            : anticipateRush && !opponentLaunchCommitted
+              ? 'rush_read'
+              : 'opponent_commitment'
         : selectedAction === 'special'
           ? committedLaunchGuardTriggered
             ? 'committed_launch_guard'
             : postRecoveryDefensiveSpecialTriggered
               ? 'post_control_defensive_special'
-              : specialMove.behaviorId
+              : anticipateRush && guardAnswerReady
+                ? 'rush_read'
+                : specialMove.behaviorId
           : selectedAction === 'launch'
-            ? opponentOpen ? 'punish_opening' : 'weighted_pressure_choice'
+            ? punishControl
+              ? 'whiff_punish'
+              : neutralLaunchControl && neutralLaunchReason
+                ? neutralLaunchReason
+                : opponentOpen ? 'punish_opening' : 'weighted_pressure_choice'
               : repositionSelected
               ? 'weighted_reposition_choice'
               : exchangeRepositionDeclined
@@ -2390,7 +3186,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         : tacticalCandidate(intrinsicSpecialReady, specialWeight, specialUnavailableReason),
       dunk: dunkCommitReady
         ? { eligible: true, weight: roundTraceNumber(dunkWeight), reason: 'finish_window' }
-        : tacticalCandidate(false, dunkWeight, dunkUnavailableReason),
+        : tacticalCandidate(punishControl && punishDunkReady, dunkWeight, dunkUnavailableReason),
       parry: postRecoveryThreatParryTriggered
         ? {
           eligible: true,
@@ -2473,6 +3269,21 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       wasOpponentWithoutControl,
       pursuitPolicyId,
       behaviorTuning,
+      neutralRngState,
+      neutralPlan,
+      neutralPlanFramesRemaining,
+      neutralTargetDistance,
+      neutralStrafeSign,
+      neutralStrafeFramesRemaining,
+      neutralBoostFramesRemaining,
+      neutralApproachStarted,
+      neutralPatience,
+      opponentLaunchWhiffRead,
+      wasOpponentRushing,
+      opponentRushRead,
+      punishWindowFrames,
+      punishAccepted,
+      launchBreakAwaitsThreat,
     },
   };
 }

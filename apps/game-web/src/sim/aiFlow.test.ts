@@ -14,6 +14,9 @@ const other = (id: PlayerId): PlayerId => id === 'P1' ? 'P2' : 'P1';
 
 // Reconstructed with the unchanged flow-v25 controller at HEAD 8a978e5.
 // Frame numbers are the completed ticks, so stop 3480 decides frame 3481.
+// The post-control dash veto acts on the direct-approach navigation it was
+// written against, so its scenarios pin that neutral plan.
+const DIRECT_APPROACH = { neutralPlan: 'direct', neutralPlanFramesRemaining: 600 } as const;
 function incident(index: number, mirror = false) {
   const source = structuredClone(fixtures[index]) as unknown as {
     state: GameState; c1: AiControllerState; c2: AiControllerState;
@@ -107,8 +110,10 @@ describe('AI flow incident regressions', () => {
     const result = runLive(source, 60);
     expect(result.state.players[id].helpless).toBe(0);
     expect(result.launched.has(id)).toBe(false);
-    expect(result.parried.has(id)).toBe(true);
-    expect(result.accepted.some((event) => event.playerId === id && event.action === 'parry')).toBe(true);
+    // flow-v27 holds spacing through the opponent's Guard read instead of
+    // drawing a relaunch to parry, then punishes the Guard's recovery.
+    expect(result.launched.has(other(id))).toBe(true);
+    expect(result.accepted.some((event) => event.playerId === id && event.action === 'launch')).toBe(true);
   });
 
   test.each(['P1', 'P2'] as const)('ready-opponent veto retains an accepted parry and punish dash for %s', (id) => {
@@ -117,7 +122,7 @@ describe('AI flow incident regressions', () => {
     state.players[id].pos = { x: 0, y: 0 }; state.players[opponent].pos = { x: 15.24, y: 0 };
     const controller = { ...createAiController({ seed: 130, profileId: 'veteran', behaviorTuning: {
       ...createDefaultAiBehaviorTuning(), errorRateScale: 0, launchWeightScale: 0, parryWeightScale: 4,
-    } }), wasHelpless: true, reactionFramesRemaining: 0 };
+    } }), ...DIRECT_APPROACH, wasHelpless: true, reactionFramesRemaining: 0 };
     const tick = tickAiController(state, id, controller);
     expect(tick.input.special).toBe(false);
     state.players[opponent].pos.x = 6;
@@ -161,7 +166,7 @@ describe('AI flow incident regressions', () => {
     state.players[id].pos = { x: 0, y: 0 }; state.players[target].pos = { x: 30, y: 0 };
     const controller = { ...createAiController({ seed: 130, profileId: 'veteran', behaviorTuning: {
       ...createDefaultAiBehaviorTuning(), errorRateScale: 0,
-    } }), postControlFirstChoiceFramesRemaining: 30, reactionFramesRemaining: 0 };
+    } }), ...DIRECT_APPROACH, postControlFirstChoiceFramesRemaining: 30, reactionFramesRemaining: 0 };
     expect(tickAiController(state, id, controller).input.special).toBe(true);
     state.players[target].pos.x = 15;
     state.players[target].cool.launch = 1;
