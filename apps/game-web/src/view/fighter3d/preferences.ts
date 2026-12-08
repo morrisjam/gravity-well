@@ -36,9 +36,10 @@ export function usesRiggedFighter(characterId: CharacterId): boolean {
 }
 
 /**
- * Palette for a seat. P1 uses the chosen palette; P2 takes the next one so a mirror match
- * never shows two identical fighters.
+ * Palette for a seat. P1 uses the chosen palette; in a mirror match P2 takes the next one
+ * so the two never look identical. With an unknown opponent P2 assumes a mirror.
  */
-export function resolveSeatPalette(playerId: PlayerId): number {
-  return playerId === 'P1' ? state.palette : (state.palette + 1) % FIGHTER_PALETTE_COUNT;
+export function resolveSeatPalette(playerId: PlayerId, characterId?: CharacterId, opponentCharacterId?: CharacterId): number {
+  const mirror = opponentCharacterId === undefined || opponentCharacterId === characterId;
+  return playerId === 'P2' && mirror ? (state.palette + 1) % FIGHTER_PALETTE_COUNT : state.palette;
 }

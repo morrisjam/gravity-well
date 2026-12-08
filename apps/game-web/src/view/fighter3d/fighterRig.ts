@@ -31,6 +31,9 @@ const MODEL_URLS: Record<string, { model: string; cues: string }> = {
   vanguard: { model: vanguardModelUrl, cues: vanguardCuesUrl },
 };
 
+/** Characters with a rigged model, in roster order. */
+export const RIGGED_MODEL_IDS: readonly string[] = Object.keys(MODEL_URLS);
+
 export interface FighterAsset {
   data: FighterGlbData;
   timeline: FxTimeline;

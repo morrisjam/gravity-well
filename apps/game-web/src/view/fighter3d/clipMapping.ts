@@ -17,19 +17,54 @@ const DUNKED_SHARE = 0.45;
 
 type Range = readonly [number, number];
 
+/** Where each gameplay phase lives in one character's baked clips. */
+export interface ClipSegments {
+  idle: { clip: string; frames: number };
+  boost: { clip: string; frames: number };
+  helpless: { clip: string; frames: number };
+  launch: { clip: string; startup: Range; active: Range; recovery: Range };
+  dunk: { clip: string; startup: Range; active: Range; recovery: Range };
+  /** `guard` holds a block special (Vanguard's Bastion); movement specials have none. */
+  special: { clip: string; startup: Range; active: Range; guard?: Range; recovery: Range };
+  parry: { clip: string; active: Range; hold: Range };
+  break: { clip: string; active: Range };
+  dunked: { clip: string; range: Range };
+  recover: { clip: string; range: Range };
+}
+
 /** Frame ranges for Vanguard's rig (art/source/blender/vanguard_model_v2.py). */
-export const VANGUARD_SEGMENTS = {
+export const VANGUARD_SEGMENTS: ClipSegments = {
   idle: { clip: 'VG_idle', frames: 48 },
   boost: { clip: 'VG_boost', frames: 24 },
   helpless: { clip: 'VG_helpless', frames: 48 },
-  launch: { clip: 'VG_launch', startup: [3, 10] as Range, active: [10, 14] as Range, recovery: [14, 36] as Range },
-  dunk: { clip: 'VG_dunk', startup: [2, 17] as Range, active: [17, 21] as Range, recovery: [21, 48] as Range },
-  special: { clip: 'VG_bastion', startup: [1, 7] as Range, active: [7, 12] as Range, guard: [12, 28] as Range, recovery: [28, 44] as Range },
-  parry: { clip: 'VG_parry', active: [1, 14] as Range, hold: [14, 28] as Range },
-  break: { clip: 'VG_break', active: [1, 14] as Range },
-  dunked: { clip: 'VG_dunked', range: [1, 24] as Range },
-  recover: { clip: 'VG_recover', range: [1, 30] as Range },
-} as const;
+  launch: { clip: 'VG_launch', startup: [3, 10], active: [10, 14], recovery: [14, 36] },
+  dunk: { clip: 'VG_dunk', startup: [2, 17], active: [17, 21], recovery: [21, 48] },
+  special: { clip: 'VG_bastion', startup: [1, 7], active: [7, 12], guard: [12, 28], recovery: [28, 44] },
+  parry: { clip: 'VG_parry', active: [1, 14], hold: [14, 28] },
+  break: { clip: 'VG_break', active: [1, 14] },
+  dunked: { clip: 'VG_dunked', range: [1, 24] },
+  recover: { clip: 'VG_recover', range: [1, 30] },
+};
+
+/** Frame ranges for Duelist's rig, the Hollow (art/source/blender/duelist_model_v1.py). */
+export const DUELIST_SEGMENTS: ClipSegments = {
+  idle: { clip: 'DU_idle', frames: 36 },
+  boost: { clip: 'DU_boost', frames: 24 },
+  helpless: { clip: 'DU_helpless', frames: 48 },
+  launch: { clip: 'DU_launch', startup: [3, 8], active: [8, 12], recovery: [12, 32] },
+  dunk: { clip: 'DU_dunk', startup: [2, 18], active: [18, 22], recovery: [22, 48] },
+  special: { clip: 'DU_dash', startup: [1, 4], active: [4, 10], recovery: [10, 26] },
+  parry: { clip: 'DU_parry', active: [1, 12], hold: [12, 26] },
+  break: { clip: 'DU_break', active: [1, 14] },
+  dunked: { clip: 'DU_dunked', range: [1, 24] },
+  recover: { clip: 'DU_recover', range: [1, 30] },
+};
+
+/** Clip segments for each character with a rigged model. */
+export const CLIP_SEGMENTS: Readonly<Record<string, ClipSegments>> = {
+  vanguard: VANGUARD_SEGMENTS,
+  duelist: DUELIST_SEGMENTS,
+};
 
 /** Phase lengths in seconds, from the character's move frame data. */
 export interface PhaseTimings {
@@ -120,8 +155,14 @@ function loopFrame(seconds: number, frames: number): number {
 }
 
 /** The clip pose for one state, given seconds spent in it. */
-export function poseForState(own: FighterSnapshot, elapsed: number, gameTime: number, memory: ClipMemory, timings: PhaseTimings): ClipFrame {
-  const s = VANGUARD_SEGMENTS;
+export function poseForState(
+  own: FighterSnapshot,
+  elapsed: number,
+  gameTime: number,
+  memory: ClipMemory,
+  timings: PhaseTimings,
+  s: ClipSegments = VANGUARD_SEGMENTS,
+): ClipFrame {
   const key = `${own.presentationAction}.${own.presentationPhase}`;
   switch (key) {
     case 'boost.sustain':
@@ -142,8 +183,9 @@ export function poseForState(own: FighterSnapshot, elapsed: number, gameTime: nu
       return { clip: s.special.clip, frame: through(s.special.active, elapsed / timings.specialActive) };
     case 'parry.active':
     case 'parry.startup':
-      // Guard Bastion finishes as a timed guard reported as parry; keep the wall planted.
-      if (memory.lastAttack === 'special') return { clip: s.special.clip, frame: through(s.special.guard, elapsed / timings.specialGuard) };
+      // A block special (Guard Bastion) finishes as a timed guard reported as parry; keep
+      // the wall planted. Movement specials have no guard, so their parries play normally.
+      if (memory.lastAttack === 'special' && s.special.guard) return { clip: s.special.clip, frame: through(s.special.guard, elapsed / timings.specialGuard) };
       if (elapsed <= timings.parryActive) return { clip: s.parry.clip, frame: through(s.parry.active, elapsed / timings.parryActive) };
       return { clip: s.parry.clip, frame: Math.min(s.parry.hold[1], s.parry.hold[0] + (elapsed - timings.parryActive) * CLIP_FPS) };
     case 'break.active':
@@ -174,7 +216,7 @@ function attackOf(key: string): ClipMemory['lastAttack'] | undefined {
 }
 
 /** Advance the memory to this snapshot and return the pose blend to apply. */
-export function advanceClipMemory(memory: ClipMemory, own: FighterSnapshot, gameTime: number, timings: PhaseTimings): ClipBlend {
+export function advanceClipMemory(memory: ClipMemory, own: FighterSnapshot, gameTime: number, timings: PhaseTimings, segments: ClipSegments = VANGUARD_SEGMENTS): ClipBlend {
   const key = `${own.presentationAction}.${own.presentationPhase}`;
   const reset = memory.lastGameTime === null || gameTime < memory.lastGameTime || gameTime - memory.lastGameTime > 0.25;
   const restarted = key === memory.state
@@ -189,7 +231,7 @@ export function advanceClipMemory(memory: ClipMemory, own: FighterSnapshot, game
     memory.state = key;
   }
   const elapsed = own.presentationElapsedSeconds ?? Math.max(0, gameTime - memory.stateStartedAt);
-  const pose = poseForState(own, elapsed, gameTime, memory, timings);
+  const pose = poseForState(own, elapsed, gameTime, memory, timings, segments);
   if (reset) {
     memory.previous = null;
   } else if (memory.current && pose.clip !== memory.current.clip) {

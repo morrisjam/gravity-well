@@ -37,9 +37,9 @@ function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-/** Effect colours follow the palette: the trim colour, a white-hot core and the halo ember. */
+/** Effect colours follow the palette: its effect colour, a white-hot core and the halo ember. */
 export function fxColoursFromPalette(palette: FighterPalette): FxColours {
-  const main = hexRgb(palette.trim);
+  const main = hexRgb(palette.effect ?? palette.trim);
   return { main, hot: mixRgb(main, [1, 0.97, 0.85], 0.6), ember: hexRgb(palette.halo) };
 }
 

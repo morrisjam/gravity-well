@@ -50,7 +50,7 @@ interface CharacterVisualUpdateContext {
 
 interface CharacterVisualAdapter {
   presentation: CharacterVisualPresentation;
-  createNode: (profile: CharacterVisualProfile, playerId: PlayerId, characterId: CharacterId) => THREE.Object3D;
+  createNode: (profile: CharacterVisualProfile, playerId: PlayerId, characterId: CharacterId, opponentCharacterId?: CharacterId) => THREE.Object3D;
   updateNode: (node: THREE.Object3D, context: CharacterVisualUpdateContext) => void;
 }
 
@@ -921,7 +921,7 @@ interface RiggedVisualState {
  */
 const riggedAdapter: CharacterVisualAdapter = {
   presentation: '3d',
-  createNode(profile: CharacterVisualProfile, playerId: PlayerId, characterId: CharacterId): THREE.Object3D {
+  createNode(profile: CharacterVisualProfile, playerId: PlayerId, characterId: CharacterId, opponentCharacterId?: CharacterId): THREE.Object3D {
     const group = new THREE.Group();
     group.name = 'rigged-character';
     const fallback = spriteAdapter.createNode(profile, playerId, characterId);
@@ -929,7 +929,7 @@ const riggedAdapter: CharacterVisualAdapter = {
     const state: RiggedVisualState = { fallback, fighter: null, disposed: false };
     group.userData.riggedState = state;
     void import('./fighter3d/riggedFighter')
-      .then((module) => module.createRiggedFighter(characterId, playerId, resolveSeatPalette(playerId)))
+      .then((module) => module.createRiggedFighter(characterId, playerId, resolveSeatPalette(playerId, characterId, opponentCharacterId)))
       .then((fighter) => {
         if (state.disposed) {
           fighter.dispose();
@@ -952,9 +952,9 @@ const riggedAdapter: CharacterVisualAdapter = {
   },
 };
 
-export function getCharacterVisualKey(characterId: CharacterId, playerId: PlayerId): string {
+export function getCharacterVisualKey(characterId: CharacterId, playerId: PlayerId, opponentCharacterId?: CharacterId): string {
   return usesRiggedFighter(characterId)
-    ? `${characterId}|${getFighterRendererPreference()}|${resolveSeatPalette(playerId)}`
+    ? `${characterId}|${getFighterRendererPreference()}|${resolveSeatPalette(playerId, characterId, opponentCharacterId)}`
     : `${characterId}|sprite`;
 }
 
@@ -970,15 +970,15 @@ function resolveAdapter(presentation: CharacterVisualPresentation): CharacterVis
   }
 }
 
-export function createCharacterVisualHandle(characterId: CharacterId, playerId: PlayerId): CharacterVisualHandle {
+export function createCharacterVisualHandle(characterId: CharacterId, playerId: PlayerId, opponentCharacterId?: CharacterId): CharacterVisualHandle {
   const profile = CHARACTER_BY_ID[characterId].visuals;
   const adapter = usesRiggedFighter(characterId) ? riggedAdapter : resolveAdapter(profile.presentation);
   return {
     characterId,
     profile,
     adapter,
-    node: adapter.createNode(profile, playerId, characterId),
-    visualKey: getCharacterVisualKey(characterId, playerId),
+    node: adapter.createNode(profile, playerId, characterId, opponentCharacterId),
+    visualKey: getCharacterVisualKey(characterId, playerId, opponentCharacterId),
   };
 }
 

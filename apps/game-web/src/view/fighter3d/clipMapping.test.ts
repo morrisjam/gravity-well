@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import type { PlayerRenderSnapshot } from '../../sim/types';
-import { advanceClipMemory, createClipMemory, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
+import { advanceClipMemory, createClipMemory, DUELIST_SEGMENTS, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
 
 const timings = phaseTimingsFromMoves(CHARACTER_BY_ID.vanguard.moves);
 
@@ -70,5 +70,15 @@ describe('rigged fighter clip mapping', () => {
     const replay = createClipMemory(0.13);
     const again = advanceClipMemory(replay, snapshot('helpless', 'sustain', 1.3), 4.02, timings).current;
     expect(again).toEqual(first);
+  });
+
+  it('plays a movement special\'s parry normally, with no guard to hold', () => {
+    const duelist = phaseTimingsFromMoves(CHARACTER_BY_ID.duelist.moves);
+    const memory = createClipMemory();
+    advanceClipMemory(memory, snapshot('special', 'active', 0.02), 3, duelist, DUELIST_SEGMENTS);
+    const parry = advanceClipMemory(memory, snapshot('parry', 'active', 0.01), 3.05, duelist, DUELIST_SEGMENTS);
+    expect(parry.current.clip).toBe('DU_parry');
+    const dash = advanceClipMemory(createClipMemory(), snapshot('special', 'startup', duelist.specialStartup), 4, duelist, DUELIST_SEGMENTS);
+    expect(dash.current).toEqual({ clip: 'DU_dash', frame: DUELIST_SEGMENTS.special.startup[1] });
   });
 });

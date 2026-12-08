@@ -10,7 +10,7 @@ import { fighterLighting } from './lighting';
 // Skinning happens here too, from a per-fighter bone-matrix uniform on plain meshes, so
 // the game never needs three's skinned-mesh and animation classes.
 
-/** Material roles exported by the rig as VG_<role>. */
+/** Material roles exported by each rig as <character prefix>_<role>, e.g. VG_armor. */
 type Role = 'armor' | 'armor_dark' | 'undersuit' | 'steel' | 'steel_dark' | 'trim' | 'glow' | 'eye' | 'energy' | 'energy_halo';
 
 const TOON_ROLES: ReadonlySet<Role> = new Set(['armor', 'armor_dark', 'undersuit', 'steel', 'steel_dark']);
@@ -41,7 +41,7 @@ function paletteColour(palette: FighterPalette, role: Role): string {
 }
 
 export function roleOf(materialName: string): Role | null {
-  const role = materialName.replace(/^VG_/, '') as Role;
+  const role = materialName.replace(/^[A-Z]{2}_/, '') as Role;
   return TOON_ROLES.has(role) || role in FLAT_STRENGTH ? role : null;
 }
 

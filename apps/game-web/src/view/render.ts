@@ -131,15 +131,16 @@ function ensurePlayerVisual(
   context: SceneContext,
   playerId: PlayerId,
   characterId: RenderSnapshot['players']['P1']['characterId'],
+  opponentCharacterId: RenderSnapshot['players']['P1']['characterId'],
 ): void {
   const current = context.playerVisuals[playerId];
-  if (current.characterId === characterId && current.visualKey === getCharacterVisualKey(characterId, playerId)) {
+  if (current.characterId === characterId && current.visualKey === getCharacterVisualKey(characterId, playerId, opponentCharacterId)) {
     return;
   }
 
   context.scene.remove(current.node);
   disposeCharacterVisualNode(current.node);
-  const next = createCharacterVisualHandle(characterId, playerId);
+  const next = createCharacterVisualHandle(characterId, playerId, opponentCharacterId);
   context.playerVisuals[playerId] = next;
   context.playerMeshes[playerId] = next.node;
   context.scene.add(next.node);
@@ -148,8 +149,8 @@ function ensurePlayerVisual(
 function updatePlayerMeshes(context: SceneContext, snapshot: RenderSnapshot): void {
   const p1 = snapshot.players.P1;
   const p2 = snapshot.players.P2;
-  ensurePlayerVisual(context, 'P1', p1.characterId);
-  ensurePlayerVisual(context, 'P2', p2.characterId);
+  ensurePlayerVisual(context, 'P1', p1.characterId, p2.characterId);
+  ensurePlayerVisual(context, 'P2', p2.characterId, p1.characterId);
   const p1Arc = p1.recovering > 0 ? Math.sin(p1.recoveryProgress * Math.PI) : 0;
   const p2Arc = p2.recovering > 0 ? Math.sin(p2.recoveryProgress * Math.PI) : 0;
   const p1Z = -p1Arc * DUNK_RECOVERY_ARC_DEPTH;

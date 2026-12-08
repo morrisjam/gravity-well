@@ -3,7 +3,7 @@ import type { PlayerId, PlayerRenderSnapshot } from '../../sim/types';
 import type { CharacterId } from '../../sim/characters';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import { FighterAim } from './aim';
-import { advanceClipMemory, createClipMemory, phaseTimingsFromMoves, type ClipFrame, type PhaseTimings } from './clipMapping';
+import { CLIP_SEGMENTS, VANGUARD_SEGMENTS, advanceClipMemory, createClipMemory, phaseTimingsFromMoves, type ClipFrame, type ClipSegments, type PhaseTimings } from './clipMapping';
 import { FIGHTER_CENTRE_HEIGHT, FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
 import { fighterView } from './lighting';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './outcomes';
@@ -53,12 +53,13 @@ function outcomeFields(player: PlayerRenderSnapshot): OutcomeFrame['own'] {
 
 export async function createRiggedFighter(characterId: CharacterId, playerId: PlayerId, paletteIndex: number): Promise<RiggedFighterRuntime> {
   const asset = await loadFighterAsset(characterId);
-  return new MatchFighter(asset, characterId, playerId, resolveFighterPalette(paletteIndex));
+  return new MatchFighter(asset, characterId, playerId, resolveFighterPalette(characterId, paletteIndex));
 }
 
 class MatchFighter implements RiggedFighterRuntime {
   private readonly rig: FighterRig;
   private readonly timings: PhaseTimings;
+  private readonly segments: ClipSegments;
   private readonly memory: ReturnType<typeof createClipMemory>;
   private readonly viewPosition = new THREE.Vector3();
   private readonly glowColour: THREE.Color;
@@ -77,6 +78,7 @@ class MatchFighter implements RiggedFighterRuntime {
   constructor(asset: FighterAsset, characterId: CharacterId, private readonly playerId: PlayerId, palette: FighterPalette) {
     this.rig = new FighterRig(asset, palette);
     this.timings = phaseTimingsFromMoves(CHARACTER_BY_ID[characterId].moves);
+    this.segments = CLIP_SEGMENTS[characterId] ?? VANGUARD_SEGMENTS;
     this.memory = createClipMemory(playerId === 'P2' ? P2_IDLE_OFFSET : 0);
     this.aim = new FighterAim(playerId === 'P1' ? 1 : -1);
     this.glowColour = new THREE.Color(palette.energy);
@@ -97,7 +99,7 @@ class MatchFighter implements RiggedFighterRuntime {
     const jumped = this.lastGameTime === null || gameTime < this.lastGameTime || gameTime - this.lastGameTime > 0.25;
     const dt = jumped ? 0 : gameTime - this.lastGameTime!;
     this.lastGameTime = gameTime;
-    const blend = advanceClipMemory(this.memory, own, gameTime, this.timings);
+    const blend = advanceClipMemory(this.memory, own, gameTime, this.timings, this.segments);
     const snap = jumped || blend.reset;
     if (blend.reset) this.rig.fx.reset();
     if (snap) {

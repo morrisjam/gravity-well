@@ -6,13 +6,15 @@ import { cleanupRender } from '../view/render';
 import { ONLINE_ALPHA_STAGE_ATMOSPHERE_ID, STAGE_ATMOSPHERE_OPTIONS } from '../view/stageAtmosphere';
 import { FighterAim } from '../view/fighter3d/aim';
 import type { FighterOutcome } from '../view/fighter3d/outcomes';
-import { FighterRig, loadFighterAsset, type FacingMode } from '../view/fighter3d/fighterRig';
+import { FighterRig, RIGGED_MODEL_IDS, loadFighterAsset, type FacingMode } from '../view/fighter3d/fighterRig';
 import { CLIP_FPS, type ClipFrame } from '../view/fighter3d/clipMapping';
 import { DEFAULT_OUTLINE_THICKNESS } from '../view/fighter3d/toonMaterials';
-import { VANGUARD_PALETTES, resolveFighterPalette } from '../view/fighter3d/palettes';
+import { FIGHTER_PALETTES, resolveFighterPalette } from '../view/fighter3d/palettes';
+import { CHARACTER_BY_ID, type CharacterId } from '../sim/characters';
 
-// Workshop for the rigged 3D fighter: the same rig, cel materials, outlines and effects
+// Workshop for the rigged 3D fighters: the same rigs, cel materials, outlines and effects
 // the match renderer uses, rendered in the game's own scene, with free clip playback.
+// Clips are chosen by move ("launch"), so each fighter plays its own character's take.
 
 const FIGHTER_X = 9;
 const CROSSFADE_SECONDS = 0.15;
@@ -27,6 +29,7 @@ const height = document.querySelector<HTMLInputElement>('#height')!;
 const effectsSelect = document.querySelector<HTMLSelectElement>('#effects')!;
 const outcomeSelect = document.querySelector<HTMLSelectElement>('#outcome')!;
 const paletteSelects = [document.querySelector<HTMLSelectElement>('#paletteP1')!, document.querySelector<HTMLSelectElement>('#paletteP2')!];
+const characterSelects = [document.querySelector<HTMLSelectElement>('#characterP1')!, document.querySelector<HTMLSelectElement>('#characterP2')!];
 const stagePreset = document.querySelector<HTMLSelectElement>('#stagePreset')!;
 const tilt = document.querySelector<HTMLInputElement>('#tilt')!;
 const distance = document.querySelector<HTMLInputElement>('#distance')!;
@@ -43,18 +46,30 @@ stagePreset.value = ONLINE_ALPHA_STAGE_ATMOSPHERE_ID;
 const selectStage = (): void => { applyStageAtmospherePreset(context, stagePreset.value); };
 selectStage();
 stagePreset.addEventListener('change', selectStage);
-VANGUARD_PALETTES.forEach((palette, index) => {
-  for (const select of paletteSelects) select.add(new Option(palette.label, String(index)));
-});
-paletteSelects[1].value = '1';
+for (const select of characterSelects) {
+  for (const id of RIGGED_MODEL_IDS) select.add(new Option(CHARACTER_BY_ID[id as CharacterId]?.displayName ?? id, id));
+}
+characterSelects[1].value = RIGGED_MODEL_IDS[1] ?? RIGGED_MODEL_IDS[0];
+
+function fillPalettes(index: number): void {
+  const select = paletteSelects[index];
+  const keep = select.value || (index === 1 && characterSelects[0].value === characterSelects[1].value ? '1' : '0');
+  select.replaceChildren(...(FIGHTER_PALETTES[characterSelects[index].value] ?? []).map((palette, n) => new Option(palette.label, String(n))));
+  select.value = keep;
+}
+fillPalettes(0);
+fillPalettes(1);
 outline.value = String(Math.round(DEFAULT_OUTLINE_THICKNESS * 10000));
 
 interface WorkshopFighter {
+  characterId: string;
   rig: FighterRig;
   /** Faces the other fighter, exactly as in a match. */
   aim: FighterAim;
   mode: FacingMode;
   glow: THREE.Color;
+  /** Move name ("launch"); `clip` is this character's clip for it. */
+  kind: string;
   clip: string;
   time: number;
   previous: ClipFrame | null;
@@ -70,7 +85,16 @@ function currentFrame(fighter: WorkshopFighter): ClipFrame {
   return { clip: fighter.clip, frame: 1 + ((fighter.time * CLIP_FPS) % Math.max(1, frames - 1)) };
 }
 
-function play(fighter: WorkshopFighter, clip: string): void {
+/** Clip names drop their character prefix: VG_launch and DU_launch are both "launch". */
+const kindOf = (clip: string): string => clip.replace(/^[A-Z]{2}_/, '');
+
+function clipFor(rig: FighterRig, kind: string): string {
+  return rig.clipNames.find((name) => kindOf(name) === kind) ?? rig.clipNames.find((name) => kindOf(name) === 'idle') ?? rig.clipNames[0];
+}
+
+function play(fighter: WorkshopFighter, kind: string): void {
+  const clip = clipFor(fighter.rig, kind);
+  fighter.kind = kind;
   if (clip === fighter.clip) return;
   fighter.previous = currentFrame(fighter);
   fighter.fade = 0;
@@ -79,9 +103,11 @@ function play(fighter: WorkshopFighter, clip: string): void {
 }
 
 function applyPalette(index: number): void {
-  const palette = resolveFighterPalette(Number(paletteSelects[index].value));
-  fighters[index]?.rig.setPalette(palette);
-  if (fighters[index]) fighters[index].glow.set(palette.energy);
+  const fighter = fighters[index];
+  if (!fighter) return;
+  const palette = resolveFighterPalette(fighter.characterId, Number(paletteSelects[index].value));
+  fighter.rig.setPalette(palette);
+  fighter.glow.set(palette.energy);
 }
 
 const lookAt = new THREE.Vector3(0, 3.2, 0);
@@ -167,24 +193,44 @@ function animate(now: number): void {
   frame = requestAnimationFrame(animate);
 }
 
-async function start(): Promise<void> {
-  const [asset] = await Promise.all([loadFighterAsset('vanguard'), loadStageModelAssets(context.stageBackgroundModel)]);
-  selectStage();
-  const names = [...asset.data.clips.keys()].sort();
-  for (const name of names) clipSelect.add(new Option(name.replace(/^VG_/, '').replace('_', ' '), name));
-  clipSelect.value = names.includes('VG_idle') ? 'VG_idle' : names[0];
-  for (const [index, x] of [-FIGHTER_X, FIGHTER_X].entries()) {
-    const palette = resolveFighterPalette(Number(paletteSelects[index].value));
-    const rig = new FighterRig(asset, palette);
-    rig.root.position.set(x, 0, 0);
-    context.scene.add(rig.root, rig.fx.group);
-    fighters.push({ rig, aim: new FighterAim(index === 0 ? 1 : -1), mode: 'mirror', glow: new THREE.Color(palette.energy), clip: clipSelect.value, time: 0, previous: null, fade: 1 });
+/** Build (or rebuild, on a character change) one side's rig, keeping its place and clip. */
+async function buildFighter(index: number): Promise<void> {
+  const characterId = characterSelects[index].value;
+  const asset = await loadFighterAsset(characterId);
+  const palette = resolveFighterPalette(characterId, Number(paletteSelects[index].value));
+  const rig = new FighterRig(asset, palette);
+  rig.root.position.set(index === 0 ? -FIGHTER_X : FIGHTER_X, 0, 0);
+  rig.materials.setOutlineThickness(Number(outline.value) / 10000);
+  context.scene.add(rig.root, rig.fx.group);
+  const old = fighters[index];
+  const kind = old?.kind ?? 'idle';
+  if (old) {
+    rig.root.visible = old.rig.root.visible;
+    old.rig.dispose();
   }
-  const applyOpponent = (): void => {
+  fighters[index] = {
+    characterId, rig, aim: old?.aim ?? new FighterAim(index === 0 ? 1 : -1), mode: old?.mode ?? 'mirror',
+    glow: new THREE.Color(palette.energy), kind, clip: clipFor(rig, kind), time: 0, previous: null, fade: 1,
+  };
+}
+
+async function start(): Promise<void> {
+  await Promise.all([...RIGGED_MODEL_IDS.map((id) => loadFighterAsset(id)), loadStageModelAssets(context.stageBackgroundModel)]);
+  selectStage();
+  await buildFighter(0);
+  await buildFighter(1);
+  const kinds = [...new Set(fighters.flatMap((fighter) => fighter.rig.clipNames.map(kindOf)))].sort();
+  for (const kind of kinds) clipSelect.add(new Option(kind.replace('_', ' '), kind));
+  clipSelect.value = 'idle';
+  characterSelects.forEach((select, index) => select.addEventListener('change', () => {
+    fillPalettes(index);
+    void buildFighter(index).then(applyOpponent);
+  }));
+  function applyOpponent(): void {
     const mode = opponentSelect.value;
     fighters[1].rig.root.visible = mode !== 'none';
     if (mode !== 'none') fighters[1].mode = mode as FacingMode;
-  };
+  }
   const applyClip = (): void => { for (const fighter of fighters) play(fighter, clipSelect.value); };
   // P1 fires the chosen outcome and P2 its other side, as a match would.
   const counterpart: Record<string, FighterOutcome | null> = {
@@ -202,7 +248,7 @@ async function start(): Promise<void> {
   applyOpponent();
   opponentSelect.addEventListener('change', applyOpponent);
   clipSelect.addEventListener('change', applyClip);
-  summary = `GLB / ${names.length} clips / 6 palettes`;
+  summary = `${fighters.map((fighter) => fighter.characterId).join(' v ')} / ${kinds.length} clips / 6 palettes`;
   status.textContent = summary;
   frame = requestAnimationFrame(animate);
 }
