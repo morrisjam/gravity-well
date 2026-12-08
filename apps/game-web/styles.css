@@ -112,31 +112,12 @@ html, body {
 
 #status {
   align-self: center;
-  margin-bottom: 8vh;
   text-align: center;
   font-weight: 600;
   padding: 8px 14px;
   background: var(--panel);
   border-radius: 8px;
   border: 1px solid var(--ui-hud-status-border);
-}
-
-#hud.is-spectator-view #status {
-  margin-bottom: 0;
-}
-
-#controls {
-  align-self: center;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--ui-hud-meta-text);
-  background: var(--panel);
-  border-radius: 8px;
-  border: 1px solid var(--ui-hud-status-border);
-  padding: 10px 12px;
 }
 
 .win { color: var(--warn); }

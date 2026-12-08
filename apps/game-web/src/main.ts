@@ -456,17 +456,6 @@ const inputBindings = createInputBindingStore();
 const input = createLazyGameplayInput(canvas, inputBindings, {
   getAssignments: () => controllerRuntime?.getAssignments() ?? null,
 });
-function refreshInputBindingLegend(): void {
-  void inputBindings.whenReady()
-    .then(() => import('./input/bindingLegend'))
-    .then(({ renderInputBindingLegend }) => {
-      renderInputBindingLegend(inputBindings.getProfile());
-    })
-    .catch((error: unknown) => {
-      console.warn('[input] Control legend failed to update.', error);
-    });
-}
-refreshInputBindingLegend();
 const enabledModes = getEnabledModes();
 const loadedSettings = loadSettings();
 audioSettings = loadedSettings.audio;
@@ -1200,7 +1189,6 @@ const pauseMenu = createLazyPauseMenu({
     persistSettings();
   },
   inputBindings,
-  onInputBindingsChange: refreshInputBindingLegend,
   enableDebugTab: runtimeConfig.features.debugToolsEnabled,
   canExportTrainingTelemetry: () => selectedMode === 'training',
   onExportTrainingTelemetry: async () => {
@@ -4385,7 +4373,6 @@ function beginMode(
   resetRoundState();
   appPhase = 'playing';
   recordRuntimeDiagnosticEvent('match_started', 0);
-  hud.setControlsVisible(selectedMode !== 'cpu_vs_cpu');
   setTrainingFrameDataVisibility(selectedMode === 'training');
   if (!onlineMatchContext) {
     persistSettings();
@@ -4427,7 +4414,6 @@ function returnToHome(): void {
     arcadeRun = null;
   }
   appPhase = 'home';
-  hud.setControlsVisible(true);
   void platform.presence.setStatus('home');
   pauseMenu.setPaused(false);
   pauseMenu.setCanRestartTraining(false);
@@ -4975,7 +4961,6 @@ function beginOnlineMatch(
   }
 
   selectedMode = 'best_of_3';
-  hud.setControlsVisible(true);
   pauseMenu.setBalanceLabAvailable(false);
   selectedMatchSeed = rankedSeedFromSessionId(matchStart.sessionId);
   const balanceProfileId = matchStart.balanceProfileId ?? activeBalanceProfile.id;
@@ -5915,7 +5900,6 @@ function beginReplayReview(
   }
 
   appPhase = 'replay_review';
-  hud.setControlsVisible(true);
   pauseMenu.setPaused(false);
   pauseMenu.setCanRestartTraining(false);
   startMenu.hideRoundBanner();

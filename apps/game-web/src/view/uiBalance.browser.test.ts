@@ -175,7 +175,7 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
       const { createCharacterBalanceConfig, sanitiseCharacterBalanceOverrides } = await window.uiBalanceImport(balancePath);
       const { createInitialState, getRenderSnapshot } = await window.uiBalanceImport(simPath);
       document.body.innerHTML = '<div id="hud">' + [
-        'p1Fuel', 'p2Fuel', 'p1Breaks', 'p2Breaks', 'status', 'controls', 'frameData', 'rollbackDiagnostics',
+        'p1Fuel', 'p2Fuel', 'p1Breaks', 'p2Breaks', 'status', 'frameData', 'rollbackDiagnostics',
       ].map((id) => `<div id="${id}"></div>`).join('') + '</div>';
       const harness = window.uiBalanceTest;
       const hud = createHud({ getActiveCharacterBalanceOverrides: () => harness.overrides });
