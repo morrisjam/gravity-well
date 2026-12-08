@@ -1,3 +1,5 @@
+import { FIGHTER_PALETTE_COUNT, fighterPaletteLabel } from './fighter3d/paletteLabels';
+import type { FighterRendererPreference } from './fighter3d/preferences';
 import {
   CHARACTERS,
   CHARACTER_BY_ID,
@@ -186,6 +188,8 @@ interface StartMenuOptions {
   onOpenControls?(): void;
   onMenuThemeChange?(themeId: string): void;
   onStageAtmosphereChange?(atmosphereId: string): void;
+  onFighterRendererChange?(renderer: FighterRendererPreference): void;
+  onFighterPaletteChange?(paletteIndex: number): void;
   onReturnHome(): void;
   onPlayAgain(): void;
 }
@@ -479,6 +483,10 @@ export class StartMenu {
   private readonly settingsStageAtmosphereOptionsLabel: HTMLDivElement;
   private readonly settingsStageAtmosphereDescriptionLabel: HTMLDivElement;
   private readonly settingsStageAtmosphereButton: HTMLButtonElement;
+  private readonly settingsFighterButton: HTMLButtonElement;
+  private readonly settingsFighterPaletteButton: HTMLButtonElement;
+  private fighterRenderer: FighterRendererPreference = 'sprite';
+  private fighterPalette = 0;
   private readonly rankedStatusHeadline: HTMLDivElement;
   private readonly rankedStatusDetail: HTMLPreElement;
   private readonly rankedStatusHint: HTMLDivElement;
@@ -1172,6 +1180,15 @@ export class StartMenu {
       this.cycleStageAtmosphere(1);
     });
     this.settingsStageAtmosphereButton = settingsStageAtmosphereRow.button;
+    const settingsFighterRow = this.createActionRow('Fighters: Sprites', () => {
+      this.cycleFighterRenderer();
+    });
+    this.settingsFighterButton = settingsFighterRow.button;
+    const settingsFighterPaletteRow = this.createActionRow('3D Colours', () => {
+      this.cycleFighterPalette();
+    });
+    this.settingsFighterPaletteButton = settingsFighterPaletteRow.button;
+    this.refreshFighterRows();
     const settingsControlsRow = this.createActionRow('Controls', () => {
       this.options.onOpenControls?.();
     });
@@ -1207,6 +1224,8 @@ export class StartMenu {
       settingsThemeRow.row,
       settingsStageAtmosphereInfoRow,
       settingsStageAtmosphereRow.row,
+      settingsFighterRow.row,
+      settingsFighterPaletteRow.row,
       settingsControlsRow.row,
     );
     settingsLayout.append(settingsAccountColumn, settingsPresentationColumn);
@@ -1218,6 +1237,8 @@ export class StartMenu {
       settingsSocialRow.row,
       settingsThemeRow.row,
       settingsStageAtmosphereRow.row,
+      settingsFighterRow.row,
+      settingsFighterPaletteRow.row,
       settingsControlsRow.row,
       settingsBackRow.row,
     ]);
@@ -1439,6 +1460,30 @@ export class StartMenu {
     const resolved = resolveInitialMenuThemeId(themeId, this.menuThemeOptions);
     this.currentMenuThemeId = resolved;
     this.refreshSettingsThemeRows();
+  }
+
+  public setFighterPreferences(renderer: FighterRendererPreference, paletteIndex: number): void {
+    this.fighterRenderer = renderer;
+    this.fighterPalette = paletteIndex;
+    this.refreshFighterRows();
+  }
+
+  private cycleFighterRenderer(): void {
+    this.fighterRenderer = this.fighterRenderer === 'sprite' ? '3d' : 'sprite';
+    this.refreshFighterRows();
+    this.options.onFighterRendererChange?.(this.fighterRenderer);
+  }
+
+  private cycleFighterPalette(): void {
+    this.fighterPalette = (this.fighterPalette + 1) % FIGHTER_PALETTE_COUNT;
+    this.refreshFighterRows();
+    this.options.onFighterPaletteChange?.(this.fighterPalette);
+  }
+
+  private refreshFighterRows(): void {
+    this.settingsFighterButton.textContent = `Fighters: ${this.fighterRenderer === '3d' ? '3D (experimental)' : 'Sprites'}`;
+    this.settingsFighterPaletteButton.textContent = `3D Colours: ${fighterPaletteLabel(this.fighterPalette)}`;
+    this.settingsFighterPaletteButton.disabled = this.fighterRenderer !== '3d';
   }
 
   public setStageAtmosphere(atmosphereId: string): void {

@@ -199,7 +199,9 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             const normalizedId = id.replace(/\\/g, '/');
-            if (normalizedId.includes('/node_modules/three/')) {
+            // three's example modules (glTF loader, skeleton utils) are only used by the
+            // lazily loaded 3D fighter code, so they bundle with it instead of the core chunk.
+            if (normalizedId.includes('/node_modules/three/') && !normalizedId.includes('/node_modules/three/examples/')) {
               return 'three';
             }
             if (normalizedId.endsWith('/src/input/bindings.ts')) {

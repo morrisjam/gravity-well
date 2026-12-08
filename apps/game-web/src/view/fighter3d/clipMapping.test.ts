@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { CHARACTER_BY_ID } from '../../sim/characters';
+import type { PlayerRenderSnapshot } from '../../sim/types';
+import { advanceClipMemory, createClipMemory, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
+
+const timings = phaseTimingsFromMoves(CHARACTER_BY_ID.vanguard.moves);
+
+function snapshot(action: PlayerRenderSnapshot['presentationAction'], phase: PlayerRenderSnapshot['presentationPhase'], elapsed?: number, extra: Partial<PlayerRenderSnapshot> = {}) {
+  return {
+    presentationAction: action,
+    presentationPhase: phase,
+    presentationElapsedSeconds: elapsed,
+    recovering: 0,
+    recoveryProgress: 0,
+    ...extra,
+  };
+}
+
+describe('rigged fighter clip mapping', () => {
+  it('stretches attack segments to the move phase lengths', () => {
+    const memory = createClipMemory();
+    const startEnd = poseForState(snapshot('launch', 'startup', timings.launchStartup), timings.launchStartup, 0, memory, timings);
+    expect(startEnd).toEqual({ clip: 'VG_launch', frame: VANGUARD_SEGMENTS.launch.startup[1] });
+    const activeEnd = poseForState(snapshot('dunk', 'active', timings.dunkActive * 2), timings.dunkActive * 2, 0, memory, timings);
+    expect(activeEnd.frame).toBe(VANGUARD_SEGMENTS.dunk.active[1]);
+  });
+
+  it('continues the attack that led into attack recovery', () => {
+    const memory = createClipMemory();
+    advanceClipMemory(memory, snapshot('dunk', 'active', 0.01), 1, timings);
+    const recovery = advanceClipMemory(memory, snapshot('attack_recovery', 'recovery', 0), 1.02, timings);
+    expect(recovery.current.clip).toBe('VG_dunk');
+    expect(recovery.current.frame).toBe(VANGUARD_SEGMENTS.dunk.recovery[0]);
+    expect(recovery.previous).toBeNull();
+  });
+
+  it('keeps the Bastion wall up through the guard reported as parry', () => {
+    const memory = createClipMemory();
+    advanceClipMemory(memory, snapshot('special', 'active', 0.05), 2, timings);
+    const guard = advanceClipMemory(memory, snapshot('parry', 'active'), 2.02, timings);
+    expect(guard.current.clip).toBe('VG_bastion');
+    const plain = createClipMemory();
+    advanceClipMemory(plain, snapshot('idle', 'none'), 2, timings);
+    expect(advanceClipMemory(plain, snapshot('parry', 'active'), 2.02, timings).current.clip).toBe('VG_parry');
+  });
+
+  it('splits the dunk recovery arc into dunked then recover', () => {
+    const memory = createClipMemory();
+    const early = poseForState(snapshot('recover', 'recovery', 0, { recovering: 0.5, recoveryProgress: 0.2 }), 0, 0, memory, timings);
+    const late = poseForState(snapshot('recover', 'recovery', 0, { recovering: 0.2, recoveryProgress: 0.9 }), 0, 0, memory, timings);
+    expect(early.clip).toBe('VG_dunked');
+    expect(late.clip).toBe('VG_recover');
+  });
+
+  it('blends between clips and drops the blend on a rewind', () => {
+    const memory = createClipMemory();
+    advanceClipMemory(memory, snapshot('idle', 'none'), 3, timings);
+    const switching = advanceClipMemory(memory, snapshot('boost', 'sustain', 0.02), 3.02, timings);
+    expect(switching.previous?.clip).toBe('VG_idle');
+    expect(switching.weight).toBe(0);
+    const rewound = advanceClipMemory(memory, snapshot('idle', 'none'), 2.5, timings);
+    expect(rewound.reset).toBe(true);
+    expect(rewound.previous).toBeNull();
+  });
+
+  it('gives the same pose for the same snapshot after a rewind', () => {
+    const live = createClipMemory(0.13);
+    advanceClipMemory(live, snapshot('idle', 'none'), 4, timings);
+    const first = advanceClipMemory(live, snapshot('helpless', 'sustain', 1.3), 4.02, timings).current;
+    const replay = createClipMemory(0.13);
+    const again = advanceClipMemory(replay, snapshot('helpless', 'sustain', 1.3), 4.02, timings).current;
+    expect(again).toEqual(first);
+  });
+});

@@ -73,7 +73,13 @@ The Duelist source writes the corresponding files under `duelist_sprite_v1*` and
 
 ## Vanguard model v2 (rigged 3D)
 
-`vanguard_model_v2.py` builds the approved v2 Vanguard (see "Design amendments v2" in `art/reference/vanguard/README.md`). A continuous, smoothly weighted bodysuit carries rigid armour plates on a 30-bone armature. The right arm can switch to IK, so lance thrusts travel in a straight line along the lance's own axis. Key poses are interpolated with monotone splines. Every bone except the hips, root and lance target then chases its pose through a damped spring, which gives follow-through and settle. The script bakes `idle`, `glide`, `boost`, `launch`, `parry`, `dunk` and `wing_cycle` actions into the `.blend`. Effect anchors (`fx_lance_tip`, `fx_wing_tip`, `fx_wing_mid`, `fx_back`, `fx_foot_*`, `fx_eye_*` and so on) are empties parented to bones, so real-time effects follow the animation. It does not touch the sprite contract.
+`vanguard_model_v2.py` builds the approved v2 Vanguard (see "Design amendments v2" in `art/reference/vanguard/README.md`). A continuous, smoothly weighted bodysuit carries rigid armour plates on a 30-bone armature. The right arm can switch to IK, so lance thrusts travel in a straight line along the lance's own axis. Key poses are interpolated with monotone splines. Every bone except the hips, root and lance target then chases its pose through a damped spring, which gives follow-through and settle. Effect anchors (`fx_lance_tip`, `fx_wing_tip`, `fx_wing_mid`, `fx_back`, `fx_chest`, `fx_foot_*`, `fx_eye_*`) are empties parented to bones, so real-time effects follow the animation.
+
+The script bakes these clips into the `.blend`:
+
+- movement and attacks: `idle`, `glide`, `boost`, `launch`, `parry`, `dunk`, `bastion` (the Guard Bastion special);
+- reactions: `break`, `helpless`, `dunked`, `recover`;
+- review: `wing_cycle`.
 
 The default review look is cel shaded (`--style toon`): flat key-light bands with cool shadows, one hard highlight band on metal, a rim, and inverted-hull ink outlines. `--style plain` renders the untextured look.
 
@@ -85,6 +91,16 @@ blender --background --factory-startup --python art/source/blender/vanguard_mode
 python3 art/source/blender/vanguard_model_v2_review.py
 ```
 
-The first command writes `art/source/blender/vanguard_model_v2.blend`, runs the clipping check and renders stills, key poses and clip frames under `art/review/vanguard_model_v2/`. `--check` reports frames where the wing, lance, limbs and torso interpenetrate beyond the rest pose and writes `vanguard_model_v2.clipping.json`. The review script, run with the system Python and Pillow, composes the turnaround, face, lance, wing-state, pose and game-camera lineup sheets plus one GIF per clip.
+The first command writes `art/source/blender/vanguard_model_v2.blend`, runs the clipping check and renders stills, key poses and clip frames under `art/review/vanguard_model_v2/`. `--check` reports frames where the wing, lance, limbs and torso interpenetrate beyond the rest pose and writes `vanguard_model_v2.clipping.json`. The review script, run with the system Python and Pillow, composes the review sheets plus one GIF per clip.
 
-`--export-glb` writes `apps/game-web/src/assetWorkshop/generated/vanguard-v2.glb`: a skinned glTF with every action baked, including the IK, plus the effect anchors. It always exports the plain materials. Alongside it, `vanguard-v2.fx.json` lists each clip's effect cues in clip frames (`FX_EVENTS` in the script): thrust, impact, lift, shield, flare, wall, boost and trail. The real-time test page `apps/game-web/character-3d-workshop.html` loads that file onto the game's own stage and camera and rebuilds the cel look in three.js: tinted toon bands, a rim, and outlines a fixed pixel width. The key light follows the stage's key direction and the rim takes the stage's accent colour. `src/assetWorkshop/character3dFx.ts` drives the effects from the anchors and cues: a hex energy shield and wall, thrust streaks, impact sparks and shockwaves, boost thrusters and speed trails, wing trails, and eye and blade glows. A warm light comes off the energy blade, and impacts flash the rim and shake the camera. The page is a workshop entry, built only in `asset-workshop` mode, so neither it nor the GLB ships in game builds.
+`--export-glb` writes `apps/game-web/src/view/fighter3d/generated/vanguard-v2.glb`: a skinned glTF with every action baked, including the IK, plus the effect anchors. It always exports the plain materials. Alongside it, `vanguard-v2.fx.json` lists each clip's effect cues in clip frames (`FX_EVENTS` in the script).
+
+The game loads these through `src/view/fighter3d/`:
+
+- `fighterGlb.ts`: a constrained skinned-GLB parser, so no general-purpose loader enters the bundle.
+- `fighterRig.ts`: samples and blends the baked clips and skins the meshes in its own cel shader (`toonMaterials.ts`), with outline shells a fixed screen width.
+- `clipMapping.ts`: maps each snapshot state to clip segments timed to the move's frame data.
+- `fighterFx.ts`: drives shields, the Bastion diamond wall, thrust streaks, impacts and boost trails from the anchors and cues.
+- `palettes.ts`: six colourways.
+
+The renderer is opt-in through Settings → "Fighters: 3D (experimental)", or `?fighters3d=1`. The 3D code and the GLB load lazily, so sprite players download neither. `apps/game-web/character-3d-workshop.html`, a workshop-only page, plays any clip freely on the game's stage with per-fighter palettes.

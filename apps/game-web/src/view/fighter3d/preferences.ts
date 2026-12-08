@@ -1,0 +1,44 @@
+import type { PlayerId } from '../../sim/types';
+import type { CharacterId } from '../../sim/characters';
+import { FIGHTER_PALETTE_COUNT } from './paletteLabels';
+
+// Experimental 3D fighter preferences. Kept apart from the synced account settings while
+// the renderer is a prototype; main.ts persists them under their own local storage key.
+
+export type FighterRendererPreference = 'sprite' | '3d';
+
+/** Characters that ship a rigged 3D model (src/view/fighter3d/generated). */
+export const RIGGED_FIGHTER_IDS: ReadonlySet<string> = new Set(['vanguard']);
+
+const state = {
+  renderer: 'sprite' as FighterRendererPreference,
+  palette: 0,
+};
+
+export function getFighterRendererPreference(): FighterRendererPreference {
+  return state.renderer;
+}
+
+export function setFighterRendererPreference(renderer: FighterRendererPreference): void {
+  state.renderer = renderer;
+}
+
+export function getFighterPalettePreference(): number {
+  return state.palette;
+}
+
+export function setFighterPalettePreference(index: number): void {
+  state.palette = ((Math.trunc(index) % FIGHTER_PALETTE_COUNT) + FIGHTER_PALETTE_COUNT) % FIGHTER_PALETTE_COUNT;
+}
+
+export function usesRiggedFighter(characterId: CharacterId): boolean {
+  return state.renderer === '3d' && RIGGED_FIGHTER_IDS.has(characterId);
+}
+
+/**
+ * Palette for a seat. P1 uses the chosen palette; P2 takes the next one so a mirror match
+ * never shows two identical fighters.
+ */
+export function resolveSeatPalette(playerId: PlayerId): number {
+  return playerId === 'P1' ? state.palette : (state.palette + 1) % FIGHTER_PALETTE_COUNT;
+}

@@ -24,6 +24,8 @@
       <label>Speed <input id="speed" type="range" min="10" max="150" value="100" /><output id="speedValue">1.00x</output></label>
       <label>Opponent <select id="opponent"><option value="mirror">Mirrored (wing far side)</option><option value="turn">Turned (wing near side)</option><option value="none">None</option></select></label>
       <label>Effects <select id="effects"><option value="on">On</option><option value="off">Off</option></select></label>
+      <label>P1 colours <select id="paletteP1"></select></label>
+      <label>P2 colours <select id="paletteP2"></select></label>
       <label>Stage <select id="stagePreset"></select></label>
       <label>Tilt <input id="tilt" type="range" min="0" max="40" value="18" /></label>
       <label>Distance <input id="distance" type="range" min="20" max="120" value="52" /></label>
@@ -32,7 +34,7 @@
       <button id="motion" type="button" aria-pressed="false">Pause</button>
       <a href="/">Return to game</a>
     </section>
-    <p class="note">Rigged model from art/source/blender/vanguard_model_v2.py, cel shaded in real time. Prototype; not wired into gameplay.</p>
+    <p class="note">Rigged model from art/source/blender/vanguard_model_v2.py, using the same rig, cel shading and effects as the experimental 3D fighter renderer.</p>
     <script type="module" src="/src/assetWorkshop/character3dMain.ts"></script>
   </body>
 </html>

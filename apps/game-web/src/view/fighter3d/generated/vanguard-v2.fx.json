@@ -74,6 +74,47 @@
         "start": 70,
         "end": 94
       }
+    ],
+    "VG_bastion": [
+      {
+        "type": "wall",
+        "start": 6,
+        "end": 32
+      },
+      {
+        "type": "flare",
+        "frame": 8
+      }
+    ],
+    "VG_break": [
+      {
+        "type": "shatter",
+        "frame": 3
+      }
+    ],
+    "VG_helpless": [
+      {
+        "type": "tumble",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "VG_dunked": [
+      {
+        "type": "slam",
+        "frame": 3
+      }
+    ],
+    "VG_recover": [
+      {
+        "type": "unfurl",
+        "frame": 9
+      },
+      {
+        "type": "trail",
+        "start": 6,
+        "end": 16
+      }
     ]
   }
 }

@@ -46,6 +46,36 @@
       "fps": 24,
       "loop": false,
       "notes": "half cape -> spread -> guard -> wall -> half cape, seen from his left"
+    },
+    "bastion": {
+      "frames": 44,
+      "fps": 24,
+      "loop": false,
+      "notes": "Guard Bastion special: the wing swings over and plants as a wall, holds, returns"
+    },
+    "break": {
+      "frames": 22,
+      "fps": 24,
+      "loop": false,
+      "notes": "guard knocked open: head snaps back, wing flung wide, then a hunched stagger"
+    },
+    "helpless": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "launched and tumbling end over end, limbs and wing loose"
+    },
+    "dunked": {
+      "frames": 24,
+      "fps": 24,
+      "loop": false,
+      "notes": "slammed into the well: jackknife on impact, then curled tight"
+    },
+    "recover": {
+      "frames": 30,
+      "fps": 24,
+      "loop": false,
+      "notes": "the wing snaps open to catch him and he rights himself into the hover"
     }
   }
 }

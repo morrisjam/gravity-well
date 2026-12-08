@@ -25,7 +25,7 @@ LIGHT_BG = (106, 117, 144)
 DARK_BG = (20, 26, 42)
 LABEL_LIGHT = (232, 236, 244)
 LABEL_DARK = (205, 212, 226)
-CLIP_NAMES = ("idle", "glide", "boost", "launch", "parry", "dunk", "wing_cycle")
+CLIP_NAMES = ("idle", "glide", "boost", "launch", "parry", "dunk", "bastion", "break", "helpless", "dunked", "recover", "wing_cycle")
 
 
 def font(size: int) -> ImageFont.ImageFont:

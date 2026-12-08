@@ -16,6 +16,8 @@ import {
   type SpriteAtlasSheet,
   type SpriteClipId,
 } from './sprites/atlasDefinitions';
+import { getFighterRendererPreference, resolveSeatPalette, usesRiggedFighter } from './fighter3d/preferences';
+import type { RiggedFighterRuntime } from './fighter3d/riggedFighter';
 
 interface CharacterPalette {
   body: string;
@@ -35,6 +37,8 @@ export interface CharacterVisualHandle {
   profile: CharacterVisualProfile;
   adapter: CharacterVisualAdapter;
   node: THREE.Object3D;
+  /** Changes when the renderer or palette preference would build this seat differently. */
+  visualKey: string;
 }
 
 interface CharacterVisualUpdateContext {
@@ -904,6 +908,55 @@ const hybridAdapter: CharacterVisualAdapter = {
   },
 };
 
+interface RiggedVisualState {
+  fallback: THREE.Object3D;
+  fighter: RiggedFighterRuntime | null;
+  disposed: boolean;
+}
+
+/**
+ * Experimental rigged 3D fighter. Shows the sprite until the lazily loaded model is
+ * ready, then swaps it in. The model chunk and GLB stay out of the initial bundle.
+ */
+const riggedAdapter: CharacterVisualAdapter = {
+  presentation: '3d',
+  createNode(profile: CharacterVisualProfile, playerId: PlayerId, characterId: CharacterId): THREE.Object3D {
+    const group = new THREE.Group();
+    group.name = 'rigged-character';
+    const fallback = spriteAdapter.createNode(profile, playerId, characterId);
+    group.add(fallback);
+    const state: RiggedVisualState = { fallback, fighter: null, disposed: false };
+    group.userData.riggedState = state;
+    void import('./fighter3d/riggedFighter')
+      .then((module) => module.createRiggedFighter(characterId, playerId, resolveSeatPalette(playerId)))
+      .then((fighter) => {
+        if (state.disposed) {
+          fighter.dispose();
+          return;
+        }
+        state.fighter = fighter;
+        group.add(fighter.node);
+        fallback.visible = false;
+      })
+      .catch((error: unknown) => {
+        console.warn('[fighter3d] rigged fighter unavailable; keeping the sprite', error);
+      });
+    return group;
+  },
+  updateNode(node: THREE.Object3D, context: CharacterVisualUpdateContext): void {
+    const state = node.userData.riggedState as RiggedVisualState | undefined;
+    if (!state) return;
+    if (state.fighter) state.fighter.update(node, context.own, context.opponent, context.gameTime);
+    else spriteAdapter.updateNode(state.fallback, context);
+  },
+};
+
+export function getCharacterVisualKey(characterId: CharacterId, playerId: PlayerId): string {
+  return usesRiggedFighter(characterId)
+    ? `${characterId}|${getFighterRendererPreference()}|${resolveSeatPalette(playerId)}`
+    : `${characterId}|sprite`;
+}
+
 function resolveAdapter(presentation: CharacterVisualPresentation): CharacterVisualAdapter {
   switch (presentation) {
     case 'sprite':
@@ -918,12 +971,13 @@ function resolveAdapter(presentation: CharacterVisualPresentation): CharacterVis
 
 export function createCharacterVisualHandle(characterId: CharacterId, playerId: PlayerId): CharacterVisualHandle {
   const profile = CHARACTER_BY_ID[characterId].visuals;
-  const adapter = resolveAdapter(profile.presentation);
+  const adapter = usesRiggedFighter(characterId) ? riggedAdapter : resolveAdapter(profile.presentation);
   return {
     characterId,
     profile,
     adapter,
     node: adapter.createNode(profile, playerId, characterId),
+    visualKey: getCharacterVisualKey(characterId, playerId),
   };
 }
 
@@ -937,6 +991,14 @@ export function updateCharacterVisualHandle(
 }
 
 export function disposeCharacterVisualNode(node: THREE.Object3D): void {
+  // A rigged fighter shares geometry with its cached model; detach and dispose it first so
+  // the generic traversal below only frees the sprite fallback.
+  const rigged = node.userData.riggedState as RiggedVisualState | undefined;
+  if (rigged) {
+    rigged.disposed = true;
+    rigged.fighter?.dispose();
+    rigged.fighter = null;
+  }
   const disposedTextures = new Set<THREE.Texture>();
   const spriteRuntime = node.userData.spriteRuntime as SpriteVisualRuntime | undefined;
   for (const textures of spriteRuntime?.sheetTextures.values() ?? []) {

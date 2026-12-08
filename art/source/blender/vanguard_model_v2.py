@@ -53,8 +53,8 @@ POSES_DIR = REVIEW_DIR / "poses"
 CLIPS_DIR = REVIEW_DIR / "clips"
 METRICS_PATH = REVIEW_DIR / f"{ASSET_ID}.metrics.json"
 CLIPPING_PATH = REVIEW_DIR / f"{ASSET_ID}.clipping.json"
-# Workshop-only asset: imported by the 3D character workshop, never by the game build.
-GLB_PATH = REPO_ROOT / "apps" / "game-web" / "src" / "assetWorkshop" / "generated" / "vanguard-v2.glb"
+# Real-time asset: loaded lazily by the experimental 3D fighter renderer and the workshop.
+GLB_PATH = REPO_ROOT / "apps" / "game-web" / "src" / "view" / "fighter3d" / "generated" / "vanguard-v2.glb"
 FX_EVENTS_PATH = GLB_PATH.with_name("vanguard-v2.fx.json")
 
 Vec3 = Tuple[float, float, float]
@@ -1830,6 +1830,168 @@ GUARD_PASS: Pose = merged(
 )
 
 
+# --- Gameplay reaction and special clips ----------------------------------------------
+
+# Guard Bastion (special): the wing swings out wide over the shoulder and plants as the
+# wall, bracing the body behind it.
+BASTION_PASS: Pose = merged(mix_pose(FLOAT_BASE, WALL, 0.5), {"wing_1": (60.0, -45.0, 82.0), "wing_2": (-30.0, 0.0, 8.0), "wing_3": (0.0, 0.0, 8.0)})
+BASTION: Pose = add_pose(WALL, {"hips": (8.0, 0.0, 0.0), "thigh.L": (14.0, 0.0, 0.0), "shin.L": (-20.0, 0.0, 0.0), "thigh.R": (10.0, 0.0, 0.0)})
+BASTION_PLANT: Pose = add_pose(BASTION, {"wing_1": (6.0, 0.0, 0.0), "chest": (4.0, 0.0, 0.0), "_loc": (0.0, 0.02, 0.0)})
+
+# Break: the guard is knocked open. Head snaps back, wing and arms fling wide, then a
+# hunched stagger before he steadies.
+BREAK_HIT: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (-18.0, 0.0, 4.0),
+        "spine": (-12.0, 0.0, 0.0),
+        "chest": (-14.0, 8.0, 0.0),
+        "neck": (14.0, 0.0, 0.0),
+        "head": (20.0, -10.0, 0.0),
+        "upper_arm.L": (40.0, 0.0, 60.0),
+        "forearm.L": (10.0, 0.0, 0.0),
+        "upper_arm.R": (-30.0, 0.0, -50.0),
+        "forearm.R": (20.0, 0.0, 0.0),
+        "lance": (40.0, 0.0, 0.0),
+        "thigh.L": (50.0, 0.0, 6.0),
+        "shin.L": (-60.0, 0.0, 0.0),
+        "thigh.R": (30.0, 0.0, -6.0),
+        "shin.R": (-40.0, 0.0, 0.0),
+        "wing_1": (-40.0, 0.0, 70.0),
+        "wing_2": (20.0, 0.0, 0.0),
+        "wing_3": (25.0, 0.0, 0.0),
+        "wing_feather_1": (0.0, 0.0, -10.0),
+        "wing_feather_2": (0.0, 0.0, 14.0),
+        "wing_feather_3": (0.0, 0.0, 34.0),
+        "_loc": (0.0, 0.08, 0.0),
+    },
+)
+STAGGER: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (24.0, 0.0, -4.0),
+        "spine": (10.0, 0.0, 0.0),
+        "chest": (12.0, -6.0, 0.0),
+        "head": (8.0, 6.0, 4.0),
+        "upper_arm.L": (5.0, 0.0, 10.0),
+        "forearm.L": (20.0, 0.0, 0.0),
+        "upper_arm.R": (0.0, 0.0, -4.0),
+        "forearm.R": (30.0, 0.0, 0.0),
+        "lance": (-35.0, 0.0, 0.0),
+        "thigh.L": (20.0, 0.0, 0.0),
+        "shin.L": (-40.0, 0.0, 0.0),
+        "thigh.R": (14.0, 0.0, 0.0),
+        "shin.R": (-50.0, 0.0, 0.0),
+        "wing_1": (8.0, 0.0, 14.0),
+        "wing_2": (-10.0, 0.0, 0.0),
+        "_loc": (0.0, 0.04, -0.04),
+    },
+)
+
+# Helpless: launched and tumbling end over end, limbs and wing loose. The hips drive a
+# constant flip; the springs leave everything else flailing behind it.
+HELPLESS_SPLAY: Pose = merged(
+    FLOAT_BASE,
+    {
+        "spine": (-6.0, 0.0, 6.0),
+        "chest": (-8.0, 10.0, 0.0),
+        "neck": (10.0, 0.0, 0.0),
+        "head": (16.0, -8.0, 10.0),
+        "upper_arm.L": (60.0, 0.0, 70.0),
+        "forearm.L": (30.0, 0.0, 0.0),
+        "upper_arm.R": (40.0, 0.0, -60.0),
+        "forearm.R": (20.0, 0.0, 0.0),
+        "lance": (-20.0, 0.0, 0.0),
+        "thigh.L": (30.0, 0.0, 25.0),
+        "shin.L": (-50.0, 0.0, 0.0),
+        "thigh.R": (-10.0, 0.0, -30.0),
+        "shin.R": (-30.0, 0.0, 0.0),
+        "wing_1": (-20.0, 0.0, 60.0),
+        "wing_2": (10.0, 0.0, 0.0),
+        "wing_3": (10.0, 0.0, 0.0),
+    },
+)
+HELPLESS_FLAIL: Pose = add_pose(
+    HELPLESS_SPLAY,
+    {
+        "upper_arm.L": (-40.0, 0.0, -20.0),
+        "upper_arm.R": (30.0, 0.0, 25.0),
+        "thigh.L": (-40.0, 0.0, 0.0),
+        "thigh.R": (45.0, 0.0, 10.0),
+        "shin.R": (-40.0, 0.0, 0.0),
+        "wing_1": (30.0, 0.0, -25.0),
+        "head": (-20.0, 14.0, 0.0),
+    },
+)
+
+# Dunked: slammed into the well. Jackknifed on impact with arms and wing thrown up,
+# then curled tight around the hit.
+DUNKED_HIT: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (70.0, 0.0, 6.0),
+        "spine": (30.0, 0.0, 0.0),
+        "chest": (25.0, 0.0, 0.0),
+        "neck": (20.0, 0.0, 0.0),
+        "head": (30.0, 0.0, 0.0),
+        "upper_arm.L": (150.0, 0.0, 40.0),
+        "forearm.L": (20.0, 0.0, 0.0),
+        "upper_arm.R": (140.0, 0.0, -40.0),
+        "forearm.R": (20.0, 0.0, 0.0),
+        "lance": (30.0, 0.0, 0.0),
+        "thigh.L": (80.0, 0.0, 6.0),
+        "shin.L": (-20.0, 0.0, 0.0),
+        "thigh.R": (70.0, 0.0, -6.0),
+        "shin.R": (-30.0, 0.0, 0.0),
+        "wing_1": (-90.0, 0.0, 20.0),
+        "wing_2": (-40.0, 0.0, 0.0),
+        "wing_3": (-30.0, 0.0, 0.0),
+        "_loc": (0.0, 0.0, -0.1),
+    },
+)
+CRUMPLED: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (40.0, 0.0, 8.0),
+        "spine": (20.0, 0.0, 0.0),
+        "chest": (20.0, 0.0, 0.0),
+        "neck": (10.0, 0.0, 0.0),
+        "head": (25.0, 8.0, 6.0),
+        "upper_arm.L": (60.0, 0.0, -20.0),
+        "forearm.L": (110.0, 0.0, 0.0),
+        "upper_arm.R": (40.0, 0.0, 16.0),
+        "forearm.R": (90.0, 0.0, 0.0),
+        "lance": (-40.0, 0.0, 0.0),
+        "thigh.L": (90.0, 0.0, 4.0),
+        "shin.L": (-120.0, 0.0, 0.0),
+        "thigh.R": (80.0, 0.0, -4.0),
+        "shin.R": (-115.0, 0.0, 0.0),
+        **WING_TUCK,
+        "_loc": (0.0, 0.0, -0.05),
+    },
+)
+# Recover: the wing snaps open to catch him and he rights himself into the hover.
+UNFURL: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (-6.0, 0.0, 0.0),
+        "spine": (-6.0, 0.0, 0.0),
+        "chest": (-8.0, 0.0, 0.0),
+        "head": (-10.0, 0.0, 0.0),
+        "upper_arm.L": (20.0, 0.0, 40.0),
+        "forearm.L": (20.0, 0.0, 0.0),
+        "upper_arm.R": (20.0, 0.0, -30.0),
+        "forearm.R": (30.0, 0.0, 0.0),
+        "thigh.L": (10.0, 0.0, 8.0),
+        "shin.L": (-30.0, 0.0, 0.0),
+        "thigh.R": (0.0, 0.0, -8.0),
+        "shin.R": (-20.0, 0.0, 0.0),
+        **WING_SPREAD_OPEN,
+        "_loc": (0.0, 0.0, 0.06),
+    },
+)
+
+
 CLIPS: Tuple[Clip, ...] = ()
 
 
@@ -2041,6 +2203,56 @@ def build_clips() -> None:
             hover_cycles=2.0,
             notes="half cape -> spread -> guard -> wall -> half cape, seen from his left",
         ),
+        Clip(
+            "bastion",
+            44,
+            (
+                Key(1, FLOAT_BASE),
+                Key(4, BASTION_PASS),
+                Key(7, BASTION_PLANT),
+                Key(10, BASTION),
+                Key(28, BASTION),
+                Key(36, WALL_RETURN),
+                Key(44, FLOAT_BASE),
+            ),
+            hover=0.3,
+            snap=1.5,
+            notes="Guard Bastion special: the wing swings over and plants as a wall, holds, returns",
+        ),
+        Clip(
+            "break",
+            22,
+            (Key(1, FLOAT_BASE), Key(3, BREAK_HIT), Key(6, add_pose(BREAK_HIT, {"chest": (-4.0, 0.0, 0.0), "wing_1": (-8.0, 0.0, 6.0)})), Key(14, STAGGER), Key(22, FLOAT_BASE)),
+            hover=0.2,
+            snap=1.4,
+            notes="guard knocked open: head snaps back, wing flung wide, then a hunched stagger",
+        ),
+        Clip(
+            "helpless",
+            48,
+            tuple(
+                Key(1 + 12 * i, add_pose(HELPLESS_SPLAY if i % 2 == 0 else HELPLESS_FLAIL, {"hips": (90.0 * i, 0.0, 12.0 * math.sin(i * 1.7))}), "linear")
+                for i in range(5)
+            ),
+            loop=True,
+            hover=0.0,
+            notes="launched and tumbling end over end, limbs and wing loose",
+        ),
+        Clip(
+            "dunked",
+            24,
+            (Key(1, FLOAT_BASE), Key(3, DUNKED_HIT), Key(6, add_pose(DUNKED_HIT, {"spine": (6.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.04)})), Key(18, CRUMPLED), Key(24, CRUMPLED)),
+            hover=0.0,
+            snap=1.3,
+            notes="slammed into the well: jackknife on impact, then curled tight",
+        ),
+        Clip(
+            "recover",
+            30,
+            (Key(1, CRUMPLED), Key(9, UNFURL), Key(17, add_pose(FLOAT_BASE, {"wing_1": (0.0, 0.0, 10.0), "_loc": (0.0, 0.0, 0.03)})), Key(30, FLOAT_BASE)),
+            hover=0.4,
+            notes="the wing snaps open to catch him and he rights himself into the hover",
+        ),
     )
 
 
@@ -2059,6 +2271,11 @@ FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
         {"type": "flare", "frame": 42},
         {"type": "wall", "start": 70, "end": 94},
     ],
+    "bastion": [{"type": "wall", "start": 6, "end": 32}, {"type": "flare", "frame": 8}],
+    "break": [{"type": "shatter", "frame": 3}],
+    "helpless": [{"type": "tumble", "start": 1, "end": 48}],
+    "dunked": [{"type": "slam", "frame": 3}],
+    "recover": [{"type": "unfurl", "frame": 9}, {"type": "trail", "start": 6, "end": 16}],
 }
 
 

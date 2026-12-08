@@ -52,6 +52,35 @@
       "maxTriangles": 235
     }
   },
+  "bastion": {
+    "wing x arm.L": {
+      "frames": "9-9",
+      "sampledFrames": 1,
+      "maxTriangles": 13
+    }
+  },
+  "break": {
+    "lance x arm.R": {
+      "frames": "11-11",
+      "sampledFrames": 1,
+      "maxTriangles": 23
+    }
+  },
+  "helpless": {},
+  "dunked": {
+    "wing x arm.L": {
+      "frames": "5-9",
+      "sampledFrames": 3,
+      "maxTriangles": 181
+    }
+  },
+  "recover": {
+    "wing x head": {
+      "frames": "13-13",
+      "sampledFrames": 1,
+      "maxTriangles": 22
+    }
+  },
   "pose:rest": {},
   "pose:float": {},
   "pose:spread": {},

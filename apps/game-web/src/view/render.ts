@@ -8,6 +8,7 @@ import { DUNK_RECOVERY_ARC_DEPTH, DUNK_RECOVERY_MIN_SCALE } from '../sim/constan
 import {
   createCharacterVisualHandle,
   disposeCharacterVisualNode,
+  getCharacterVisualKey,
   updateCharacterVisualHandle,
 } from './characterVisual';
 import { extractCombatVfxEvents } from './vfx/events';
@@ -129,7 +130,7 @@ function ensurePlayerVisual(
   characterId: RenderSnapshot['players']['P1']['characterId'],
 ): void {
   const current = context.playerVisuals[playerId];
-  if (current.characterId === characterId) {
+  if (current.characterId === characterId && current.visualKey === getCharacterVisualKey(characterId, playerId)) {
     return;
   }
 

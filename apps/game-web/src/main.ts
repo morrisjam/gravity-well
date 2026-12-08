@@ -265,6 +265,13 @@ import {
   resizeScene,
   setScenePixelRatio,
 } from './view/scene';
+import {
+  getFighterPalettePreference,
+  getFighterRendererPreference,
+  setFighterPalettePreference,
+  setFighterRendererPreference,
+  type FighterRendererPreference,
+} from './view/fighter3d/preferences';
 import { buildInputHistoryView } from './view/inputHistory';
 import { createAudioSystem } from './view/audio/system';
 import { createMusicStateController, type MusicState } from './view/audio/musicState';
@@ -505,6 +512,31 @@ const seedParam = urlParams.get('seed');
 const localRecoveryUiEnabled = urlParams.get('localDebug') === '1';
 const diagnosticsQueryOverride = urlParams.get('diagnostics');
 const debugHudEnabled = urlParams.get('debugHud') === '1';
+// Experimental rigged 3D fighters. Stored locally, apart from synced account settings,
+// while the renderer is a prototype; ?fighters3d=1 or =0 overrides it for the session.
+const FIGHTER_3D_STORAGE_KEY = 'gravity_well.fighter3d.v1';
+interface StoredFighter3dPreferences {
+  renderer?: string;
+  palette?: number;
+}
+function loadFighter3dPreferences(): void {
+  const stored = platform.persistence.readJson<StoredFighter3dPreferences>(FIGHTER_3D_STORAGE_KEY);
+  if (stored.ok && stored.value) {
+    setFighterRendererPreference(stored.value.renderer === '3d' ? '3d' : 'sprite');
+    if (typeof stored.value.palette === 'number') setFighterPalettePreference(stored.value.palette);
+  }
+  const override = urlParams.get('fighters3d');
+  if (override === '1') setFighterRendererPreference('3d');
+  else if (override === '0') setFighterRendererPreference('sprite');
+}
+function persistFighter3dPreferences(): void {
+  const payload: StoredFighter3dPreferences = { renderer: getFighterRendererPreference(), palette: getFighterPalettePreference() };
+  const result = platform.persistence.writeJson(FIGHTER_3D_STORAGE_KEY, payload);
+  if (!result.ok && runtimeConfig.features.debugToolsEnabled) {
+    console.warn('[persistence] 3D fighter preferences write skipped', result);
+  }
+}
+loadFighter3dPreferences();
 const forcedSeed = seedParam !== null ? Number(seedParam) : undefined;
 let selectedMatchSeed = Number.isFinite(forcedSeed) ? (forcedSeed as number) : 1;
 const fixedDt = 1 / 60;
@@ -3219,7 +3251,17 @@ const startMenu = createStartMenu({
     selectedStageAtmosphereId = applyStageAtmospherePreset(sceneContext, atmosphereId);
     persistSettings();
   },
+  // Fighter visuals rebuild on the next rendered frame when these change.
+  onFighterRendererChange: (renderer: FighterRendererPreference) => {
+    setFighterRendererPreference(renderer);
+    persistFighter3dPreferences();
+  },
+  onFighterPaletteChange: (index: number) => {
+    setFighterPalettePreference(index);
+    persistFighter3dPreferences();
+  },
 });
+startMenu.setFighterPreferences(getFighterRendererPreference(), getFighterPalettePreference());
 function applyGameplayAccessGate(): void {
   const blockingGate = !assetGameplayGate.allowed
     ? assetGameplayGate

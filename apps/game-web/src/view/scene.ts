@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyStageFighterLighting } from './fighter3d/lighting';
 import type { CameraZoomState } from './cameraTracking';
 import type { PlayersById, RenderSnapshot } from '../sim/types';
 import { ARENA_RADIUS } from '../sim/constants';
@@ -910,6 +911,7 @@ export function applyStageAtmospherePreset(context: SceneContext, atmosphereId: 
   const tokens = preset.tokens;
 
   context.stageAtmosphereId = preset.id;
+  applyStageFighterLighting(tokens);
   context.renderer.domElement.dataset.stageAtmosphereId = preset.id;
   context.renderer.domElement.dataset.stageModelId = tokens.backgroundModelId ?? '';
   context.scene.background = new THREE.Color(tokens.sceneBackgroundColor);
