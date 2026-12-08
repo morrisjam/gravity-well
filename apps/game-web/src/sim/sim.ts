@@ -586,6 +586,7 @@ function resolveLaunchConnection(
   target.vel.x = dir.x * scaledLaunchPower;
   target.vel.y = dir.y * scaledLaunchPower;
   target.helpless = tuning.launchHelplessSeconds * targetStats.launchDurationTakenMultiplier;
+  target.fuel = Math.max(0, target.fuel - target.maxFuel * tuning.launchFuelDamageFraction);
   target.stunned = 0;
   target.parryStartup = 0;
   target.lastLaunchedBy = attacker.id;
@@ -1646,6 +1647,7 @@ function updatePlayer(state: GameState, playerId: PlayerId, dt: number): PlayerI
   }
 
   player.stunned = decrementSimulationTimer(player.stunned, dt);
+  const helplessBeforeRelease = player.helpless;
   player.helpless = decrementSimulationTimer(player.helpless, dt);
   player.parry = decrementSimulationTimer(player.parry, dt);
   player.parryFlash = Math.max(0, player.parryFlash - dt);
@@ -1681,6 +1683,11 @@ function updatePlayer(state: GameState, playerId: PlayerId, dt: number): PlayerI
     if (helplessSpeed <= releaseSpeed) {
       player.helpless = 0;
     }
+  }
+  // A launch that runs its course (momentum spent or timed out, not broken or dunked)
+  // leaves a short stagger before control returns, so a chase can still end in a dunk.
+  if (helplessBeforeRelease > 0 && player.helpless <= 0 && player.recovering <= 0 && tuning.launchReleaseStaggerSeconds > 0) {
+    player.stunned = Math.max(player.stunned, tuning.launchReleaseStaggerSeconds);
   }
 
   if (player.helpless > 0 && tuning.wellHelplessPull > 0) {

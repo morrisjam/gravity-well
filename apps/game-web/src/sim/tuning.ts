@@ -20,7 +20,9 @@ import {
 import { fingerprintDeterministicValue } from './fingerprint';
 import type { GameTuning } from './types';
 
-const DEFAULT_HELPLESS_RELEASE_SPEED_RATIO = 0.38;
+const DEFAULT_HELPLESS_RELEASE_SPEED_RATIO = 0.75;
+const DEFAULT_LAUNCH_RELEASE_STAGGER_SECONDS = 0.5;
+const DEFAULT_LAUNCH_FUEL_DAMAGE_FRACTION = 0;
 const DEFAULT_LAUNCH_CLASH_SEPARATION_PADDING = 11.2;
 const DEFAULT_LAUNCH_CLASH_RECOIL_MULTIPLIER = 0.58;
 const DEFAULT_CLOSE_RANGE_SEPARATION_PADDING = 4.2;
@@ -39,6 +41,8 @@ export function createDefaultTuning(): GameTuning {
     committedLocomotionInputAuthority: 0,
     helplessVelocityDamping: HELPLESS_VELOCITY_DAMPING,
     helplessReleaseSpeedRatio: DEFAULT_HELPLESS_RELEASE_SPEED_RATIO,
+    launchReleaseStaggerSeconds: DEFAULT_LAUNCH_RELEASE_STAGGER_SECONDS,
+    launchFuelDamageFraction: DEFAULT_LAUNCH_FUEL_DAMAGE_FRACTION,
     boostHoldSpeed: BOOST_HOLD_SPEED,
     ordinaryBoostAccelerationSeconds: 0,
     superBoostHoldSpeed: SUPER_BOOST_HOLD_SPEED,
@@ -89,6 +93,8 @@ export function sanitiseTuning(tuning: Partial<GameTuning>): GameTuning {
     committedLocomotionInputAuthority: clamp(value('committedLocomotionInputAuthority'), 0, 1),
     helplessVelocityDamping: clamp(value('helplessVelocityDamping'), 0.5, 0.9999),
     helplessReleaseSpeedRatio: clamp(value('helplessReleaseSpeedRatio'), 0.05, 2),
+    launchReleaseStaggerSeconds: clamp(value('launchReleaseStaggerSeconds'), 0, 2),
+    launchFuelDamageFraction: clamp(value('launchFuelDamageFraction'), 0, 1),
     boostHoldSpeed: clamp(value('boostHoldSpeed'), 1, 300),
     ordinaryBoostAccelerationSeconds: clamp(value('ordinaryBoostAccelerationSeconds'), 0, 1),
     superBoostHoldSpeed: clamp(value('superBoostHoldSpeed'), 1, 300),

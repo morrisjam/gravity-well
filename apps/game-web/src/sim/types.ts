@@ -46,6 +46,13 @@ export interface GameTuning {
   committedLocomotionInputAuthority: number;
   helplessVelocityDamping: number;
   helplessReleaseSpeedRatio: number;
+  /**
+   * Seconds a launched fighter stays stunned after the launch's momentum runs out, before
+   * control returns: a short punish window, so a chase can still end in a dunk.
+   */
+  launchReleaseStaggerSeconds: number;
+  /** Share of max fuel a landed launch costs the launched fighter (the concept's launch fuel penalty). */
+  launchFuelDamageFraction: number;
   boostHoldSpeed: number;
   ordinaryBoostAccelerationSeconds: number;
   superBoostHoldSpeed: number;

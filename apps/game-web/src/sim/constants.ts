@@ -13,7 +13,9 @@ export const PROJECTILE_CULL_RADIUS = ARENA_RADIUS + 10;
 export const CHAIN_WINDOW_SECONDS = 1.25;
 export const PLAYER_MOVE_ACCEL = 140;
 export const PLAYER_VELOCITY_DAMPING = 0.9;
-export const HELPLESS_VELOCITY_DAMPING = 0.995;
+// Launches bleed off fast and hand control back once their momentum is spent, so play
+// returns to neutral quickly instead of drifting (about 1.1 s helpless on average).
+export const HELPLESS_VELOCITY_DAMPING = 0.99;
 export const MAX_FUEL = 300;
 export const BOOST_HOLD_SPEED = 72;
 export const SUPER_BOOST_HOLD_SPEED = 76;
@@ -24,7 +26,7 @@ export const SUPER_BOOST_FUEL_MULTIPLIER = 0.8;
 export const LAUNCH_BASE_POWER = 126;
 export const LAUNCH_CHAIN_BONUS = 34;
 export const LAUNCH_INPUT_INFLUENCE = 0.06;
-export const LAUNCH_HELPLESS_SECONDS = 11.16;
+export const LAUNCH_HELPLESS_SECONDS = 2;
 export const DUNK_RECOVERY_DURATION_SECONDS = 1.05;
 export const DUNK_RECOVERY_MOVE_SPEED = 42;
 export const DUNK_RECOVERY_ARC_DEPTH = 10;

@@ -298,6 +298,8 @@ const TUNING_FIELDS: TuningField[] = [
   { key: 'launchChainBonus', label: 'Launch Chain Bonus', step: 1, min: 0, max: 100 },
   { key: 'launchHelplessSeconds', label: 'Launch Duration', step: 0.05, min: 0.1, max: 60 },
   { key: 'helplessReleaseSpeedRatio', label: 'Launch Release Speed Ratio', step: 0.01, min: 0.05, max: 2 },
+  { key: 'launchReleaseStaggerSeconds', label: 'Launch Release Stagger', step: 0.01, min: 0, max: 2 },
+  { key: 'launchFuelDamageFraction', label: 'Launch Fuel Damage', step: 0.01, min: 0, max: 1 },
   { key: 'startupClashGraceSeconds', label: 'Startup Clash Grace', step: 0.005, min: 0, max: 0.25 },
   {
     key: 'postControlCounterLaunchClashGraceSeconds',
@@ -380,6 +382,8 @@ const GLOBAL_TUNING_SECTIONS: ReadonlyArray<{
       'launchChainBonus',
       'launchHelplessSeconds',
       'helplessReleaseSpeedRatio',
+      'launchReleaseStaggerSeconds',
+      'launchFuelDamageFraction',
       'startupClashGraceSeconds',
       'postControlCounterLaunchClashGraceSeconds',
       'chainWindowSeconds',

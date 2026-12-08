@@ -3605,6 +3605,7 @@ function buildBalanceLabLoopStages(
             'launchHelplessSeconds',
             'helplessReleaseSpeedRatio',
             'helplessVelocityDamping',
+            'launchReleaseStaggerSeconds',
           ]
           : [],
       relatedCharacterTargets: chaseCharacterTargets,
@@ -4815,6 +4816,7 @@ export function buildBalanceLabFlowModel(summary: MatchTelemetrySummary): Balanc
           'launchHelplessSeconds',
           'helplessReleaseSpeedRatio',
           'helplessVelocityDamping',
+          'launchReleaseStaggerSeconds',
         ]
         : [],
       relatedCharacterTargets: [
