@@ -73,14 +73,14 @@
     "wing.R x pauldron": {
       "frames": "13-17",
       "sampledFrames": 2,
-      "maxTriangles": 32
+      "maxTriangles": 30
     }
   },
   "parry": {
     "wing.L x leg.L": {
       "frames": "1-25",
       "sampledFrames": 13,
-      "maxTriangles": 110
+      "maxTriangles": 111
     },
     "wing.R x leg.R": {
       "frames": "1-25",
@@ -98,11 +98,6 @@
       "frames": "1-21",
       "sampledFrames": 11,
       "maxTriangles": 58
-    },
-    "wing.R x pauldron": {
-      "frames": "5-5",
-      "sampledFrames": 1,
-      "maxTriangles": 4
     }
   },
   "helpless": {
@@ -131,7 +126,7 @@
     "wing.R x pauldron": {
       "frames": "3-3",
       "sampledFrames": 1,
-      "maxTriangles": 49
+      "maxTriangles": 36
     }
   },
   "recover": {
@@ -155,7 +150,7 @@
     "wing.R x leg.R": {
       "frames": "1-71",
       "sampledFrames": 36,
-      "maxTriangles": 58
+      "maxTriangles": 60
     }
   },
   "pose:rest": {},

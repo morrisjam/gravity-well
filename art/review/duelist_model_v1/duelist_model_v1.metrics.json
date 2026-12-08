@@ -1,9 +1,9 @@
 {
   "assetId": "duelist_model_v1",
   "blenderVersion": "5.2.0 LTS",
-  "parts": 128,
+  "parts": 142,
   "bones": 41,
-  "viewportTriangles": 86480,
+  "viewportTriangles": 102716,
   "clips": {
     "idle": {
       "frames": 36,
