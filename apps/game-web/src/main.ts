@@ -1207,6 +1207,7 @@ const pauseMenu = createLazyPauseMenu({
     audioSettings = sanitiseAudioSettings(settings);
     hud.setVoiceSubtitlesEnabled(audioSettings.subtitlesEnabled);
     persistSettings();
+    startMenu.refreshVolumeRows();
   },
   inputBindings,
   enableDebugTab: runtimeConfig.features.debugToolsEnabled,
@@ -3268,6 +3269,11 @@ const startMenu = createStartMenu({
     setFighterPalettePreference(index);
     persistFighter3dPreferences();
   },
+  getAudioSettings: () => audioSettings,
+  setAudioSettings: (settings) => {
+    audioSettings = sanitiseAudioSettings(settings);
+    persistSettings();
+  },
 });
 startMenu.setFighterPreferences(getFighterRendererPreference(), getFighterPalettePreference());
 function applyGameplayAccessGate(): void {
@@ -3597,6 +3603,7 @@ function applyLoadedProfileSettings(profileSettings: LoadedSettings, persist = t
   selectedAiDifficulty = profileSettings.aiDifficulty;
   selectedArcadeSettings = profileSettings.arcade;
   audioSettings = profileSettings.audio;
+  startMenu.refreshVolumeRows();
   applyMenuTheme(resolveMenuTheme(selectedMenuThemeId), document.documentElement.style);
   selectedStageAtmosphereId = applyStageAtmospherePreset(sceneContext, selectedStageAtmosphereId);
   startMenu.setMenuTheme(selectedMenuThemeId);

@@ -430,8 +430,8 @@ const GLOBAL_TUNING_SECTIONS: ReadonlyArray<{
 const AUDIO_VOLUME_FIELDS: AudioVolumeField[] = [
   { key: 'masterVolume', label: 'Master Volume' },
   { key: 'musicVolume', label: 'Music Volume' },
-  { key: 'sfxVolume', label: 'SFX Volume' },
-  { key: 'voiceVolume', label: 'Voice Volume' },
+  { key: 'sfxVolume', label: 'Sound Effects Volume' },
+  { key: 'voiceVolume', label: 'Dialogue Volume' },
 ];
 
 const CHARACTER_TUNING_FIELDS: CharacterTuningField[] = [

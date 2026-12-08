@@ -1,4 +1,5 @@
 import { createLogo } from './brand';
+import type { AudioSettings } from './audio/settings';
 import { FIGHTER_PALETTE_COUNT, fighterPaletteLabel } from './fighter3d/paletteLabels';
 import type { FighterRendererPreference } from './fighter3d/preferences';
 import {
@@ -191,6 +192,9 @@ interface StartMenuOptions {
   onStageAtmosphereChange?(atmosphereId: string): void;
   onFighterRendererChange?(renderer: FighterRendererPreference): void;
   onFighterPaletteChange?(paletteIndex: number): void;
+  /** Volumes for the Settings audio column; changes save straight away. */
+  getAudioSettings?(): AudioSettings;
+  setAudioSettings?(settings: AudioSettings): void;
   onReturnHome(): void;
   onPlayAgain(): void;
 }
@@ -213,6 +217,14 @@ const MODE_ORDER: GameMode[] = [
 ];
 const ARCADE_CONTINUE_OPTIONS = [0, 1, 2, 3];
 const SETTINGS_THEME_ROW_INDEX = 3;
+/** The Settings audio column, in order: a volume each, stepped 10% at a time. */
+const SETTINGS_VOLUMES: ReadonlyArray<{ key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'voiceVolume'; label: string }> = [
+  { key: 'masterVolume', label: 'Master' },
+  { key: 'musicVolume', label: 'Music' },
+  { key: 'sfxVolume', label: 'Sound effects' },
+  { key: 'voiceVolume', label: 'Dialogue' },
+];
+const VOLUME_STEP = 0.1;
 const SETTINGS_STAGE_ATMOSPHERE_ROW_INDEX = 4;
 
 function getAiDifficultyLabel(difficulty: AiDifficultyId): string {
@@ -474,6 +486,8 @@ export class StartMenu {
   private readonly signOutButton: HTMLButtonElement;
   private readonly titleContinueButton: HTMLButtonElement;
   private readonly titleLogoCore: Element | null;
+  /** The Settings audio column's rows, one per SETTINGS_VOLUMES entry. */
+  private readonly volumeRows = SETTINGS_VOLUMES.map(({ key, label }) => this.createVolumeRow(key, label));
   private readonly continueButton: HTMLButtonElement;
   private readonly mainOnlineButton: HTMLButtonElement | null;
   private readonly mainLocalButton: HTMLButtonElement;
@@ -1256,7 +1270,14 @@ export class StartMenu {
       settingsFighterPaletteRow.row,
       settingsControlsRow.row,
     );
-    settingsLayout.append(settingsAccountColumn, settingsPresentationColumn);
+    const settingsAudioColumn = document.createElement('div');
+    settingsAudioColumn.className = 'start-settings-column';
+    const settingsAudioHeading = document.createElement('div');
+    settingsAudioHeading.className = 'start-section-heading';
+    settingsAudioHeading.textContent = 'Audio';
+    settingsAudioColumn.append(settingsAudioHeading, ...this.volumeRows.map((volume) => volume.row));
+    settingsAudioColumn.hidden = !this.options.getAudioSettings || !this.options.setAudioSettings;
+    settingsLayout.append(settingsAccountColumn, settingsPresentationColumn, settingsAudioColumn);
     settingsActions.append(settingsBackRow.row);
     this.settingsPanel.append(settingsLayout, settingsActions);
     this.registerRows('settings', [
@@ -1268,6 +1289,7 @@ export class StartMenu {
       settingsFighterRow.row,
       settingsFighterPaletteRow.row,
       settingsControlsRow.row,
+      ...(settingsAudioColumn.hidden ? [] : this.volumeRows.map((volume) => volume.row)),
       settingsBackRow.row,
     ]);
 
@@ -1696,6 +1718,65 @@ export class StartMenu {
     return { row, button };
   }
 
+  /**
+   * A volume row: the name, a bar and a percentage. Left and right step it (applySettingsHorizontal);
+   * a click on the bar sets it from where it lands; a click elsewhere steps it up, wrapping to 0.
+   */
+  private createVolumeRow(key: (typeof SETTINGS_VOLUMES)[number]['key'], label: string): { key: typeof key; row: HTMLDivElement; fill: HTMLElement; value: HTMLElement } {
+    const row = document.createElement('div');
+    row.className = 'start-menu-row start-action-row start-volume-row';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'start-action';
+    const name = document.createElement('span');
+    name.className = 'start-volume-name';
+    name.textContent = label;
+    const bar = document.createElement('span');
+    bar.className = 'start-volume-bar';
+    const fill = document.createElement('i');
+    bar.appendChild(fill);
+    const value = document.createElement('span');
+    value.className = 'start-volume-value';
+    button.append(name, bar, value);
+    button.setAttribute('aria-label', `${label} volume`);
+    button.addEventListener('click', (event) => {
+      const box = bar.getBoundingClientRect();
+      if (event.clientX >= box.left - 6 && event.clientX <= box.right + 6 && box.width > 0) {
+        this.setVolume(key, Math.round(((event.clientX - box.left) / box.width) * 20) / 20);
+        return;
+      }
+      const current = this.options.getAudioSettings?.()[key] ?? 0;
+      this.setVolume(key, current >= 1 - 1e-6 ? 0 : current + VOLUME_STEP);
+    });
+    row.appendChild(button);
+    return { key, row, fill, value };
+  }
+
+  private stepVolume(key: (typeof SETTINGS_VOLUMES)[number]['key'], delta: number): void {
+    const current = this.options.getAudioSettings?.()[key] ?? 0;
+    this.setVolume(key, current + delta);
+  }
+
+  private setVolume(key: (typeof SETTINGS_VOLUMES)[number]['key'], volume: number): void {
+    const settings = this.options.getAudioSettings?.();
+    if (!settings || !this.options.setAudioSettings) return;
+    // Snap to the 10% steps so repeated nudges land on round numbers.
+    const snapped = Math.round(Math.min(1, Math.max(0, volume)) * 20) / 20;
+    this.options.setAudioSettings({ ...settings, [key]: snapped });
+    this.refreshVolumeRows();
+  }
+
+  /** Show the current volumes, which may also change from the pause menu or a loaded profile. */
+  public refreshVolumeRows(): void {
+    const settings = this.options.getAudioSettings?.();
+    if (!settings) return;
+    for (const volume of this.volumeRows) {
+      const percent = Math.round(settings[volume.key] * 100);
+      volume.fill.style.width = `${percent}%`;
+      volume.value.textContent = `${percent}%`;
+    }
+  }
+
   private registerRows(screen: StartScreen, rows: HTMLElement[]): void {
     this.rowsByScreen.set(screen, rows);
     if (!this.rowIndexByScreen.has(screen)) {
@@ -1749,6 +1830,9 @@ export class StartMenu {
     this.refreshPanelVisibility();
     this.refreshRowHighlights();
     this.playScreenTransition(previousScreen, screen);
+    if (screen === 'settings') {
+      this.refreshVolumeRows();
+    }
     if (
       screen === 'replays'
       && this.options.onLoadLocalFlowReviews
@@ -2475,6 +2559,12 @@ export class StartMenu {
 
   private applySettingsHorizontal(direction: 1 | -1): void {
     if (this.currentScreen !== 'settings') {
+      return;
+    }
+    const activeRow = this.getRowsForCurrentScreen()[this.getCurrentRowIndex()];
+    const volume = this.volumeRows.find((candidate) => candidate.row === activeRow);
+    if (volume) {
+      this.stepVolume(volume.key, direction * VOLUME_STEP);
       return;
     }
     const rowIndex = this.getCurrentRowIndex();

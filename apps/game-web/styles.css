@@ -4983,6 +4983,41 @@ html, body {
 .start-settings-actions { gap: 10px; }
 .start-settings-actions { grid-template-columns: minmax(0, 360px); justify-content: center; }
 
+/* Settings: account, presentation and audio side by side. */
+.start-settings-panel { width: min(1180px, 100%); }
+@media (min-width: 781px) {
+  .start-settings-layout { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1fr); }
+}
+/* Volume rows: the name, a bar filled in the logo's gradient, and the percentage. */
+.start-volume-row .start-action {
+  display: grid;
+  grid-template-columns: minmax(0, 6.6em) minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.3em 1.1em;
+  font: 500 17px / 1.15 'Barlow Condensed', 'Segoe UI', sans-serif;
+  letter-spacing: 0.04em;
+  text-indent: 0;
+  text-transform: none;
+  text-align: left;
+}
+.start-volume-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.start-volume-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.start-volume-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5a24a8, #d98cff 60%, #ffb8ec);
+  box-shadow: 0 0 8px rgba(255, 184, 236, 0.5);
+}
+.start-volume-value { text-align: right; font-weight: 700; color: #fff; }
+
 /* Local: the roster as compact cards, P1 blue and P2 pink. */
 .start-character-list { gap: 8px; }
 .start-character-item {
