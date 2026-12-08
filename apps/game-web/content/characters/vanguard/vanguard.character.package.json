@@ -6,7 +6,7 @@
   "mechanicsTag": "defensive anchor",
   "metadata": {
     "author": "Gravity Well Team",
-    "version": "0.3.5",
+    "version": "0.4.0",
     "tags": ["alpha", "defense", "anchor"]
   },
   "ai": {
@@ -16,8 +16,8 @@
   },
   "stats": {
     "fuelCapacityMultiplier": 1.1,
-    "moveAccelMultiplier": 0.92,
-    "boostSpeedMultiplier": 0.95,
+    "moveAccelMultiplier": 0.97,
+    "boostSpeedMultiplier": 0.99,
     "superBoostSpeedMultiplier": 0.96,
     "launchBasePowerMultiplier": 1.08,
     "launchChainBonusMultiplier": 1,
@@ -45,7 +45,8 @@
       "startupFrames": 7,
       "activeFrames": 3,
       "recoveryOnHitFrames": 28,
-      "recoveryOnWhiffFrames": 40
+      "recoveryOnWhiffFrames": 30,
+      "reach": 4.0
     },
     "dunk": {
       "startupFrames": 31,
@@ -76,12 +77,12 @@
       "label": "Guard Bastion",
       "behaviorId": "special.block_guard.v1",
       "kind": "block",
-      "fuelCost": 7,
+      "fuelCost": 6,
       "timing": {
-        "startupFrames": 4,
+        "startupFrames": 3,
         "activeFrames": 10,
         "recoveryFrames": 18,
-        "cooldownFrames": 40
+        "cooldownFrames": 30
       },
       "size": {
         "range": 10,
@@ -90,11 +91,11 @@
         "length": 2.4
       },
       "block": {
-        "guardFrames": 20
+        "guardFrames": 30
       }
     },
     "boost": {
-      "holdSpeedMultiplier": 0.95,
+      "holdSpeedMultiplier": 0.99,
       "holdFuelPerSecond": 0
     },
     "superBoost": {

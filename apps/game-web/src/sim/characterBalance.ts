@@ -141,6 +141,7 @@ export function sanitiseCharacterBalanceConfig(
   config.moves.launch.activeFrames = readNumber(launch.activeFrames, base.moves.launch.activeFrames, 1, 600, true);
   config.moves.launch.recoveryOnHitFrames = readNumber(launch.recoveryOnHitFrames, base.moves.launch.recoveryOnHitFrames, 0, 1200, true);
   config.moves.launch.recoveryOnWhiffFrames = readNumber(launch.recoveryOnWhiffFrames, base.moves.launch.recoveryOnWhiffFrames, 0, 1200, true);
+  config.moves.launch.reach = readNumber(launch.reach, base.moves.launch.reach, 0, 20, false);
   config.moves.dunk.startupFrames = readNumber(dunk.startupFrames, base.moves.dunk.startupFrames, 0, 600, true);
   config.moves.dunk.activeFrames = readNumber(dunk.activeFrames, base.moves.dunk.activeFrames, 1, 600, true);
   config.moves.dunk.recoveryOnHitFrames = readNumber(dunk.recoveryOnHitFrames, base.moves.dunk.recoveryOnHitFrames, 0, 1200, true);

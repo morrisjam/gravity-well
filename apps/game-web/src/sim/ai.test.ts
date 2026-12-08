@@ -2322,7 +2322,9 @@ describe('sim AI behaviour framework', () => {
     });
     lateState.players.P1.pos = { x: 0, y: 0 };
     lateState.players.P2.pos = { x: 8, y: 0 };
-    lateState.players.P2.launchStartup = framesToSeconds(3);
+    // One frame less than the guard takes to rise.
+    const guardStartupFrames = createCharacterBalanceConfig('vanguard').moves.special.timing.startupFrames;
+    lateState.players.P2.launchStartup = framesToSeconds(guardStartupFrames - 1);
     const lateController = createLockedController(482);
     const late = tickAiController(lateState, 'P1', lateController);
     expect(late.input.special).toBe(false);

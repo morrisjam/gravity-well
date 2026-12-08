@@ -46,12 +46,16 @@ describe('AI neutral geometry', () => {
     const state = placedState(14, { P1: 'vanguard', P2: 'duelist' });
     const geometry = resolveAiNeutralGeometry(state, 'P1');
 
-    expect(geometry.contactRange).toBeCloseTo(7.3, 5);
+    // Both bodies (2.25 each) plus each fighter's own launch reach: Vanguard's lance is longer.
+    expect(geometry.contactRange).toBeCloseTo(4.5 + geometry.own.launchReach, 5);
+    expect(geometry.opponentContactRange).toBeCloseTo(4.5 + geometry.opponent.launchReach, 5);
+    expect(geometry.contactRange).toBeGreaterThan(geometry.opponentContactRange);
     expect(geometry.separationFloor).toBeGreaterThan(geometry.contactRange);
     expect(geometry.walkLaunchReach).toBeGreaterThan(geometry.separationFloor);
     expect(geometry.boostLaunchReach).toBeGreaterThan(geometry.walkLaunchReach + 5);
-    // The faster-boosting Duelist threatens from further away.
-    expect(geometry.opponentBoostLaunchReach).toBeGreaterThan(geometry.boostLaunchReach);
+    // The Duelist boosts faster; Vanguard's longer lance makes up the threat range.
+    expect(geometry.opponent.boostSpeed).toBeGreaterThan(geometry.own.boostSpeed);
+    expect(geometry.boostLaunchReach).toBeCloseTo(geometry.opponentBoostLaunchReach, 0);
     expect(estimateBoostBrakeTravel(geometry.own)).toBeGreaterThan(0);
   });
 

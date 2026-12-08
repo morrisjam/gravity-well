@@ -53,9 +53,13 @@ export function detectOutcomes(ownId: PlayerId, previous: OutcomeFrame, current:
   if (previous.own.recovering <= 0 && own.recovering > 0) outcomes.push('dunked');
   if (previous.opponent.recovering <= 0 && opponent.recovering > 0) outcomes.push('dunk_hit');
   if (rose(previous.own.breakFlash, own.breakFlash)) outcomes.push('launch_break');
-  // A parry that catches a launch ends early and the launch never lands.
+  // A parry that catches a launch or dunk ends early and the attack never lands.
   const parryCut = (before: OutcomeFields, after: OutcomeFields, attacker: OutcomeFields): boolean =>
-    before.parry > PARRY_CUT_SHORT_SECONDS && after.parry <= 0 && attacker.presentationAction === 'launch' && after.helpless <= 0;
+    before.parry > PARRY_CUT_SHORT_SECONDS
+    && after.parry <= 0
+    && (attacker.presentationAction === 'launch' || attacker.presentationAction === 'dunk')
+    && after.helpless <= 0
+    && after.recovering <= 0;
   if (parryCut(previous.own, own, previous.opponent) && !rose(previous.own.launchFlash, own.launchFlash)) outcomes.push('parried');
   if (parryCut(previous.opponent, opponent, previous.own) && !rose(previous.opponent.launchFlash, opponent.launchFlash)) outcomes.push('got_parried');
   return outcomes;

@@ -6,6 +6,7 @@ import type {
   CharacterVisualProfile,
 } from '../sim/characters';
 import {
+  DEFAULT_LAUNCH_REACH,
   SPECIAL_MOVE_BEHAVIOR_IDS,
   type MoveFrameData,
   type SpecialMoveBehaviorId,
@@ -409,6 +410,7 @@ function validateMoves(
     activeFrames: readNumber(launch, 'activeFrames', 'moves.launch.activeFrames', issues, { min: 0, max: 600 }),
     recoveryOnHitFrames: readNumber(launch, 'recoveryOnHitFrames', 'moves.launch.recoveryOnHitFrames', issues, { min: 0, max: 1200 }),
     recoveryOnWhiffFrames: readNumber(launch, 'recoveryOnWhiffFrames', 'moves.launch.recoveryOnWhiffFrames', issues, { min: 0, max: 1200 }),
+    reach: readOptionalNumber(launch, 'reach', 'moves.launch.reach', issues, DEFAULT_LAUNCH_REACH, { min: 0, max: 20 }),
   };
 
   const dunkData = {

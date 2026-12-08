@@ -42,6 +42,7 @@ function buildReport(): CharacterKitReport {
       specialFuelCost: character.moves.special.fuelCost,
       launchStartupFrames: character.moves.launch.startupFrames,
       launchRecoveryWhiffFrames: character.moves.launch.recoveryOnWhiffFrames,
+      launchReach: character.moves.launch.reach,
       dunkStartupFrames: character.moves.dunk.startupFrames,
       dunkRecoveryWhiffFrames: character.moves.dunk.recoveryOnWhiffFrames,
       parryActiveFrames: character.moves.parry.activeFrames,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { CHARACTER_BY_ID } from './characters';
+import { CHARACTER_BY_ID, type CharacterId } from './characters';
 import { computeStateChecksum } from './checksum';
 import { createCharacterBalanceConfig } from './characterBalance';
 import { framesToSeconds } from './moveData';
@@ -312,6 +312,62 @@ describe('chain reset rules', () => {
 
     expect(state.players.P1.stunned).toBeGreaterThan(0);
     expect(state.players.P1.chain).toBe(0);
+  });
+
+  test('a parry turns a dunk aside as it does a launch', () => {
+    const dunkInto = (parry: number) => {
+      const state = createInitialState({ seed: 7, loadout: { P1: 'vanguard', P2: 'duelist' } });
+      state.players.P1.pos = { x: 20, y: 0 };
+      state.players.P2.pos = { x: 24, y: 0 };
+      state.players.P1.dunkActive = framesToSeconds(VANGUARD_DUNK.activeFrames);
+      state.players.P2.parry = parry;
+      step(state, neutralInput(), FIXED_DT);
+      return state;
+    };
+
+    const parried = dunkInto(0.2);
+    expect(parried.players.P1.stunned).toBeGreaterThan(0);
+    expect(parried.players.P1.dunkActive).toBe(0);
+    expect(parried.players.P2.recovering).toBe(0);
+    expect(parried.players.P2.parry).toBe(0);
+
+    const landed = dunkInto(0);
+    expect(landed.players.P2.recovering).toBeGreaterThan(0);
+  });
+
+  test('each fighter\'s launch reaches its own distance, the same from either seat', () => {
+    const vanguardReach = createCharacterBalanceConfig('vanguard').moves.launch.reach;
+    const duelistReach = createCharacterBalanceConfig('duelist').moves.launch.reach;
+    expect(vanguardReach).toBeGreaterThan(duelistReach);
+    // Between the two reaches: Vanguard's lance lands, the Hollow's claws fall short.
+    const gap = 4.5 + (vanguardReach + duelistReach) / 2;
+    const exchange = (vanguardSeat: PlayerId, active: { vanguard: number; duelist: number }) => {
+      const duelistSeat: PlayerId = vanguardSeat === 'P1' ? 'P2' : 'P1';
+      const state = createInitialState({
+        seed: 9,
+        loadout: { [vanguardSeat]: 'vanguard', [duelistSeat]: 'duelist' } as Record<PlayerId, CharacterId>,
+      });
+      state.players[vanguardSeat].pos = { x: vanguardSeat === 'P1' ? 10 : 10 + gap, y: 0 };
+      state.players[duelistSeat].pos = { x: vanguardSeat === 'P1' ? 10 + gap : 10, y: 0 };
+      state.players[vanguardSeat].launchActive = framesToSeconds(active.vanguard);
+      state.players[duelistSeat].launchActive = framesToSeconds(active.duelist);
+      step(state, neutralInput(), FIXED_DT);
+      return { vanguard: state.players[vanguardSeat], duelist: state.players[duelistSeat] };
+    };
+
+    for (const seat of ['P1', 'P2'] as const) {
+      expect(exchange(seat, { vanguard: 3, duelist: 0 }).duelist.helpless).toBeGreaterThan(0);
+      expect(exchange(seat, { vanguard: 0, duelist: 3 }).vanguard.helpless).toBe(0);
+    }
+    // Both swinging, the Hollow on its last active frame: the order the seats are resolved in
+    // once decided whether the Hollow also took its whiff recovery.
+    const fromP1 = exchange('P1', { vanguard: 3, duelist: 1 });
+    const fromP2 = exchange('P2', { vanguard: 3, duelist: 1 });
+    for (const key of ['endLag', 'launchActive', 'stunned', 'helpless'] as const) {
+      expect(fromP1.duelist[key]).toBe(fromP2.duelist[key]);
+      expect(fromP1.vanguard[key]).toBe(fromP2.vanguard[key]);
+    }
+    expect(fromP1.duelist.cool.launch).toBe(fromP2.duelist.cool.launch);
   });
 
   test('launch whiff applies vulnerable recovery end lag', () => {

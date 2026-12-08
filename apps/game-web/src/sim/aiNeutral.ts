@@ -7,8 +7,6 @@ import type { GameState, PlayerId, PlayerState } from './types';
 // character data, tuning, and current state; none of them steps or mutates the
 // simulation, so they are safe for deterministic replay and rollback.
 
-/** Mirrors the launch contact padding in sim.ts advanceLaunchAttempt. */
-export const AI_LAUNCH_CONTACT_PADDING = 2.8;
 /** Mirrors the controllable no-input brake in sim.ts movement. */
 const NO_INPUT_BRAKE = 0.86;
 const FRAME_SECONDS = 1 / SIMULATION_FRAME_RATE_HZ;
@@ -20,11 +18,15 @@ export interface AiFighterMotion {
   damping: number;
   launchStartupFrames: number;
   launchActiveFrames: number;
+  /** The fighter's launch reach past touching (sim.ts advanceLaunchAttempt). */
+  launchReach: number;
 }
 
 export interface AiNeutralGeometry {
-  /** Centre distance at which an active launch connects. */
+  /** Centre distance at which this fighter's active launch connects. */
   contactRange: number;
+  /** Centre distance at which the opponent's active launch connects. */
+  opponentContactRange: number;
   /** Distance the neutral body separation holds fighters apart. */
   separationFloor: number;
   own: AiFighterMotion;
@@ -58,6 +60,7 @@ function resolveFighterMotion(state: GameState, player: PlayerState): AiFighterM
     damping,
     launchStartupFrames: balance.moves.launch.startupFrames,
     launchActiveFrames: balance.moves.launch.activeFrames,
+    launchReach: balance.moves.launch.reach,
   };
 }
 
@@ -183,7 +186,8 @@ export function resolveAiNeutralGeometry(state: GameState, playerId: PlayerId): 
   const opponent = state.players[playerId === 'P1' ? 'P2' : 'P1'];
   const own = resolveFighterMotion(state, player);
   const opponentMotion = resolveFighterMotion(state, opponent);
-  const contactRange = player.radius + opponent.radius + AI_LAUNCH_CONTACT_PADDING;
+  const contactRange = player.radius + opponent.radius + own.launchReach;
+  const opponentContactRange = player.radius + opponent.radius + opponentMotion.launchReach;
   const deltaX = opponent.pos.x - player.pos.x;
   const deltaY = opponent.pos.y - player.pos.y;
   const distance = Math.hypot(deltaX, deltaY);
@@ -191,13 +195,14 @@ export function resolveAiNeutralGeometry(state: GameState, playerId: PlayerId): 
   const dirY = distance > 0.001 ? deltaY / distance : 0;
   return {
     contactRange,
+    opponentContactRange,
     separationFloor: player.radius + opponent.radius + state.tuning.closeRangeSeparationPadding,
     own,
     opponent: opponentMotion,
     walkLaunchReach: launchReach(own, 'walk', contactRange),
     boostLaunchReach: launchReach(own, 'boost', contactRange),
-    opponentWalkLaunchReach: launchReach(opponentMotion, 'walk', contactRange),
-    opponentBoostLaunchReach: launchReach(opponentMotion, 'boost', contactRange),
+    opponentWalkLaunchReach: launchReach(opponentMotion, 'walk', opponentContactRange),
+    opponentBoostLaunchReach: launchReach(opponentMotion, 'boost', opponentContactRange),
     closingSpeed: player.vel.x * dirX + player.vel.y * dirY,
     opponentClosingSpeed: -(opponent.vel.x * dirX + opponent.vel.y * dirY),
     tangentialSpeed: (opponent.vel.x - player.vel.x) * -dirY + (opponent.vel.y - player.vel.y) * dirX,

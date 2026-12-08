@@ -453,6 +453,7 @@ const CHARACTER_TUNING_FIELDS: CharacterTuningField[] = [
   { id: 'launch-active', section: 'Launch and finish', label: 'Launch Active Frames', step: 1, min: 1, max: 600, path: ['moves', 'launch', 'activeFrames'] },
   { id: 'launch-hit-recovery', section: 'Launch and finish', label: 'Launch Hit Recovery', step: 1, min: 0, max: 1200, path: ['moves', 'launch', 'recoveryOnHitFrames'] },
   { id: 'launch-whiff-recovery', section: 'Launch and finish', label: 'Launch Whiff Recovery', step: 1, min: 0, max: 1200, path: ['moves', 'launch', 'recoveryOnWhiffFrames'] },
+  { id: 'launch-reach', section: 'Launch and finish', label: 'Launch Reach', step: 0.1, min: 0, max: 20, path: ['moves', 'launch', 'reach'] },
   { id: 'dunk-startup', section: 'Launch and finish', label: 'Dunk Startup Frames', step: 1, min: 0, max: 600, path: ['moves', 'dunk', 'startupFrames'] },
   { id: 'dunk-active', section: 'Launch and finish', label: 'Dunk Active Frames', step: 1, min: 1, max: 600, path: ['moves', 'dunk', 'activeFrames'] },
   { id: 'dunk-range', section: 'Launch and finish', label: 'Dunk Hit Range', step: 0.25, min: 0.5, max: 100, path: ['moves', 'dunk', 'hitRange'] },

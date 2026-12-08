@@ -17,7 +17,7 @@ function describeCharacterMoveRows(characterId: CharacterId, playerLabel: 'P1' |
   const { moves } = resolveCharacterBalanceConfig(characterId, overrides);
   return [
     `${playerLabel} ${character.displayName}`,
-    `Launch: ${moves.launch.startupFrames}f startup, ${moves.launch.activeFrames}f active, ${moves.launch.recoveryOnHitFrames}f hit recover, ${moves.launch.recoveryOnWhiffFrames}f whiff recover`,
+    `Launch: ${moves.launch.startupFrames}f startup, ${moves.launch.activeFrames}f active, ${moves.launch.recoveryOnHitFrames}f hit recover, ${moves.launch.recoveryOnWhiffFrames}f whiff recover, ${moves.launch.reach} reach`,
     `Dunk: ${moves.dunk.startupFrames}f startup, ${moves.dunk.activeFrames}f active, ${moves.dunk.recoveryOnHitFrames}f hit recover, ${moves.dunk.recoveryOnWhiffFrames}f whiff recover`,
     `Parry: ${moves.parry.startupFrames}f startup, ${moves.parry.activeFrames}f active, ${moves.parry.recoveryFrames}f recover`,
     `Break: ${moves.break.startupFrames}f startup, ${moves.break.activeFrames}f active, ${moves.break.recoveryFrames}f recover`,

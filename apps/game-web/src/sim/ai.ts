@@ -1237,7 +1237,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       attackerMode: opponent.boostActive || opponent.superBoost > 0 ? 'boost' : 'walk',
       defender: neutralGeometry.own,
       defenderMode: 'retreat',
-      contactRange: neutralGeometry.contactRange + 0.75,
+      contactRange: neutralGeometry.opponentContactRange + 0.75,
     });
     // A slow startup can instead be launched through before it goes active.
     const counterLaunchForecast = player.cool.launch <= 0 && player.endLag <= 0
@@ -3094,6 +3094,39 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       if (player.superBoost <= 0) {
         input.superBoost = false;
       }
+    }
+  }
+
+  // A parry or guard also turns a dunk aside (sim.ts advanceDunkAttempt): answer one about
+  // to go active within reach, with the guard when it is ready.
+  const opponentDunkFramesToActive = opponent.dunkActive > 0
+    ? 0
+    : opponent.dunkStartup > 0 ? secondsToFrames(opponent.dunkStartup) : Number.POSITIVE_INFINITY;
+  const dunkAnswerLeadFrames = guardAnswerReady
+    ? specialMove.timing.startupFrames + Math.round((specialMove.block?.guardFrames ?? 0) * 0.5)
+    : Math.max(1, playerMoves.parry.activeFrames - 4);
+  if (
+    !shouldMakeMistake
+    && opponentDunkFramesToActive <= dunkAnswerLeadFrames
+    && distance < opponentMoves.dunk.hitRange
+      + opponentMoves.dunk.startupPursuitSpeed * opponentDunkFramesToActive / 60 + 2
+    && playerHasControl
+    && player.parry <= 0
+    && canChooseTacticalAction
+    && !input.parry
+    && !input.special
+  ) {
+    const answerSample = nextAiRoll(rngState);
+    rngState = answerSample.rngState;
+    if (answerSample.roll > 1 - clamp01(profile.actionWeights.parry * 0.45)) {
+      selectionRoll = answerSample.roll;
+      if (guardAnswerReady) {
+        input.special = true;
+      } else {
+        input.parry = true;
+      }
+      input.launch = false;
+      input.dunk = false;
     }
   }
 

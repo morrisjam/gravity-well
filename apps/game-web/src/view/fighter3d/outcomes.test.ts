@@ -38,4 +38,13 @@ describe('fighter outcomes', () => {
     const expiring = frame({ parry: 0.01 }, { presentationAction: 'launch' });
     expect(detectOutcomes('P1', expiring, frame({ parry: 0 }))).toEqual([]);
   });
+
+  test('see a parry that turns a dunk aside', () => {
+    const guarding = frame({ parry: 0.2 }, { presentationAction: 'dunk' });
+    expect(detectOutcomes('P1', guarding, frame({ parry: 0 }))).toEqual(['parried']);
+    const dunking = frame({ presentationAction: 'dunk' }, { parry: 0.2 });
+    expect(detectOutcomes('P1', dunking, frame({}, { parry: 0 }))).toEqual(['got_parried']);
+    // A parry that ends as the dunk lands was not a parry.
+    expect(detectOutcomes('P1', guarding, frame({ parry: 0, recovering: 1.2 }))).toEqual(['dunked']);
+  });
 });

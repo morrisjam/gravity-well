@@ -55,7 +55,9 @@
       "startupFrames": 6,
       "activeFrames": 3,
       "recoveryOnHitFrames": 30,
-      "recoveryOnWhiffFrames": 42
+      "recoveryOnWhiffFrames": 42,
+      // Optional: how far past touching the launch connects (default 2.8).
+      "reach": 2.8
     },
     "dunk": {
       "startupFrames": 30,

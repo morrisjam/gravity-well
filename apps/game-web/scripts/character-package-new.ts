@@ -158,6 +158,7 @@ function createPackagePayload(args: NewCharacterArgs): Record<string, unknown> {
         activeFrames: 3,
         recoveryOnHitFrames: 30,
         recoveryOnWhiffFrames: 42,
+        reach: 2.8,
       },
       dunk: {
         startupFrames: 30,

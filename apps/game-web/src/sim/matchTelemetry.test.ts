@@ -316,7 +316,7 @@ describe('match telemetry tracker', () => {
     expect(summary.framesSimulated).toBe(4);
     expect(summary.schemaVersion).toBe(MATCH_TELEMETRY_SCHEMA_VERSION);
     expect(summary.characterRegistryFingerprint).toMatch(/^gw\.character-registry\.v1:[0-9a-f]{8}$/);
-    expect(summary.characters.P1).toEqual({ characterId: 'vanguard', packageVersion: '0.3.5' });
+    expect(summary.characters.P1).toEqual({ characterId: 'vanguard', packageVersion: '0.4.0' });
     expect(summary.characters.P2).toEqual({ characterId: 'duelist', packageVersion: '0.3.4' });
     expect(summary.players.P1.launchPresses).toBe(1);
     expect(summary.players.P1.specialPresses).toBe(1);
@@ -1148,7 +1148,7 @@ describe('match telemetry tracker', () => {
     expect(custom.characterRegistryFingerprint).toMatch(
       /^gw\.character-registry\.v1:[0-9a-f]{8}\+local:[0-9a-f]{8}$/,
     );
-    expect(custom.characters.P1.packageVersion).toMatch(/^0\.3\.5\+local\.[0-9a-f]{8}$/);
+    expect(custom.characters.P1.packageVersion).toMatch(/^0\.4\.0\+local\.[0-9a-f]{8}$/);
     expect(() => aggregateMatchTelemetrySummaries([first, custom])).toThrow(
       'different character registries',
     );

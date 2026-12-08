@@ -58,7 +58,7 @@ function scriptedInputForFrame(frame: number): FrameInput {
 describe('character package integration', () => {
   test('loads validated packaged character definitions into runtime registry', () => {
     expect(CHARACTER_IDS.slice(0, 4)).toEqual(['vanguard', 'duelist', 'ace', 'warden']);
-    expect(CHARACTER_BY_ID.vanguard.package?.version).toBe('0.3.5');
+    expect(CHARACTER_BY_ID.vanguard.package?.version).toBe('0.4.0');
     expect(CHARACTER_BY_ID.duelist.package?.version).toBe('0.3.4');
     expect(CHARACTER_BY_ID.vanguard.ai).toEqual({
       neutralApproachMultiplier: 1,
@@ -69,7 +69,7 @@ describe('character package integration', () => {
     expect(CHARACTER_BY_ID.vanguard.moves.special.behaviorId).toBe('special.block_guard.v1');
     expect(CHARACTER_BY_ID.duelist.moves.special.behaviorId).toBe('special.movement_dash.v1');
     expect(CHARACTER_BY_ID.vanguard_pkg).toBeUndefined();
-    expect(CHARACTER_PACKAGE_VERSION_BY_ID.vanguard).toBe('0.3.5');
+    expect(CHARACTER_PACKAGE_VERSION_BY_ID.vanguard).toBe('0.4.0');
     expect(CHARACTER_REGISTRY_FINGERPRINT).toMatch(/^gw\.character-registry\.v1:[0-9a-f]{8}$/);
   });
 

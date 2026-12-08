@@ -4,6 +4,7 @@ import {
   CharacterPackageValidationError,
   parseCharacterPackage,
 } from './characterPackageSchema';
+import { DEFAULT_LAUNCH_REACH } from '../sim/moveData';
 
 function makeValidPackage(): Record<string, unknown> {
   return {
@@ -159,6 +160,16 @@ describe('character package schema', () => {
       neutralBoostDistanceOffset: 0,
       postControlSpacingFrames: 121,
     };
+    expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
+  });
+
+  test('reads an optional launch reach, defaulting to the shared one', () => {
+    const payload = makeValidPackage();
+    expect(parseCharacterPackage(payload).moves.launch.reach).toBe(DEFAULT_LAUNCH_REACH);
+    const launch = (payload.moves as { launch: Record<string, unknown> }).launch;
+    launch.reach = 4;
+    expect(parseCharacterPackage(payload).moves.launch.reach).toBe(4);
+    launch.reach = 25;
     expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
   });
 

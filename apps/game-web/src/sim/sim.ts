@@ -745,6 +745,23 @@ function advanceParryStartup(state: GameState, player: PlayerState, dt: number):
   }
 }
 
+/** The attacker's active launch reaches the target: the bodies plus its reach. */
+function launchInRange(state: GameState, attacker: PlayerState, target: PlayerState): boolean {
+  const reach = getCharacterMoves(state, attacker).launch.reach;
+  return distanceVec2(attacker.pos, target.pos) <= attacker.radius + target.radius + reach;
+}
+
+/** A launch that lands this frame unless the other lands too (a clash). */
+function launchConnectsNow(state: GameState, attacker: PlayerState, target: PlayerState): boolean {
+  return attacker.launchStartup <= 0
+    && attacker.launchActive > 0
+    && attacker.stunned <= 0
+    && attacker.helpless <= 0
+    && attacker.recovering <= 0
+    && !state.winner
+    && launchInRange(state, attacker, target);
+}
+
 function advanceLaunchAttempt(
   state: GameState,
   attacker: PlayerState,
@@ -774,12 +791,7 @@ function advanceLaunchAttempt(
     return;
   }
 
-  const deltaX = target.pos.x - attacker.pos.x;
-  const deltaY = target.pos.y - attacker.pos.y;
-  const dist = Math.hypot(deltaX, deltaY);
-  const inRange = dist <= attacker.radius + target.radius + 2.8;
-
-  if (inRange) {
+  if (launchInRange(state, attacker, target)) {
     let clashCause: SimulationLaunchClashCause | null = null;
     if (targetFrameStart.active > 0) {
       clashCause = 'simultaneous_active';
@@ -942,6 +954,14 @@ function advanceDunkAttempt(
   }
 
   const inRange = distanceVec2(attacker.pos, target.pos) <= dunkFrameData.hitRange;
+  if (inRange && target.parry > 0) {
+    // A parry or guard turns a dunk aside as it does a launch (James, 2026-12-08).
+    setStunned(state, attacker, framesToSeconds(getCharacterMoves(state, target).parry.counterStunFrames));
+    target.parry = 0;
+    applyDefensiveReset(state, target, attacker);
+    clearDunkAttempt(attacker);
+    return;
+  }
   if (inRange) {
     attacker.dunkDidConnect = true;
     startDunkRecovery(state, attacker, target);
@@ -1996,11 +2016,15 @@ export function step(
     if (!p2BrokeLaunch) {
       advanceCommittedSpecial(state, 'P2', dt);
     }
-    if (!p1BrokeLaunch) {
-      advanceCommittedLaunch(state, input, 'P1', launchFrameStart.P2, dt, observer);
-    }
-    if (!p2BrokeLaunch) {
-      advanceCommittedLaunch(state, input, 'P2', launchFrameStart.P1, dt, observer);
+    // The launch that lands resolves first, so the fighter it launches drops its own attempt
+    // the same way from either seat; fighters' reaches differ, so only one may land.
+    const p2LandsAlone = launchConnectsNow(state, state.players.P2, state.players.P1)
+      && !launchConnectsNow(state, state.players.P1, state.players.P2);
+    const brokeLaunch: PlayersById<boolean> = { P1: p1BrokeLaunch, P2: p2BrokeLaunch };
+    for (const id of p2LandsAlone ? (['P2', 'P1'] as const) : (['P1', 'P2'] as const)) {
+      if (!brokeLaunch[id]) {
+        advanceCommittedLaunch(state, input, id, launchFrameStart[OPPONENT_BY_ID[id]], dt, observer);
+      }
     }
     if (!p1BrokeLaunch) {
       advanceCommittedDunk(state, 'P1', dt);

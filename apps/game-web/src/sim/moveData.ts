@@ -3,7 +3,12 @@ export interface LaunchFrameData {
   activeFrames: number;
   recoveryOnHitFrames: number;
   recoveryOnWhiffFrames: number;
+  /** How far past touching the launch connects: the gap between the two bodies, in arena units. */
+  reach: number;
 }
+
+/** The launch reach every fighter had before it was set per character. */
+export const DEFAULT_LAUNCH_REACH = 2.8;
 
 export interface DunkFrameData {
   startupFrames: number;
@@ -125,7 +130,7 @@ export interface MoveFrameData {
 }
 
 export interface CombatMoveFrameRegistry {
-  launch: LaunchFrameData;
+  launch: Pick<LaunchFrameData, 'startupFrames' | 'activeFrames' | 'recoveryOnHitFrames' | 'recoveryOnWhiffFrames'>;
   dunk: Pick<DunkFrameData, 'startupFrames' | 'activeFrames' | 'recoveryOnHitFrames' | 'recoveryOnWhiffFrames'>;
   parry: Pick<ParryFrameData, 'startupFrames' | 'activeFrames' | 'recoveryFrames' | 'counterStunFrames'>;
   break: Pick<BreakMoveData, 'startupFrames' | 'activeFrames' | 'recoveryFrames'>;
@@ -175,6 +180,7 @@ export function createMoveFrameData(projectileVisualId = DEFAULT_PROJECTILE_VISU
       activeFrames: COMBAT_MOVE_FRAME_REGISTRY.launch.activeFrames,
       recoveryOnHitFrames: COMBAT_MOVE_FRAME_REGISTRY.launch.recoveryOnHitFrames,
       recoveryOnWhiffFrames: COMBAT_MOVE_FRAME_REGISTRY.launch.recoveryOnWhiffFrames,
+      reach: DEFAULT_LAUNCH_REACH,
     },
     dunk: {
       startupFrames: COMBAT_MOVE_FRAME_REGISTRY.dunk.startupFrames,
