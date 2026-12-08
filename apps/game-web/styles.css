@@ -4579,8 +4579,31 @@ html, body {
    =================================================================================== */
 .gw-logo { display: flex; flex-direction: column; align-items: center; gap: 0.6em; }
 .gw-mark { width: 7.5em; height: auto; overflow: visible; }
-.gw-mark ellipse { fill: none; stroke: #ffd6f5; stroke-linecap: round; filter: drop-shadow(0 0 2px #d98cff); }
-.gw-mark circle { fill: #fff; filter: drop-shadow(0 0 5px #ffb8ec); }
+.gw-mark-band { fill: none; stroke: #e7b2ff; stroke-opacity: 0.75; stroke-linecap: round; filter: drop-shadow(0 0 2px #d98cff); }
+/* Two short arcs of light per ring, orbiting it. */
+.gw-mark-glint { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 13 37; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #ff9ae6); }
+.gw-mark-core { fill: #fff; filter: drop-shadow(0 0 5px #ffb8ec); transform-box: fill-box; transform-origin: center; }
+.gw-mark-halo { fill: #ff9ae6; opacity: 0.3; filter: blur(0.12em); transform-box: fill-box; transform-origin: center; }
+/* One beat every 3 s: the core flares, its light swells, then climbs the rings one by one. */
+.gw-mark-core { animation: gw-core 3s ease-out infinite; }
+.gw-mark-halo { animation: gw-halo 3s ease-out infinite; }
+.gw-mark-band { animation: gw-band 3s ease-out infinite; animation-delay: calc(0.12s + var(--ring) * 0.13s); }
+/* Inner rings orbit faster, like the inner planets, and neighbours turn opposite ways. */
+.gw-mark-glint { animation: gw-orbit calc(3s + var(--ring) * 1.1s) linear infinite; }
+.gw-mark-ring:nth-of-type(even) .gw-mark-glint { animation-direction: reverse; }
+@keyframes gw-core {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px #ffb8ec); }
+  8% { transform: scale(1.35); filter: drop-shadow(0 0 10px #fff) drop-shadow(0 0 18px #ff9ae6); }
+}
+@keyframes gw-halo {
+  0%, 100% { opacity: 0.28; transform: scale(0.9); }
+  14% { opacity: 0.65; transform: scale(1.15); }
+}
+@keyframes gw-band {
+  0%, 100% { stroke: #e7b2ff; stroke-opacity: 0.75; filter: drop-shadow(0 0 2px #d98cff); }
+  10% { stroke: #fff; stroke-opacity: 1; filter: drop-shadow(0 0 5px #ffb8ec); }
+}
+@keyframes gw-orbit { to { stroke-dashoffset: -100; } }
 .gw-wordmark {
   font: 700 1em / 1 'Syncopate', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.22em;
@@ -4592,8 +4615,25 @@ html, body {
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 0.35em rgba(200, 120, 255, 0.65));
+  animation: gw-wordmark 3s ease-out infinite;
 }
-/* Title screen: the logo stands alone over the live vortex, no panel box. */
+/* The wordmark catches the light as the pulse reaches the outer ring. */
+@keyframes gw-wordmark {
+  0%, 20%, 100% { filter: drop-shadow(0 0 0.35em rgba(200, 120, 255, 0.65)); }
+  32% { filter: drop-shadow(0 0 0.55em rgba(230, 160, 255, 0.9)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw-mark *, .gw-wordmark { animation: none; }
+}
+/* Title screen: the logo stands alone over the live vortex, no panel box, and only a
+   vignette over the stage instead of the menus' dark scrim. */
+.start-menu[data-screen='title'] {
+  background: radial-gradient(ellipse at 50% 50%, rgba(7, 2, 15, 0) 35%, rgba(7, 2, 15, 0.6) 100%);
+  /* Exactly the content width, so nothing wider can push the title off centre. */
+  grid-template-columns: minmax(0, 1fr);
+}
+.start-menu[data-screen='title']::before,
+.start-menu[data-screen='title']::after { display: none; }
 .start-title-panel {
   background: none;
   border-color: transparent;
@@ -4602,10 +4642,13 @@ html, body {
   text-align: center;
   justify-items: center;
 }
-.start-title-panel { width: min(1180px, calc(100vw - 32px)); }
+/* Sized from the menu's content box, not the viewport, which also counts its padding and
+   scrollbar gutters; otherwise a phone-wide panel overflows to the right. */
+.start-title-panel { width: min(1180px, 100%); }
 /* One column the width of the panel, so the logo centres on screen however wide it is. */
 .start-title-panel .start-panel-header { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-.start-title-logo { font-size: clamp(30px, 3.6vw, 64px); margin-bottom: 0.5em; }
+/* The wordmark is about 12.5em wide, so phones get a smaller logo that still fits. */
+.start-title-logo { font-size: clamp(min(6vw, 30px), 3.6vw, 64px); margin-bottom: 0.5em; }
 .start-title-panel .start-panel-kicker,
 .start-title-panel .start-panel-title {
   position: absolute;
@@ -4615,6 +4658,8 @@ html, body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Empty unless gameplay is blocked, when it says why. */
+.start-title-panel .start-panel-subtitle:empty { display: none; }
 .start-title-panel .start-panel-subtitle {
   font: 400 12px / 1.6 'Syncopate', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.32em;
@@ -4624,7 +4669,7 @@ html, body {
 .start-title-panel::before { display: none; }
 /* Until the full menu pass: the title's Continue as a centred pill in the HUD's type. */
 .start-title-panel .start-menu-row {
-  width: min(360px, 80vw);
+  width: min(360px, 100%);
   margin-inline: auto;
   border-radius: 999px;
   background: rgba(7, 2, 15, 0.5);
@@ -4634,6 +4679,8 @@ html, body {
 .start-title-panel .start-action {
   font: 700 13px / 1 'Syncopate', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: 0.3em;
+  /* Balances the tracking after the last letter, so the word sits centred. */
+  text-indent: 0.3em;
   text-transform: uppercase;
   text-align: center;
   background: none;

@@ -297,7 +297,7 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
         });
         menu.showHome();
       }, mode);
-      await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      await page.getByRole('button', { name: 'Enter', exact: true }).click();
       await page.getByRole('button', { name: 'Continue as Guest', exact: true }).click();
       await page.getByRole('button', { name: 'Local', exact: true }).click();
       const arcadeControls = page.locator('[data-arcade-only]');

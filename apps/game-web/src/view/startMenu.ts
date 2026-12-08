@@ -473,6 +473,7 @@ export class StartMenu {
   private readonly signUpButton: HTMLButtonElement;
   private readonly signOutButton: HTMLButtonElement;
   private readonly titleContinueButton: HTMLButtonElement;
+  private readonly titleLogoCore: Element | null;
   private readonly continueButton: HTMLButtonElement;
   private readonly mainOnlineButton: HTMLButtonElement | null;
   private readonly mainLocalButton: HTMLButtonElement;
@@ -633,9 +634,11 @@ export class StartMenu {
     this.root.className = 'start-menu';
     this.root.hidden = true;
 
-    this.titlePanel = this.createPanel('Gravity Well', 'Press continue to enter the Well.');
+    this.titlePanel = this.createPanel('Gravity Well', '');
     this.titlePanel.classList.add('start-title-panel');
-    this.titlePanel.querySelector('.start-panel-header')?.prepend(createLogo('start-title-logo'));
+    const titleLogo = createLogo('start-title-logo');
+    this.titleLogoCore = titleLogo.querySelector('.gw-mark-core');
+    this.titlePanel.querySelector('.start-panel-header')?.prepend(titleLogo);
     const titleSubtitle = this.titlePanel.querySelector('p');
     if (!(titleSubtitle instanceof HTMLParagraphElement)) {
       throw new Error('Missing title subtitle paragraph.');
@@ -659,7 +662,7 @@ export class StartMenu {
     this.settingsPanel = this.createPanel('Settings', 'Account and social options.');
     this.settingsPanel.classList.add('start-settings-panel');
 
-    const continueRow = this.createActionRow('Continue', () => {
+    const continueRow = this.createActionRow('Enter', () => {
       this.setScreen('login');
     });
     this.titleContinueButton = continueRow.button;
@@ -1257,7 +1260,6 @@ export class StartMenu {
     this.rankingsPanel.appendChild(padHint.cloneNode(true));
     this.settingsPanel.appendChild(padHint.cloneNode(true));
     this.loginPanel.appendChild(padHint.cloneNode(true));
-    this.titlePanel.appendChild(padHint.cloneNode(true));
 
     this.matchOverPanel = document.createElement('div');
     this.matchOverPanel.className = 'start-panel';
@@ -1506,6 +1508,14 @@ export class StartMenu {
     this.localArcadeLadderHint.textContent = hint;
   }
 
+  /** Where the point of the title logo's cone is on screen, while the title is showing. */
+  public getTitleFocus(): DOMRect | null {
+    if (this.root.hidden || this.titlePanel.hidden || !this.titleLogoCore) {
+      return null;
+    }
+    return this.titleLogoCore.getBoundingClientRect();
+  }
+
   public setEntitlementGate(canAccessGameplay: boolean, message: string | null): void {
     if (this.mainOnlineButton) {
       this.mainOnlineButton.disabled = !canAccessGameplay;
@@ -1513,7 +1523,7 @@ export class StartMenu {
     this.mainLocalButton.disabled = !canAccessGameplay;
     this.titleContinueButton.disabled = false;
     this.titleSubtitle.textContent = canAccessGameplay
-      ? 'Press continue to enter the Well.'
+      ? ''
       : 'Access to gameplay is currently blocked. See status details.';
     const entitlementMessage = message?.trim() ?? '';
     this.entitlementStatusLabel.textContent = entitlementMessage;
@@ -1714,6 +1724,8 @@ export class StartMenu {
   }
 
   private refreshPanelVisibility(): void {
+    // Lets the styles treat the title differently, e.g. a lighter scrim over the live stage.
+    this.root.dataset.screen = this.currentScreen;
     this.titlePanel.hidden = this.currentScreen !== 'title';
     this.loginPanel.hidden = this.currentScreen !== 'login';
     this.mainPanel.hidden = this.currentScreen !== 'main';

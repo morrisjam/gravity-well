@@ -679,7 +679,7 @@ async function verifyWebGl(page: Page): Promise<WebGlSummary> {
 async function openReplayMenu(page: Page, timeoutMs: number): Promise<void> {
   const titleHeading = page.getByRole('heading', { name: 'Gravity Well', exact: true });
   await titleHeading.waitFor({ state: 'visible', timeout: timeoutMs });
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter', exact: true }).click();
 
   const loginHeading = page.getByRole('heading', { name: 'Login', exact: true });
   await loginHeading.waitFor({ state: 'visible', timeout: timeoutMs });
@@ -699,7 +699,7 @@ async function openLocalMatch(
 ): Promise<void> {
   const titleHeading = page.getByRole('heading', { name: 'Gravity Well', exact: true });
   await titleHeading.waitFor({ state: 'visible', timeout: timeoutMs });
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Enter', exact: true }).click();
 
   const loginHeading = page.getByRole('heading', { name: 'Login', exact: true });
   await loginHeading.waitFor({ state: 'visible', timeout: timeoutMs });

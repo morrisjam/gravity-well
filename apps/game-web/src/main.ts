@@ -258,7 +258,7 @@ import {
   createLazyReplayViewer,
   type LazyUiSurface,
 } from './view/lazyUiControllers';
-import { cleanupRender, renderFrame } from './view/render';
+import { cleanupRender, renderFrame, renderMenuBackdrop } from './view/render';
 import {
   applyStageAtmospherePreset,
   createScene,
@@ -6760,6 +6760,19 @@ function updateOnlineRoundResolution(
   return true;
 }
 
+/** The title sinks the logo's cone into the stage's well: its point, in device coordinates. */
+function getMenuBackdropFocus(): { x: number; y: number } | null {
+  const point = startMenu.getTitleFocus();
+  const canvasRect = sceneContext.renderer.domElement.getBoundingClientRect();
+  if (!point || point.width === 0 || canvasRect.width === 0 || canvasRect.height === 0) {
+    return null;
+  }
+  return {
+    x: ((point.x + point.width / 2 - canvasRect.left) / canvasRect.width) * 2 - 1,
+    y: 1 - ((point.y + point.height / 2 - canvasRect.top) / canvasRect.height) * 2,
+  };
+}
+
 function tick(nowMs: number): void {
   const nowSeconds = nowMs / 1000;
   const elapsedSeconds = nowSeconds - lastTimeSeconds;
@@ -7157,7 +7170,11 @@ function tick(nowMs: number): void {
   audioSystem.setBusVolume('sfx', audioSettings.sfxVolume * dynamicRange.sfx * duckingFactor);
   audioSystem.setBusVolume('voice', audioSettings.voiceVolume * dynamicRange.voice);
 
-  renderFrame(sceneContext, snapshot);
+  if (appPhase === 'home') {
+    renderMenuBackdrop(sceneContext, snapshot, nowSeconds, getMenuBackdropFocus());
+  } else {
+    renderFrame(sceneContext, snapshot);
+  }
   const memoryDiagnostics = debugHudEnabled
     ? getRuntimeMemoryDiagnosticsView(snapshot)
     : null;

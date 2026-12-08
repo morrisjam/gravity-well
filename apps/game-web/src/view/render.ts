@@ -14,7 +14,7 @@ import {
 } from './characterVisual';
 import { extractCombatVfxEvents } from './vfx/events';
 import { usesRiggedFighter } from './fighter3d/preferences';
-import { fighterView } from './fighter3d/lighting';
+import { fighterLighting, fighterView } from './fighter3d/lighting';
 import {
   clearCombatVfxRuntime,
   disposeCombatVfxRuntime,
@@ -434,6 +434,101 @@ export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): vo
   emitCombatVfxEvents(context.combatVfxRuntime, combatEvents, snapshot.gameTime);
   updateCombatVfxRuntime(context.combatVfxRuntime, snapshot.gameTime);
   context.lastRenderSnapshot = snapshot;
+  updateStageClock(context, snapshot);
+
+  updatePlayerMeshes(context, snapshot);
+  // After the fighters are placed, so its arena-wrap squash composes with their scale.
+  context.stageVortex?.update(context, snapshot.gameTime, snapshot);
+  updatePlayerIndicators(context, snapshot);
+  updateProjectileMeshes(context, snapshot);
+  updateWormholeBackdrop(context, snapshot);
+  updateCamera(context, snapshot, cameraDelta, resetCamera);
+  applyImpactShake(context, snapshot.gameTime);
+
+  context.renderer.render(context.scene, context.camera);
+}
+
+/** Pitch and distance of the menu camera, which looks down into the well. */
+const MENU_CAMERA_PITCH_DEGREES = 14;
+const MENU_CAMERA_DISTANCE = 120;
+const menuLook = new THREE.Vector3();
+const menuThroat = new THREE.Vector3();
+
+/** Places the menu camera looking at menuLook from above and refreshes its matrices. */
+function placeMenuCamera(context: SceneContext): void {
+  const pitch = THREE.MathUtils.degToRad(MENU_CAMERA_PITCH_DEGREES);
+  context.lookAtTarget.copy(menuLook);
+  context.cameraTarget.set(menuLook.x, menuLook.y - Math.sin(pitch) * MENU_CAMERA_DISTANCE,
+    Math.cos(pitch) * MENU_CAMERA_DISTANCE);
+  context.camera.position.copy(context.cameraTarget);
+  context.camera.lookAt(context.lookAtTarget);
+  context.camera.updateMatrixWorld();
+}
+
+/**
+ * The title and menus show the stage on its own: no fighters, and the well animating on the
+ * wall clock, since the match state is frozen behind the menu. The fighters are hidden for
+ * this render only, and the next match frame starts with a fresh camera.
+ *
+ * `focus` is where the well's throat should sit on screen, in normalised device coordinates
+ * (the title puts it under the point of the logo's cone); without one it eases to the centre.
+ */
+export function renderMenuBackdrop(
+  context: SceneContext,
+  snapshot: RenderSnapshot,
+  timeSeconds: number,
+  focus: { x: number; y: number } | null = null,
+): void {
+  const stage: RenderSnapshot = { ...snapshot, gameTime: timeSeconds };
+  updateStageClock(context, stage);
+  context.stageVortex?.update(context, timeSeconds, null);
+  updateWormholeBackdrop(context, stage);
+  context.lastRenderSnapshot = null;
+
+  fighterView.distance = MENU_CAMERA_DISTANCE;
+  const far = MENU_CAMERA_DISTANCE + 400;
+  if (context.camera.far !== far) {
+    context.camera.far = far;
+    context.camera.updateProjectionMatrix();
+  }
+  placeMenuCamera(context);
+  if (focus) {
+    // Slide the view until the throat projects onto the focus: a couple of linear steps,
+    // each scaled by how much world one screen unit spans at the throat's depth.
+    for (let step = 0; step < 2; step += 1) {
+      menuThroat.copy(fighterLighting.wellPosition).project(context.camera);
+      const reach = context.camera.position.distanceTo(fighterLighting.wellPosition)
+        * Math.tan(THREE.MathUtils.degToRad(context.camera.fov / 2));
+      menuLook.x -= (focus.x - menuThroat.x) * reach * context.camera.aspect;
+      menuLook.y -= (focus.y - menuThroat.y) * reach;
+      placeMenuCamera(context);
+    }
+  } else if (menuLook.lengthSq() > 0) {
+    menuLook.multiplyScalar(0.9);
+    placeMenuCamera(context);
+  }
+
+  const hidden: THREE.Object3D[] = [];
+  for (const object of [
+    context.playerMeshes.P1,
+    context.playerMeshes.P2,
+    ...Object.values(context.playerIndicators.P1),
+    ...Object.values(context.playerIndicators.P2),
+    ...context.projectileMeshes.values(),
+    // Rigged fighters keep their thrusters and trails in world space beside them.
+    ...context.scene.children.filter((child) => child.name === 'fighter-fx'),
+  ]) {
+    if (object.visible) {
+      object.visible = false;
+      hidden.push(object);
+    }
+  }
+  context.renderer.render(context.scene, context.camera);
+  for (const object of hidden) object.visible = true;
+}
+
+/** Everything on the stage that animates with time rather than with the fighters. */
+function updateStageClock(context: SceneContext, snapshot: RenderSnapshot): void {
   context.stageBackgroundModel.root.userData.gameTime = snapshot.gameTime;
 
   context.gravityWell.rotation.z = 0;
@@ -460,17 +555,6 @@ export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): vo
     : 0.88;
   starsMaterial.size = baseStarsSize * (launchActive ? 1.24 : 1);
   starsMaterial.opacity = Math.min(1, baseStarsOpacity * (launchActive ? 1.08 : 0.96));
-
-  updatePlayerMeshes(context, snapshot);
-  // After the fighters are placed, so its arena-wrap squash composes with their scale.
-  context.stageVortex?.update(context, snapshot.gameTime, snapshot);
-  updatePlayerIndicators(context, snapshot);
-  updateProjectileMeshes(context, snapshot);
-  updateWormholeBackdrop(context, snapshot);
-  updateCamera(context, snapshot, cameraDelta, resetCamera);
-  applyImpactShake(context, snapshot.gameTime);
-
-  context.renderer.render(context.scene, context.camera);
 }
 
 export function cleanupRender(context: SceneContext): void {
