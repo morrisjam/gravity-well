@@ -2,7 +2,7 @@ import type { CharacterId } from '../../sim/characters';
 import type { PlayerId, RenderSnapshot } from '../../sim/types';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from '../fighter3d/outcomes';
 import type { RoundIntroCall } from '../roundCeremony';
-import type { AnnouncerLine } from './soundLibrary';
+import type { AnnouncerLine, MusicTrackId } from './soundLibrary';
 import { SOUND_LOOPS } from './soundLibrary';
 import { getSoundProfile, SOUND_PROFILE_LAYER_GAIN, type SoundProfile } from './soundProfile';
 import type { AudioEvent, AudioLoopRequest } from './types';
@@ -27,6 +27,8 @@ export interface SoundDirectorFrame {
   roundCall: RoundIntroCall | null;
   /** The game is paused: hold the beds, play nothing new. */
   paused: boolean;
+  /** The music track to play (soundLibrary.ts roundMusicTrack), or null for none. */
+  music?: MusicTrackId | null;
 }
 
 /** Announcer lines' lengths in seconds, to queue one after another. */
@@ -57,6 +59,8 @@ export const CHARACTER_LAYERS: Partial<Record<CharacterId, { swing: AudioEvent['
 /** The countdown tick climbs a step for each count. */
 const COUNT_PITCH: Readonly<Record<string, number>> = { 3: 1, 2: 1.12, 1: 1.26 };
 const LIGHTNING_GAP_SECONDS: readonly [number, number] = [5, 11];
+/** Music fades in, out and across tracks over this long. */
+const MUSIC_FADE_SECONDS = 1.5;
 /** Thruster hum: speed (arena units a second) for full level, the idle level, and boost lift. */
 const THRUSTER_FULL_SPEED = 70;
 const THRUSTER_IDLE = 0.18;
@@ -102,6 +106,10 @@ export class SoundDirector {
     this.previousTime = now;
     // The vortex bed runs under everything, a little lower in the menus.
     this.output.setLoop('ambience', { sampleId: SOUND_LOOPS.ambience, bus: 'sfx', level: snapshot ? 1 : 0.8 });
+    // A new track crossfades in from its top; the same track carries on.
+    this.output.setLoop('music', frame.music
+      ? { sampleId: frame.music, bus: 'music', level: 1, fromStart: true, fadeSeconds: MUSIC_FADE_SECONDS }
+      : null);
     if (paused) {
       this.releaseThrusters();
       return;

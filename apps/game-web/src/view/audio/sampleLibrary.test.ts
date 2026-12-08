@@ -59,6 +59,14 @@ describe('audio sample library', () => {
         }],
       }],
     })).toThrow('must start with "audio/"');
+
+    const looped = (loopStartSeconds?: number, loopEndSeconds?: number) => createAudioSampleLibraryIndex({
+      schemaVersion: 1,
+      samples: [{ id: 'music', variants: [{ ...SAMPLE.variants[1]!, loopStartSeconds, loopEndSeconds }] }],
+    });
+    expect(() => looped(10, 70)).not.toThrow();
+    expect(() => looped(10)).toThrow('needs a loop start and a later loop end');
+    expect(() => looped(70, 10)).toThrow('needs a loop start and a later loop end');
   });
 
   test('prefers browser-supported formats while preserving every fallback source', () => {

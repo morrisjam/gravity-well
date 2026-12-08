@@ -4,6 +4,7 @@ import type { RenderSnapshot } from '../../sim/types';
 import { roundFinishSnapshot } from '../roundCeremony';
 import { pickAudioSampleVariant } from './sampleLibrary';
 import { SoundDirector } from './soundDirector';
+import { MUSIC_TRACKS, PRELOAD_SAMPLE_IDS, roundMusicTrack } from './soundLibrary';
 import type { SoundProfile } from './soundProfile';
 import type { AudioEvent, AudioLoopRequest } from './types';
 
@@ -133,6 +134,31 @@ describe('sound profiles', () => {
     const layer = subtle.events.find((event) => event.type === 'layer.vanguard_metal');
     expect(layer?.gain).toBeCloseTo(0.35);
     expect(plain.events.some((event) => event.type.startsWith('layer.'))).toBe(false);
+  });
+});
+
+describe('music', () => {
+  test('each fighter\'s theme takes a round, and the deciding round gets the battle theme', () => {
+    const tracks = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([p1, p2]) => roundMusicTrack('vanguard', 'duelist', p1, p2, 2));
+    expect(tracks).toEqual(['vanguard_theme', 'hollow_theme', 'hollow_theme', 'battle_theme']);
+    expect(roundMusicTrack('duelist', 'vanguard', 0, 0, 3)).toBe('hollow_theme');
+    expect(roundMusicTrack('duelist', 'vanguard', 2, 2, 3)).toBe('battle_theme');
+    expect(roundMusicTrack('someone_new', 'duelist', 0, 0, 2)).toBe('battle_theme');
+  });
+
+  test('plays the track from the top, keeps it running, and fades it out with none', () => {
+    const { director, loops } = harness();
+    director.update({ now: 1, snapshot: start(), roundCall: null, paused: false, music: 'vanguard_theme' });
+    expect(loops.get('music')).toMatchObject({ sampleId: 'vanguard_theme', bus: 'music', fromStart: true });
+    director.update({ now: 1.02, snapshot: start(), roundCall: null, paused: true, music: 'vanguard_theme' });
+    expect(loops.get('music')?.sampleId).toBe('vanguard_theme');
+    director.update({ now: 1.04, snapshot: null, roundCall: null, paused: false, music: null });
+    expect(loops.get('music')).toBeNull();
+  });
+
+  test('the music is left out of the up-front preload', () => {
+    for (const id of Object.values(MUSIC_TRACKS)) expect(PRELOAD_SAMPLE_IDS).not.toContain(id);
+    expect(PRELOAD_SAMPLE_IDS).toContain('launch_hit');
   });
 });
 

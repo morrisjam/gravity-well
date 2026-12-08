@@ -283,7 +283,7 @@ import {
 } from './view/fighter3d/preferences';
 import { buildInputHistoryView } from './view/inputHistory';
 import { createAudioSystem, TONE_ROUTE_TABLE } from './view/audio/system';
-import { SOUND_LIBRARY, SOUND_ROUTES } from './view/audio/soundLibrary';
+import { PRELOAD_SAMPLE_IDS, roundMusicTrack, SOUND_LIBRARY, SOUND_ROUTES, type MusicTrackId } from './view/audio/soundLibrary';
 import { CHARACTER_LAYERS, SoundDirector } from './view/audio/soundDirector';
 import { getSoundProfile, SOUND_PROFILE_LAYER_GAIN } from './view/audio/soundProfile';
 import { createMusicStateController, type MusicState } from './view/audio/musicState';
@@ -383,20 +383,6 @@ interface ArcadePendingLossState {
   allowedActions: ArcadeLossAction[];
 }
 
-function toMusicAudioEventType(state: MusicState): 'music.menu' | 'music.neutral' | 'music.launch' | 'music.end' {
-  switch (state) {
-    case 'neutral':
-      return 'music.neutral';
-    case 'launch':
-      return 'music.launch';
-    case 'end':
-      return 'music.end';
-    case 'menu':
-    default:
-      return 'music.menu';
-  }
-}
-
 const canvas = document.querySelector<HTMLCanvasElement>('#game');
 if (!canvas) {
   throw new Error('Missing #game canvas element');
@@ -422,7 +408,7 @@ const audioSystem = createAudioSystem({
 });
 // Fetch and decode every sound on the first key or tap, which also lets audio start.
 for (const type of ['pointerdown', 'keydown', 'touchend'] as const) {
-  window.addEventListener(type, () => { void audioSystem.preloadSamples(); }, { once: true, capture: true });
+  window.addEventListener(type, () => { void audioSystem.preloadSamples(PRELOAD_SAMPLE_IDS); }, { once: true, capture: true });
 }
 let audioSettings: AudioSettings = DEFAULT_AUDIO_SETTINGS;
 let voiceDuckingUntilSeconds = 0;
@@ -734,6 +720,8 @@ let roundIntroElapsed = Number.POSITIVE_INFINITY;
  * round until the fall ends, then hands the result on, and stays shown until the next round.
  */
 let roundFinish: { winner: PlayerId; elapsed: number; handedOn: boolean } | null = null;
+// The round's music, held through the finish so it doesn't change as the loser falls.
+let roundMusic: MusicTrackId | null = null;
 let offlineRoundIndex = 0;
 let simulationFrame = 0;
 let liveAiRoundReplayRecorder: LocalRoundReplayRecorder | null = null;
@@ -757,12 +745,8 @@ const musicStateController = createMusicStateController({
   },
   initialState: 'menu',
   initialTimeSeconds: 0,
-  onStateChanged: (nextState) => {
-    audioSystem.emit({ type: toMusicAudioEventType(nextState) });
-  },
 });
 audioSystem.setBusVolume('music', musicStateController.tick(0));
-audioSystem.emit({ type: toMusicAudioEventType(musicStateController.getState()) });
 
 interface StoredRollbackDiagnosticsEntry {
   capturedAt: string;
@@ -7257,11 +7241,24 @@ function tick(nowMs: number): void {
       : roundIntroHolding ? roundIntroSnapshot(snapshot, roundIntroElapsed) : snapshot;
     renderFrame(sceneContext, shownSnapshot);
   }
+  const musicPlays = appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over';
+  if (!musicPlays) {
+    roundMusic = null;
+  } else if (appPhase === 'playing' && !roundFinish) {
+    roundMusic = roundMusicTrack(
+      state.players.P1.characterId,
+      state.players.P2.characterId,
+      p1RoundWins,
+      p2RoundWins,
+      currentRoundsToWin(),
+    );
+  }
   soundDirector.update({
     now: nowSeconds,
     snapshot: appPhase === 'online_dev' || appPhase === 'online_bootstrap' ? null : shownSnapshot,
     roundCall,
     paused: pauseMenu.isPaused(),
+    music: roundMusic,
   });
   const memoryDiagnostics = debugHudEnabled
     ? getRuntimeMemoryDiagnosticsView(snapshot)

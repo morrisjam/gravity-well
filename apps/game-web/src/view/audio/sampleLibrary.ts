@@ -65,6 +65,12 @@ export function createAudioSampleLibraryIndex(
       if (variant.gain !== undefined && (!Number.isFinite(variant.gain) || variant.gain < 0 || variant.gain > 4)) {
         throw new Error(`[audio] Variant "${variant.id}" in sample "${sample.id}" gain must be from 0 to 4.`);
       }
+      const { loopStartSeconds: loopStart, loopEndSeconds: loopEnd } = variant;
+      if ((loopStart === undefined) !== (loopEnd === undefined)
+        || (loopStart !== undefined && loopEnd !== undefined
+          && (!Number.isFinite(loopStart) || !Number.isFinite(loopEnd) || loopStart < 0 || loopEnd <= loopStart))) {
+        throw new Error(`[audio] Variant "${variant.id}" in sample "${sample.id}" needs a loop start and a later loop end.`);
+      }
       if (variant.sources.length === 0) {
         throw new Error(
           `[audio] Variant "${variant.id}" in sample "${sample.id}" must define at least one source.`,

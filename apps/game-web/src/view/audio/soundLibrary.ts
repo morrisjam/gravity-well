@@ -31,6 +31,18 @@ function sample(
   return { id, variants, maxConcurrent, overflowPolicy };
 }
 
+const MUSIC_ROOT = '/assets/audio/music';
+
+/** A music track that plays its intro once, then repeats from loopStart to loopEnd. */
+function track(id: string, gain: number, loopStartSeconds: number, loopEndSeconds: number): AudioSampleDefinitionV1 {
+  return {
+    id,
+    variants: [{ id: '1', sources: [{ src: `${MUSIC_ROOT}/${id}.mp3`, mimeType: 'audio/mpeg' }], gain, loopStartSeconds, loopEndSeconds }],
+    maxConcurrent: 1,
+    overflowPolicy: 'steal-oldest',
+  };
+}
+
 const ANNOUNCER_ROOT = '/assets/audio/announcer';
 
 function line(name: AnnouncerLine, gain: number): AudioSampleVariantV1 {
@@ -117,8 +129,37 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
       line('lost_to_the_well', 1.585),
       ],
     },
+  // Music (ElevenLabs Music; James's picks, 2026-12-08; art/review/music/PROVENANCE.md),
+  // trimmed to about -18 dB under the music bus. Loop points are on whole bars.
+  track('vanguard_theme', 0.626, 16.974, 139.511),
+  track('hollow_theme', 0.666, 56.733, 104.736),
+  track('battle_theme', 0.626, 42.9, 122.353),
   ],
 };
+
+/** Music tracks, loaded when first played rather than up front, since each is large. */
+export const MUSIC_TRACKS = { vanguard: 'vanguard_theme', duelist: 'hollow_theme', battle: 'battle_theme' } as const;
+export type MusicTrackId = typeof MUSIC_TRACKS[keyof typeof MUSIC_TRACKS];
+const MUSIC_TRACK_IDS: ReadonlySet<string> = new Set(Object.values(MUSIC_TRACKS));
+
+/** Every sample but the music, for the preload when audio unlocks. */
+export const PRELOAD_SAMPLE_IDS = SOUND_LIBRARY.samples.map((sample) => sample.id).filter((id) => !MUSIC_TRACK_IDS.has(id));
+
+/**
+ * The track for a round: the first fighter's theme on odd rounds, the second's on even
+ * rounds, and the battle theme on the deciding round (James's picks, 2026-12-08).
+ */
+export function roundMusicTrack(
+  p1CharacterId: string,
+  p2CharacterId: string,
+  p1Wins: number,
+  p2Wins: number,
+  roundsToWin: number,
+): MusicTrackId {
+  const theme = (characterId: string): MusicTrackId => MUSIC_TRACKS[characterId as 'vanguard' | 'duelist'] ?? MUSIC_TRACKS.battle;
+  if (roundsToWin > 1 && p1Wins === roundsToWin - 1 && p2Wins === roundsToWin - 1) return MUSIC_TRACKS.battle;
+  return (p1Wins + p2Wins) % 2 === 0 ? theme(p1CharacterId) : theme(p2CharacterId);
+}
 
 /** Samples looped with AudioSystem.setLoop rather than played by event. */
 export const SOUND_LOOPS = { thruster: 'thruster_loop', ambience: 'vortex_ambience' } as const;

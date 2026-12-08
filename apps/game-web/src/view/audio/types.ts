@@ -54,6 +54,12 @@ export interface AudioSampleVariantV1 {
   sources: readonly AudioSampleSourceV1[];
   /** Trim for this take (linear, 0..4), so a sample's takes play at one loudness. */
   gain?: number;
+  /**
+   * Looped play (setLoop) repeats this span, in seconds, once it reaches it, so a music
+   * track plays its intro once. Without it the whole take loops.
+   */
+  loopStartSeconds?: number;
+  loopEndSeconds?: number;
 }
 
 export type AudioSampleOverflowPolicy = 'drop-new' | 'steal-oldest';
@@ -101,6 +107,10 @@ export interface AudioLoopRequest {
   level: number;
   pan?: number;
   playbackRate?: number;
+  /** Start from the top rather than a random point (music). */
+  fromStart?: boolean;
+  /** Fade in and, on release or a change of sample, out over this long. */
+  fadeSeconds?: number;
 }
 
 export interface AudioRoute {

@@ -38,6 +38,8 @@ interface LoopVoice {
   source: AudioBufferSourceNode;
   gain: GainNode;
   panner: StereoPannerNode;
+  /** Glide and release time (AudioLoopRequest.fadeSeconds). */
+  fadeSeconds: number;
 }
 
 type AudioFetch = (src: string) => Promise<Response>;
@@ -227,9 +229,10 @@ export class WebAudioEventSink {
       if (existing && context) {
         this.loops.delete(key);
         const now = context.currentTime;
-        existing.gain.gain.setTargetAtTime(0, now, LOOP_RELEASE_SECONDS / 4);
+        const release = Math.max(LOOP_RELEASE_SECONDS, existing.fadeSeconds);
+        existing.gain.gain.setTargetAtTime(0, now, release / 4);
         try {
-          existing.source.stop(now + LOOP_RELEASE_SECONDS);
+          existing.source.stop(now + release);
         } catch {
           // Already stopped.
         }
@@ -242,8 +245,9 @@ export class WebAudioEventSink {
       return;
     }
     const now = context.currentTime;
+    const fadeSeconds = Math.max(LOOP_GLIDE_SECONDS, request.fadeSeconds ?? 0);
     if (existing && existing.sampleId === request.sampleId) {
-      existing.gain.gain.setTargetAtTime(level * existing.trim, now, LOOP_GLIDE_SECONDS / 3);
+      existing.gain.gain.setTargetAtTime(level * existing.trim, now, existing.fadeSeconds / 3);
       existing.panner.pan.setTargetAtTime(clamp(request.pan ?? 0, -1, 1), now, LOOP_GLIDE_SECONDS / 3);
       existing.source.playbackRate.setTargetAtTime(clamp(request.playbackRate ?? 1, 0.25, 4), now, LOOP_GLIDE_SECONDS / 3);
       return;
@@ -268,18 +272,23 @@ export class WebAudioEventSink {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
+    if (variant.loopStartSeconds !== undefined && variant.loopEndSeconds !== undefined) {
+      source.loopStart = variant.loopStartSeconds;
+      source.loopEnd = Math.min(variant.loopEndSeconds, buffer.duration);
+    }
     source.playbackRate.value = clamp(request.playbackRate ?? 1, 0.25, 4);
     const gain = context.createGain();
     gain.gain.setValueAtTime(0, now);
-    gain.gain.setTargetAtTime(level * (variant.gain ?? 1), now, LOOP_GLIDE_SECONDS / 3);
+    gain.gain.setTargetAtTime(level * (variant.gain ?? 1), now, fadeSeconds / 3);
     const panner = context.createStereoPanner();
     panner.pan.value = clamp(request.pan ?? 0, -1, 1);
     source.connect(gain);
     gain.connect(panner);
     panner.connect(this.getBusTarget(context, request.bus));
-    // Start at a random point so two loops of the same sound don't phase against each other.
-    source.start(now, Math.random() * buffer.duration);
-    this.loops.set(key, { sampleId: definition.id, trim: variant.gain ?? 1, source, gain, panner });
+    // Start at a random point so two loops of the same sound don't phase against each other,
+    // or from the top for music.
+    source.start(now, request.fromStart ? 0 : Math.random() * buffer.duration);
+    this.loops.set(key, { sampleId: definition.id, trim: variant.gain ?? 1, source, gain, panner, fadeSeconds });
   }
 
   async preload(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult> {
