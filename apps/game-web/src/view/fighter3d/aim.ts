@@ -32,8 +32,15 @@ export function approachAngle(current: number, target: number, rate: number, dt:
   return wrapAngle(current + wrapAngle(target - current) * (1 - Math.exp(-rate * dt)));
 }
 
-/** Facing flips only past this horizontal gap, like the sprite renderer, to avoid flicker. */
+/**
+ * Facing flips only once the opponent is clearly behind: past this horizontal gap, and
+ * past this fraction of their distance (about 15 degrees behind straight up or down), so
+ * fighters stacked one above the other don't flip back and forth.
+ */
 const FACING_DEAD_ZONE = 2;
+const FACING_BEHIND = 0.26;
+/** A flip plays as a turn: the body swings round through facing the camera. */
+export const TURN_SECONDS = 0.2;
 /** Closer than this the direction to the opponent is noise, so aim holds. */
 const AIM_MIN_DISTANCE = 1.2;
 /** Turn rates (per second): the head leads, the body follows, attacks snap round. */
@@ -42,21 +49,22 @@ const BODY_TURN_RATE = 8;
 const ATTACK_TURN_RATE = 16;
 /**
  * Outside attacks the body only leans this far toward the opponent; the head turns the
- * rest of the way. Fully rolled bodies read as lying down in neutral.
+ * rest of the way. Fully rolled bodies read as lying down in neutral, but an opponent
+ * above or below is met diving or climbing.
  */
-const NEUTRAL_ROLL_LIMIT = Math.PI / 4;
-/** Lean into movement along the facing: full lean at this speed, up to this angle. */
-const LEAN_SPEED = 40;
-const MAX_LEAN = (18 * Math.PI) / 180;
+const NEUTRAL_ROLL_LIMIT = Math.PI / 3;
+/** Lean per unit of movement intent (1 is a full-speed walk), and the most intent counted. */
+const LEAN_PER_INTENT = (14 * Math.PI) / 180;
+const MAX_INTENT = 1.5;
 
 /**
  * Roll that leans the body into its movement: head forward when advancing, back when
- * retreating. `vx, vy` is the fighter's velocity.
+ * retreating. `ix, iy` is the movement intent, 1 at a full-speed walk (see sway.ts).
  */
-export function leanRoll(facing: number, roll: number, vx: number, vy: number): number {
+export function leanRoll(facing: number, roll: number, ix: number, iy: number): number {
   const sign = facing < 0 ? -1 : 1;
-  const along = sign * (vx * Math.cos(roll) + vy * Math.sin(roll));
-  return -sign * Math.max(-1, Math.min(1, along / LEAN_SPEED)) * MAX_LEAN;
+  const along = sign * (ix * Math.cos(roll) + iy * Math.sin(roll));
+  return -sign * Math.max(-MAX_INTENT, Math.min(MAX_INTENT, along)) * LEAN_PER_INTENT;
 }
 
 /**
@@ -72,6 +80,9 @@ export class FighterAim {
   /** Roll toward the opponent, before leaning into movement. */
   private aimTarget = 0;
   private lookTarget = 0;
+  /** The facing before the last flip, and time since it, while the turn plays. */
+  private turnFrom = 0;
+  private turnTime = Infinity;
 
   constructor(private readonly defaultFacing: number) {
     this.facing = defaultFacing;
@@ -82,19 +93,54 @@ export class FighterAim {
     return wrapAngle(this.look - this.roll);
   }
 
+  /** How far through the current turn, 1 when not turning. */
+  get turnProgress(): number {
+    return Math.min(1, this.turnTime / TURN_SECONDS);
+  }
+
+  /**
+   * The aim as drawn. A turn swings the body round through facing the camera: the first
+   * half still shows the old facing, mirrored back from the new aim, and the roll and
+   * head turn straighten toward the middle, where the mirror changes unseen. `yaw` scales
+   * the model's three-quarter turn: 1 side-on, 0 facing the camera. `steady` is 1 outside
+   * turns and 0 at their middle, for anything else that should straighten with them.
+   */
+  get shown(): { facing: number; roll: number; headTurn: number; yaw: number; steady: number } {
+    const progress = this.turnProgress;
+    if (progress >= 1) return { facing: this.facing, roll: this.roll, headTurn: this.headTurn, yaw: 1, steady: 1 };
+    const before = progress < 0.5 ? -1 : 1;
+    const steady = 1 - Math.sin(Math.PI * progress);
+    return {
+      facing: progress < 0.5 ? this.turnFrom : this.facing,
+      roll: before * this.roll * steady,
+      headTurn: before * this.headTurn * steady,
+      yaw: Math.abs(Math.cos(Math.PI * progress)),
+      steady,
+    };
+  }
+
   /**
    * `dx, dy` to the opponent; `thrust` is the current clip's thrust angle when it is an
-   * attack. `snap` jumps straight to the targets (first frame, rewinds). `vx, vy` is the
-   * fighter's own velocity, for leaning into movement.
+   * attack. `snap` jumps straight to the targets (first frame, rewinds). `ix, iy` is the
+   * fighter's movement intent, for leaning into movement.
    */
-  update(dx: number, dy: number, thrust: number | undefined, snap: boolean, dt: number, vx = 0, vy = 0): void {
-    if (snap) this.facing = this.defaultFacing;
-    // Facing only flips between attacks. Carrying the roll half a turn keeps the facing
-    // direction continuous; only the mirror changes.
-    if (thrust === undefined && Math.abs(dx) > FACING_DEAD_ZONE && Math.sign(dx) !== this.facing) {
-      this.facing = Math.sign(dx);
-      this.roll = wrapAngle(this.roll + Math.PI);
-      this.look = wrapAngle(this.look + Math.PI);
+  update(dx: number, dy: number, thrust: number | undefined, snap: boolean, dt: number, ix = 0, iy = 0): void {
+    if (snap) {
+      this.facing = this.defaultFacing;
+      this.turnTime = Infinity;
+    }
+    this.turnTime += dt;
+    // Attacks finish any turn at once, so the thrust aims from the new facing.
+    if (thrust !== undefined) this.turnTime = Infinity;
+    // Facing only flips between attacks and turns. The aim mirrors into the new facing;
+    // the turn hides the mirror (see `shown`).
+    const behind = -this.facing * dx;
+    if (thrust === undefined && this.turnProgress >= 1 && behind > Math.max(FACING_DEAD_ZONE, FACING_BEHIND * Math.hypot(dx, dy))) {
+      this.turnFrom = this.facing;
+      this.turnTime = snap ? Infinity : 0;
+      this.facing = -this.facing;
+      this.roll = -this.roll;
+      this.look = -this.look;
     }
     if (Math.hypot(dx, dy) > AIM_MIN_DISTANCE) {
       this.aimTarget = thrust === undefined
@@ -104,7 +150,7 @@ export class FighterAim {
       this.lookTarget = thrust === undefined ? wrapAngle(Math.atan2(this.facing * dy, this.facing * dx)) : this.aimTarget;
     }
     // Attacks aim exactly; otherwise the body leans into its movement.
-    const rollTarget = thrust === undefined ? this.aimTarget + leanRoll(this.facing, this.roll, vx, vy) : this.aimTarget;
+    const rollTarget = thrust === undefined ? this.aimTarget + leanRoll(this.facing, this.roll, ix, iy) : this.aimTarget;
     if (snap) {
       this.roll = rollTarget;
       this.look = this.lookTarget;

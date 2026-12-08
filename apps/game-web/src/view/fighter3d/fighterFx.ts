@@ -295,6 +295,74 @@ export class Ribbon {
   }
 }
 
+/**
+ * A thruster flame: a view-facing quad from a nozzle along a direction, hot and wide at
+ * the nozzle and tapering to a flickering tail. Additive.
+ */
+class Jet {
+  readonly mesh: THREE.Mesh;
+  private readonly basis = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
+
+  constructor(colour: Rgb) {
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    geometry.translate(0.5, 0, 0);
+    const material = new THREE.ShaderMaterial({
+      ...ADDITIVE,
+      side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Vector3(...colour) }, uOpacity: { value: 0 }, uHeat: { value: 0 }, uTime: { value: 0 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uHeat;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float along = vUv.x;
+          float across = abs(vUv.y * 2.0 - 1.0);
+          // Shock diamonds ripple down the flame; the edge wavers.
+          float ripple = 0.5 + 0.5 * sin(along * 26.0 - uTime * 48.0);
+          float width = mix(0.95, 0.12, pow(along, 0.8)) * (0.9 + 0.1 * ripple);
+          float body = 1.0 - smoothstep(width * 0.45, width, across);
+          float core = 1.0 - smoothstep(0.0, width * (0.3 + 0.25 * uHeat), across);
+          float fade = pow(1.0 - along, 1.4) * smoothstep(0.0, 0.06, along);
+          vec3 colour = mix(uColor, vec3(1.0, 0.97, 0.9), core * (0.55 + 0.45 * uHeat));
+          gl_FragColor = vec4(colour * body * fade * (0.75 + 0.25 * ripple) * uOpacity * 1.6, 1.0);
+        }`,
+    });
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.renderOrder = 10;
+    this.mesh.visible = false;
+  }
+
+  setColour(colour: Rgb): void {
+    ((this.mesh.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Vector3).set(...colour);
+  }
+
+  /** Lay the flame from `at` along `direction`, turned to face `viewPosition`. */
+  place(at: THREE.Vector3, direction: THREE.Vector3, length: number, width: number, opacity: number, heat: number, time: number, viewPosition: THREE.Vector3): void {
+    this.mesh.visible = opacity > 0.01 && length > 0.01;
+    if (!this.mesh.visible) return;
+    const { x, y, z } = this.basis;
+    x.copy(direction).normalize();
+    y.subVectors(viewPosition, at).cross(x).normalize();
+    z.crossVectors(x, y);
+    this.mesh.matrix.makeBasis(x.multiplyScalar(length), y.multiplyScalar(width), z).setPosition(at);
+    this.mesh.matrixWorldNeedsUpdate = true;
+    const uniforms = (this.mesh.material as THREE.ShaderMaterial).uniforms;
+    uniforms.uOpacity.value = Math.min(1, opacity);
+    uniforms.uHeat.value = heat;
+    uniforms.uTime.value = time;
+  }
+}
+
 /** Unscaled height of the diamond wall geometry; scaled to the fighter's height. */
 const WALL_HEIGHT = 1.7;
 
@@ -492,6 +560,12 @@ export class FighterFx {
   /** Thruster scale: 1 for a boost, larger for a super boost. Set by the match runtime. */
   boostScale = 1;
   /**
+   * How the fighter is moving under its own power, set by the match runtime each frame:
+   * travel direction in the arena plane, `move` (0..1, a full-speed walk is 1), and
+   * whether it is boosting or super boosting. Drives the thruster jet.
+   */
+  readonly drive = { direction: new THREE.Vector3(1, 0, 0), move: 0, boost: false, superBoost: false };
+  /**
    * Grows gameplay tells (wind-up, strikes, outcomes) when the camera is far out, so they
    * stay readable. Set by the match runtime; 1 at close range.
    */
@@ -503,6 +577,13 @@ export class FighterFx {
   private readonly eyeGlows = [glowSprite(0.9), glowSprite(0.9)];
   private readonly bladeGlow = glowSprite(0.85);
   private readonly backGlow = glowSprite(0);
+  private readonly jet: Jet;
+  /** Eased jet strength (0 off, about 0.3 walking, 1 boosting) and last frame's boost state. */
+  private jetLevel = 0;
+  private boosting = false;
+  /** Wind streaks left in the air while boosting, which the fighter rushes past. */
+  private readonly speedLines: { jet: Jet; at: THREE.Vector3; direction: THREE.Vector3; age: number; life: number; length: number }[] = [];
+  private speedLineClock = 0;
   private readonly lanceTrail: Ribbon;
   private readonly wingTrail: Ribbon;
   private readonly footTrails: Ribbon[];
@@ -537,6 +618,8 @@ export class FighterFx {
     this.wingTrail = new Ribbon(30, 0.55 * size, 0.7, main);
     this.footTrails = [new Ribbon(18, 0.34 * size, 0.3, ember), new Ribbon(18, 0.34 * size, 0.3, ember)];
     this.comet = new Ribbon(26, 1.2 * size, 0.5, hot);
+    this.jet = new Jet(main);
+    for (let i = 0; i < 8; i += 1) this.speedLines.push({ jet: new Jet(hot), at: new THREE.Vector3(), direction: new THREE.Vector3(), age: 1, life: 1, length: 1 });
     this.shield = energyField(style.guard === 'ember' ? 'ring' : 'disc', main);
     this.ash = style.ash ? new ParticleField(600, 'normal') : null;
     if (this.ash) this.group.add(this.ash.points);
@@ -544,7 +627,7 @@ export class FighterFx {
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
     this.group.name = 'fighter-fx';
     for (const sprite of [...this.eyeGlows, this.bladeGlow, this.backGlow]) this.group.add(sprite);
-    this.group.add(this.particles.points, this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.comet.mesh, this.shield, this.wall);
+    this.group.add(this.jet.mesh, ...this.speedLines.map((line) => line.jet.mesh), this.particles.points, this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.comet.mesh, this.shield, this.wall);
     for (let i = 0; i < 3; i += 1) {
       const sprite = glowSprite(0);
       sprite.visible = false;
@@ -579,6 +662,8 @@ export class FighterFx {
     this.wingTrail.setColour(main);
     for (const trail of this.footTrails) trail.setColour(ember);
     this.comet.setColour(hot);
+    this.jet.setColour(main);
+    for (const line of this.speedLines) line.jet.setColour(hot);
     for (const flash of this.flashes) (flash.sprite.material as THREE.SpriteMaterial).color.copy(css(hot));
     for (const field of [this.shield, this.wall]) ((field.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Vector3).set(...main);
     for (const wave of this.shockwaves) ((wave.mesh.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Vector3).set(...mixRgb(main, hot, 0.4));
@@ -766,6 +851,9 @@ export class FighterFx {
     this.exposureHold = 0;
     this.comet.clear();
     this.cometTime = 0;
+    this.jetLevel = 0;
+    this.boosting = false;
+    for (const line of this.speedLines) line.age = line.life;
     for (const flash of this.flashes) flash.age = flash.life;
     this.previousClip = '';
   }
@@ -854,11 +942,70 @@ export class FighterFx {
       if (Math.random() < 0.6) this.puffAsh(tip, shaft.clone().multiplyScalar(-random(1, 3)).add(jitter(0.6)), random(0.4, 0.7), random(0.5, 0.8));
     }
 
+    // Thrusters: a flame from the body's edge, pointing away from the travel, like a vernier
+    // firing on that side. It idles low while walking and burns long while boosting,
+    // white-hot on a super boost; a boost kicks off with a flash, a ring and a burst, and
+    // leaves wind streaks in the air.
+    const { drive } = this;
+    const boosting = drive.boost || drive.superBoost;
+    const exhaust = drive.direction.lengthSq() > 1e-6 ? drive.direction.clone().normalize().negate() : forward.clone().negate();
+    const back = this.anchor('fx_chest', new THREE.Vector3()).addScaledVector(exhaust, 0.8 * size);
+    const jetTarget = Math.max(boosting ? 1 : 0.45 * Math.min(1, drive.move), boost);
+    this.jetLevel += (jetTarget - this.jetLevel) * Math.min(1, dt * (jetTarget > this.jetLevel ? 30 : 8));
+    const power = drive.superBoost ? this.boostScale : 1;
+    if (boosting && !this.boosting) {
+      const kick = drive.superBoost ? 1.6 : 1;
+      this.flash(back, 3.4 * kick, 0.2);
+      this.shockwave(back, exhaust, 3.8 * kick, 0.32);
+      if (drive.superBoost) this.shockwave(back.clone().addScaledVector(exhaust, 1.5 * size), exhaust, 6.5, 0.45);
+      const side = new THREE.Vector3(-exhaust.y, exhaust.x, 0);
+      for (let i = 0; i < Math.round(28 * kick); i += 1) {
+        const angle = random(0, Math.PI * 2);
+        const spray = side.clone().multiplyScalar(Math.cos(angle)).add(SCREEN_NORMAL.clone().multiplyScalar(Math.sin(angle) * 0.6)).addScaledVector(exhaust, 0.8);
+        this.particles.emit(back, spray.multiplyScalar(random(10, 22) * kick), random(0.2, 0.4), random(0.45, 0.8), hot, main, 3.5);
+      }
+      this.ashBurst(back, 10, [3, 7]);
+      this.shake = Math.max(this.shake, drive.superBoost ? 0.3 : 0.15);
+      this.rimFlash = Math.max(this.rimFlash, 0.6);
+    }
+    this.boosting = boosting;
+    const level = this.jetLevel;
+    const roar = 0.86 + 0.14 * Math.sin(this.elapsed * 53) * Math.sin(this.elapsed * 29);
+    this.jet.place(back, exhaust, (0.9 + 4.4 * level) * power * roar * size, (0.6 + 0.6 * level) * Math.sqrt(power) * size,
+      0.5 + 0.8 * level, drive.superBoost ? 1 : level * 0.5, this.elapsed, viewPosition);
+    if (level > 0.05 && Math.random() < dt * 60 * Math.min(1, level * 1.5)) {
+      for (let i = 0; i < Math.max(1, Math.round(level * 4 * power)); i += 1) {
+        const plume = exhaust.clone().multiplyScalar(random(8, 16) * (0.5 + level) * power).add(jitter(1.5));
+        this.particles.emit(back, plume, random(0.15, 0.35), random(0.3, 0.6) * (0.6 + 0.6 * level) * Math.sqrt(power), hot, ember, 3);
+      }
+    }
+    this.speedLineClock -= dt;
+    if (boosting && this.speedLineClock <= 0) {
+      this.speedLineClock = drive.superBoost ? 0.022 : 0.04;
+      const line = this.speedLines.find((candidate) => candidate.age >= candidate.life) ?? this.speedLines[0];
+      const travelDirection = exhaust.clone().negate();
+      const offset = new THREE.Vector3(-travelDirection.y, travelDirection.x, 0).multiplyScalar(random(-2.2, 2.2) * size);
+      line.at.copy(this.anchor('fx_chest', new THREE.Vector3())).add(offset).addScaledVector(travelDirection, random(0.5, 3) * size).add(new THREE.Vector3(0, 0, random(-1, 1) * size));
+      line.direction.copy(exhaust);
+      line.age = 0;
+      line.life = random(0.16, 0.26);
+      line.length = random(2.5, 4.5) * size * power;
+    }
+    for (const line of this.speedLines) {
+      if (line.age >= line.life) {
+        line.jet.mesh.visible = false;
+        continue;
+      }
+      line.age += dt;
+      const t = Math.min(1, line.age / line.life);
+      line.jet.place(line.at, line.direction, line.length * (0.6 + 0.4 * t), 0.14 * size, 0.55 * Math.sin(Math.PI * t), 1, this.elapsed, viewPosition);
+    }
+
     // Wing lift, glide and tumble: a trail off the leading feather and loose sparks.
     const wingTip = this.anchor('fx_wing_tip', new THREE.Vector3());
     const lift = strength.lift ?? 0;
     const trail = Math.max(strength.trail ?? 0, lift, boost, tumble * 0.6);
-    const travel = forward.clone().multiplyScalar(-(boost > 0.2 ? 16 : 7) * size);
+    const travel = exhaust.clone().multiplyScalar((boost > 0.2 || boosting ? 16 : 7) * size);
     this.wingTrail.update(dt, wingTip, trail > 0.2, viewPosition, trail, travel);
     if (lift > 0.2) {
       for (let i = 0; i < 2; i += 1) {
@@ -870,24 +1017,23 @@ export class FighterFx {
       this.particles.emit(wingTip, forward.clone().multiplyScalar(-random(1, 3)).add(jitter(0.8)), random(0.5, 0.9), random(0.2, 0.35), hot, main, 1.2);
     }
 
-    // Boost: a thruster plume from the back, foot streaks and buffeting sparks.
-    const back = this.anchor('fx_back', new THREE.Vector3());
+    // Boost: a glow at the nozzle, foot streaks and buffeting sparks.
+    const thrusting = Math.max(boost, boosting ? 1 : 0);
     this.backGlow.position.copy(back);
-    this.backGlow.scale.setScalar(2.4 * boost * flicker * this.boostScale * size);
-    (this.backGlow.material as THREE.SpriteMaterial).opacity = 0.75 * boost;
+    this.backGlow.scale.setScalar((0.9 * level + 1.8 * thrusting) * flicker * power * size);
+    (this.backGlow.material as THREE.SpriteMaterial).opacity = 0.4 * level + 0.45 * thrusting;
     for (const [i, footTrail] of this.footTrails.entries()) {
       // Full strength when boosting, faint in a glide so motion still reads when the
       // far-side wingtip trail is hidden behind the body.
-      const streak = Math.max(boost, (strength.trail ?? 0) * 0.45);
+      const streak = Math.max(thrusting, (strength.trail ?? 0) * 0.45);
       footTrail.update(dt, this.anchor(i === 0 ? 'fx_foot_l' : 'fx_foot_r', new THREE.Vector3()), streak > 0.1, viewPosition, streak, travel);
     }
-    if (boost > 0.2 && this.ash && Math.random() < 0.7) {
-      this.puffAsh(back.clone().add(jitter(0.3 * size)), forward.clone().multiplyScalar(-random(2, 5)).add(jitter(0.8)), random(0.6, 1.0), random(0.8, 1.4));
+    if (thrusting > 0.2 && this.ash && Math.random() < 0.7) {
+      this.puffAsh(back.clone().add(jitter(0.3 * size)), exhaust.clone().multiplyScalar(random(2, 5)).add(jitter(0.8)), random(0.6, 1.0), random(0.8, 1.4));
     }
-    if (boost > 0.2) {
-      const power = this.boostScale;
+    if (thrusting > 0.2) {
       for (let i = 0; i < Math.round(5 * power); i += 1) {
-        const plume = forward.clone().multiplyScalar(-random(10, 18) * power).addScaledVector(up, random(-1, 2)).add(jitter(1.5));
+        const plume = exhaust.clone().multiplyScalar(random(10, 18) * power).addScaledVector(up, random(-1, 2)).add(jitter(1.5));
         this.particles.emit(back, plume, random(0.2, 0.4), random(0.5, 0.95) * Math.sqrt(power), hot, ember, 3);
       }
     }

@@ -8,6 +8,7 @@ import { FIGHTER_CENTRE_HEIGHT, FighterRig, loadFighterAsset, type FighterAsset 
 import { fighterView } from './lighting';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './outcomes';
 import { resolveFighterPalette, type FighterPalette } from './palettes';
+import { MotionSway, WALK_SPEED } from './sway';
 
 // Match runtime for one rigged fighter, driven purely by render snapshots so rollback
 // rewinds and replay review land on the same pose. Loaded lazily by characterVisual.ts.
@@ -64,6 +65,7 @@ class MatchFighter implements RiggedFighterRuntime {
   private readonly viewPosition = new THREE.Vector3();
   private readonly glowColour: THREE.Color;
   private readonly aim: FighterAim;
+  private readonly sway = new MotionSway();
   private lastGameTime: number | null = null;
   private previous: OutcomeFrame | null = null;
   /** Hit-stop: the pose held until `until`, then thawed back into the live clip. */
@@ -110,13 +112,25 @@ class MatchFighter implements RiggedFighterRuntime {
       this.velocity.set(0, 0);
     }
     this.trackVelocity(own, dt);
+    // Moving under its own power, the body leans and sways into the movement and the
+    // thrusters fire; otherwise the clip owns the body.
+    const free = own.presentationAction === 'idle' || own.presentationAction === 'boost';
+    const { aim, rig, sway, velocity } = this;
+    sway.update(velocity.x, velocity.y, free, dt, snap);
     // Face the opponent wherever they are; attacks aim the lance's thrust at them.
-    const { aim, rig } = this;
-    aim.update(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y, rig.thrustAngle(blend.current.clip), snap, dt, this.velocity.x, this.velocity.y);
-    rig.setFacing(aim.facing);
-    rig.setRoll(aim.roll);
-    rig.setHeadTurn(aim.headTurn);
+    aim.update(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y, rig.thrustAngle(blend.current.clip), snap, dt, sway.intent.x, sway.intent.y);
+    const shown = aim.shown;
+    rig.setFacing(shown.facing, 'mirror', shown.yaw);
+    rig.setRoll(shown.roll);
+    rig.setHeadTurn(shown.headTurn);
+    const { intent } = sway;
+    rig.setSway((intent.x * rig.forward.x + intent.y * rig.forward.y) * shown.steady, (intent.x * rig.up.x + intent.y * rig.up.y) * shown.steady);
     this.poseWithHitStop(blend, gameTime);
+    const { drive } = rig.fx;
+    drive.direction.set(velocity.x, velocity.y, 0);
+    drive.move = free ? Math.min(1, velocity.length() / WALK_SPEED) : 0;
+    drive.boost = own.boostActive;
+    drive.superBoost = own.superBoost > 0;
     rig.fx.boostScale = own.superBoost > 0 ? 1.7 : 1;
     const viewScale = THREE.MathUtils.clamp(fighterView.distance / VIEW_DISTANCE, 1, MAX_VIEW_SCALE);
     rig.setViewScale(viewScale);

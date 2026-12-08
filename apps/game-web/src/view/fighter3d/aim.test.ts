@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FighterAim, approachAngle, bodyRoll, leanRoll, thrustRoll, wrapAngle } from './aim';
+import { FighterAim, TURN_SECONDS, approachAngle, bodyRoll, leanRoll, thrustRoll, wrapAngle } from './aim';
 
 const deg = (radians: number): number => (radians * 180) / Math.PI;
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
@@ -54,14 +54,38 @@ describe('fighter aiming', () => {
     expect(deg(aim.headTurn)).toBeCloseTo(0, 1);
   });
 
-  test('flipping sides keeps the facing direction continuous', () => {
+  test('flipping sides turns round through the camera instead of snapping', () => {
     const aim = new FighterAim(1);
     aim.update(3, 10, undefined, true, 0);
-    const before = facingAfterRoll(aim.facing, aim.roll);
-    aim.update(-3, 10, undefined, false, 1 / 60);
+    const startRoll = aim.roll;
+    aim.update(-4, 10, undefined, false, 1 / 60);
     expect(aim.facing).toBe(-1);
-    // The facing eases round from where it was rather than snapping half a turn.
-    expect(Math.abs(facingAfterRoll(aim.facing, aim.roll) - before)).toBeLessThan(20);
+    // Early in the turn the old facing still shows, barely turned.
+    let shown = aim.shown;
+    expect(shown.facing).toBe(1);
+    expect(shown.roll).toBeCloseTo(startRoll, 0);
+    expect(shown.yaw).toBeGreaterThan(0.9);
+    // Midway it faces the camera, straightened, as the mirror changes.
+    while (aim.turnProgress < 0.5) aim.update(-4, 10, undefined, false, 1 / 1000);
+    shown = aim.shown;
+    expect(shown.yaw).toBeLessThan(0.1);
+    expect(Math.abs(shown.roll)).toBeLessThan(0.05);
+    expect(shown.steady).toBeLessThan(0.05);
+    // Then it ends side-on, facing the new way.
+    for (let t = 0; t < TURN_SECONDS; t += 1 / 60) aim.update(-4, 10, undefined, false, 1 / 60);
+    shown = aim.shown;
+    expect(shown.facing).toBe(-1);
+    expect(shown.yaw).toBe(1);
+    expect(shown.steady).toBe(1);
+  });
+
+  test('stays facing an opponent stacked just behind, straight above or below', () => {
+    const aim = new FighterAim(1);
+    aim.update(3, 20, undefined, true, 0);
+    aim.update(-3, 20, undefined, false, 1 / 60);
+    expect(aim.facing).toBe(1);
+    aim.update(-8, 20, undefined, false, 1 / 60);
+    expect(aim.facing).toBe(-1);
   });
 
   test('holds the facing through an attack and aims the thrust instead', () => {
@@ -76,14 +100,16 @@ describe('fighter aiming', () => {
   test('leans only part way in neutral and lets the head look the rest', () => {
     const aim = new FighterAim(1);
     aim.update(1.5, 20, undefined, true, 0);
-    expect(deg(aim.roll)).toBeCloseTo(45);
+    expect(deg(aim.roll)).toBeCloseTo(60);
     expect(deg(aim.look)).toBeGreaterThan(80);
   });
 
   test('leans into movement: forward when advancing, back when retreating', () => {
-    expect(deg(leanRoll(1, 0, 40, 0))).toBeCloseTo(-18);
-    expect(deg(leanRoll(1, 0, -40, 0))).toBeCloseTo(18);
-    expect(deg(leanRoll(-1, 0, -40, 0))).toBeCloseTo(18);
-    expect(leanRoll(1, 0, 0, 30)).toBeCloseTo(0);
+    expect(deg(leanRoll(1, 0, 1, 0))).toBeCloseTo(-14);
+    expect(deg(leanRoll(1, 0, -1, 0))).toBeCloseTo(14);
+    expect(deg(leanRoll(-1, 0, -1, 0))).toBeCloseTo(14);
+    expect(leanRoll(1, 0, 0, 1)).toBeCloseTo(0);
+    // Boosts lean further, up to a limit.
+    expect(deg(leanRoll(1, 0, 3, 0))).toBeCloseTo(-21);
   });
 });

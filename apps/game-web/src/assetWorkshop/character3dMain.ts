@@ -169,9 +169,10 @@ function animate(now: number): void {
     const self = fighter.rig.root.position;
     const other = fighters[1 - index].rig.root.position;
     fighter.aim.update(other.x - self.x, other.y - self.y, fighter.rig.thrustAngle(current.clip), firstFrame, scaled);
-    fighter.rig.setFacing(fighter.aim.facing, fighter.mode);
-    fighter.rig.setRoll(fighter.aim.roll);
-    fighter.rig.setHeadTurn(fighter.aim.headTurn);
+    const shown = fighter.aim.shown;
+    fighter.rig.setFacing(shown.facing, fighter.mode, shown.yaw);
+    fighter.rig.setRoll(shown.roll);
+    fighter.rig.setHeadTurn(shown.headTurn);
     fighter.rig.pose(current, fighter.previous, fighter.fade);
     fighter.rig.fx.setVisible(effects);
     if (effects) fighter.rig.updateEffects(scaled, current, context.camera.position, fighter.glow);

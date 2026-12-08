@@ -26,6 +26,22 @@ const LOOK_BONES: ReadonlyArray<readonly [string, number]> = [['neck', 0.4], ['h
 export const HEAD_TURN_LIMIT = THREE.MathUtils.degToRad(50);
 /** Same three-quarter turn the sprites were drawn in: facing right, chest toward camera. */
 const FACING_DEGREES = 62;
+/**
+ * Secondary motion (see sway.ts): degrees each bone turns about the view axis, toward the
+ * facing positive, per unit of movement intent along the facing, and per unit rising and
+ * falling. Moving forward the body bends in and legs, feet and the free arm trail;
+ * climbing the legs hang straight, diving they tuck; wings sweep back.
+ */
+const SWAY_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
+  ['spine', -4, 0, 0], ['chest', -5, 2, 0],
+  ['thigh.L', -10, -5, 9], ['thigh.R', -12, -6, 11],
+  ['shin.L', -5, 5, -14], ['shin.R', -6, 6, -16],
+  ['foot.L', -8, -6, 4], ['foot.R', -8, -6, 4],
+  ['upper_arm.L', -9, -4, 6], ['upper_arm.R', -9, -4, 6],
+  ['wing_root', 8, 4, -6], ['wing_root.L', 8, 4, -6], ['wing_root.R', 8, 4, -6],
+];
+/** Bones that hold a weapon stay out of the sway, by character. */
+const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R'] };
 const FLASH_COLOUR = new THREE.Color('#ffb020');
 const PATH_INDEX: Record<TrackPath, number> = { translation: 0, rotation: 1, scale: 2 };
 
@@ -125,9 +141,15 @@ export class FighterRig {
   /** Per attack clip: the lance's angle at impact, measured from the facing direction. */
   private readonly thrustAngles = new Map<string, number>();
   private facingSign = 1;
+  /** -1 when a 'turn' facing points the model left by yaw, flipping its body-relative turns. */
+  private turnSign = 1;
   private roll = 0;
   private headTurn = 0;
   private readonly lookBones: { node: THREE.Object3D; rest: THREE.Quaternion; share: number }[];
+  private readonly swayBones: { node: THREE.Object3D; rest: THREE.Quaternion; along: number; rise: number; fall: number }[];
+  /** Movement intent along the facing and up the body, from setSway. */
+  private swayAlong = 0;
+  private swayRise = 0;
   private readonly lookAxis = { relative: new THREE.Matrix4(), rotation: new THREE.Quaternion(), axis: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3(), position: new THREE.Vector3() };
 
   constructor(private readonly asset: FighterAsset, palette: FighterPalette) {
@@ -148,6 +170,12 @@ export class FighterRig {
     this.lookBones = LOOK_BONES.flatMap(([name, share]) => {
       const index = data.nodes.findIndex((node) => node.name === name);
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), share }];
+    });
+    const excluded = new Set(SWAY_EXCLUDED[asset.characterId] ?? []);
+    this.swayBones = SWAY_BONES.flatMap(([name, along, rise, fall]) => {
+      const index = excluded.has(name) ? -1 : data.nodes.findIndex((node) => node.name === name);
+      const toRadians = THREE.MathUtils.degToRad;
+      return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), along: toRadians(along), rise: toRadians(rise), fall: toRadians(fall) }];
     });
     this.materials = new FighterMaterials(palette, this.boneMatrices);
     // Skinned primitives sit on sibling nodes under the armature with no transform of
@@ -221,14 +249,28 @@ export class FighterRig {
     return clip ? 1 + Math.round((clip.end - clip.start) * CLIP_FPS) : 1;
   }
 
-  setFacing(facing: number, mode: FacingMode = 'mirror'): void {
+  /**
+   * `yaw` scales the three-quarter turn, from 1 (side-on) to 0 (facing the camera), for
+   * turning round (see FighterAim.shown).
+   */
+  setFacing(facing: number, mode: FacingMode = 'mirror', yaw = 1): void {
     // Mirroring keeps the wing on the far side like the flipped sprites; turning shows
     // the true other side, with the wing toward the camera.
     const left = facing < 0;
-    this.model.rotation.y = THREE.MathUtils.degToRad(left && mode === 'turn' ? -FACING_DEGREES : FACING_DEGREES);
+    this.model.rotation.y = THREE.MathUtils.degToRad((left && mode === 'turn' ? -FACING_DEGREES : FACING_DEGREES) * yaw);
     this.facingGroup.scale.set(left && mode === 'mirror' ? -1 : 1, 1, 1);
     this.facingSign = left ? -1 : 1;
+    this.turnSign = left && mode === 'turn' ? -1 : 1;
     this.updateAim();
+  }
+
+  /**
+   * Secondary motion on top of the clip: `along` is movement intent along the facing
+   * (positive forward), `rise` up the body; 1 is a full-speed walk (see sway.ts).
+   */
+  setSway(along: number, rise: number): void {
+    this.swayAlong = along;
+    this.swayRise = rise;
   }
 
   /** Roll the whole fighter about its middle, in the arena plane (see aim.ts). */
@@ -269,9 +311,10 @@ export class FighterRig {
     const { v, q } = sampled;
     const fromVector = new THREE.Vector3();
     const fromQuaternion = new THREE.Quaternion();
-    // The head turn is layered on each frame, so start these bones from rest in case a
-    // clip has no track of its own for them.
+    // The head turn and sway are layered on each frame, so start these bones from rest in
+    // case a clip has no track of its own for them.
     for (const bone of this.lookBones) bone.node.quaternion.copy(bone.rest);
+    for (const bone of this.swayBones) bone.node.quaternion.copy(bone.rest);
     for (const track of clip.tracks) {
       const node = this.nodes[track.node];
       sampleTrack(track, time, v, q);
@@ -282,7 +325,7 @@ export class FighterRig {
       else node.scale.copy(other ? fromVector.lerp(v, blend) : v);
     }
     this.root.updateMatrixWorld(true);
-    if (this.headTurn !== 0) this.turnHead();
+    if (this.headTurn !== 0 || this.swayAlong !== 0 || this.swayRise !== 0) this.turnInView();
     // Skinning palette in the skinned meshes' space: joint world * inverse bind.
     const toSkinSpace = this.temp.copy(this.skinSpace.matrixWorld).invert();
     const { joints, inverseBind } = this.asset.data;
@@ -291,20 +334,29 @@ export class FighterRig {
     }
   }
 
-  /** Rotate the look bones about the view axis, given in each bone's parent space. */
-  private turnHead(): void {
+  /**
+   * Layer the head turn and sway: rotate bones about the view axis, given in each bone's
+   * parent space. Every turn is about the same axis, so a parent's turn leaves its
+   * children's axes unchanged and no matrix update is needed until the end.
+   */
+  private turnInView(): void {
     const { relative, rotation, axis, turn, scale, position } = this.lookAxis;
-    // Under the mirror the same screen turn is the opposite rotation in model space.
-    const angle = this.headTurn * Math.sign(this.facingGroup.scale.x);
     const toFacing = this.temp.copy(this.facingGroup.matrixWorld).invert();
-    for (const bone of this.lookBones) {
-      // The axis is unchanged by turns about itself, so the neck's turn needs no matrix
-      // update before the head's axis is found.
-      relative.multiplyMatrices(toFacing, bone.node.parent!.matrixWorld).decompose(position, rotation, scale);
+    const rotate = (node: THREE.Object3D, angle: number): void => {
+      if (angle === 0) return;
+      relative.multiplyMatrices(toFacing, node.parent!.matrixWorld).decompose(position, rotation, scale);
       axis.set(0, 0, 1).applyQuaternion(rotation.invert());
-      bone.node.quaternion.premultiply(turn.setFromAxisAngle(axis, angle * bone.share));
+      node.quaternion.premultiply(turn.setFromAxisAngle(axis, angle));
+    };
+    // Under the mirror the same screen turn is the opposite rotation in model space.
+    const headAngle = this.headTurn * Math.sign(this.facingGroup.scale.x);
+    for (const bone of this.lookBones) rotate(bone.node, headAngle * bone.share);
+    // Sway is relative to the body, so it mirrors with it.
+    const vertical = Math.abs(this.swayRise);
+    for (const bone of this.swayBones) {
+      rotate(bone.node, this.turnSign * (bone.along * this.swayAlong + (this.swayRise > 0 ? bone.rise : bone.fall) * vertical));
     }
-    this.lookBones[0]?.node.updateMatrixWorld(true);
+    this.model.updateMatrixWorld(true);
   }
 
   /** Effects and lighting after posing. Effects live in `fx.group`, in world space. */
