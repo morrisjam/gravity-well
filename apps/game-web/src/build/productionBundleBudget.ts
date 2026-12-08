@@ -12,25 +12,17 @@ export interface ProductionBundleLimits {
 }
 
 export const DEFAULT_PRODUCTION_BUNDLE_LIMITS: ProductionBundleLimits = {
-  // Alpha runtime persistence, support diagnostics, and Steam release identity add
-  // entry-point coordination while their heavier implementations remain lazy.
-  // Raised for the well hazard experiment: five tuning knobs plus a balance
-  // profile live in the entry (sanitiser, fingerprints, profile content).
-  // Raised again for the AI neutral game (spacing, feints, whiff punishes and
-  // resource play), which lives in the AI controller in the entry. Loading the
-  // controller lazily when an AI match starts would win this back and more.
-  // Raised again (stopgap) for the AI's super boost maneuvers (flow-v29).
-  maxInitialJavaScriptBytes: 1_152_000,
-  // Raised for the animated character presentation clips (multi-frame atlas
-  // definitions live in the entry via the presentation registry), and again for
-  // the AI's short-launch chase, and its super boost maneuvers.
-  maxInitialJavaScriptGzipBytes: 310_000,
-  // Entry raised for the luminous vortex V8 procedural shader, which replaces
-  // the authored wormhole GLB download outright, and again (stopgap) for the AI's
-  // short-launch chase and its super boost maneuvers. The AI controller is about 56 KB
-  // of the entry; loading it lazily when an AI match starts is the real fix.
-  maxEntryChunkBytes: 498_000,
-  maxJavaScriptChunkBytes: 510_000,
+  // Development headroom (2026-12-08): about 10% above the build at that date
+  // (initial 1,150,900 bytes, gzip 309,457, entry 496,832), so the check trips on an
+  // accidental jump, such as three.js examples landing in the always-loaded chunk
+  // (about 51 KB), or on sustained growth, not on each routine feature. Tighten it
+  // again before a web release. The AI controller (about 56 KB of the entry) can move
+  // to a lazy chunk loaded when an AI match starts, once its constants and sanitisers
+  // are split out.
+  maxInitialJavaScriptBytes: 1_270_000,
+  maxInitialJavaScriptGzipBytes: 340_000,
+  maxEntryChunkBytes: 550_000,
+  maxJavaScriptChunkBytes: 560_000,
 };
 
 export const REQUIRED_LAZY_CHUNK_PREFIXES = [
