@@ -13,7 +13,7 @@ describe('geometric indicators with rigged 3D fighters', () => {
     const context = { playerIndicators: { P1: createPlayerIndicatorSet(scene), P2: createPlayerIndicatorSet(scene) } };
     const snapshot = getRenderSnapshot(createInitialState());
     snapshot.players.P1.characterId = 'vanguard';
-    snapshot.players.P2.characterId = 'duelist';
+    snapshot.players.P2.characterId = 'ace';
     for (const player of [snapshot.players.P1, snapshot.players.P2]) {
       player.presentationAction = 'launch';
       player.presentationPhase = 'startup';
@@ -26,7 +26,7 @@ describe('geometric indicators with rigged 3D fighters', () => {
     setFighterRendererPreference('3d');
     updatePlayerIndicators(context, snapshot);
     expect(Object.values(context.playerIndicators.P1).some((indicator) => indicator.visible)).toBe(false);
-    // Duelist has no rig yet, so it keeps its geometric read.
+    // Ace has no rig yet, so it keeps its geometric read.
     expect(context.playerIndicators.P2.launch.visible).toBe(true);
   });
 });

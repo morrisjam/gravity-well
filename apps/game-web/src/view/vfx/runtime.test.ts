@@ -91,9 +91,9 @@ describe('combat VFX runtime', () => {
       expect(runtime.active).toHaveLength(0);
       expect(audioCue).toHaveBeenCalledTimes(2);
 
-      // Duelist has no rig yet, so it keeps the shared effects.
+      // Ace has no rig yet, so it keeps the shared effects.
       emitCombatVfxEvents(runtime, [
-        { type: 'boost', playerId: 'P2', characterId: 'duelist', position: { x: 0, y: 0 }, direction: { x: 1, y: 0 } },
+        { type: 'boost', playerId: 'P2', characterId: 'ace', position: { x: 0, y: 0 }, direction: { x: 1, y: 0 } },
       ], 0);
       expect(runtime.active.length).toBeGreaterThan(0);
       expect(runtime.active.every((effect) => effect.playerId === undefined || effect.playerId === 'P2')).toBe(true);
