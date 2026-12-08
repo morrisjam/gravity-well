@@ -4,6 +4,7 @@ import type {
   AudioDiagnostics,
   AudioEvent,
   AudioEventType,
+  AudioLoopRequest,
   AudioRoute,
   AudioRouteTable,
   AudioSampleLibrary,
@@ -77,13 +78,62 @@ const DEFAULT_ROUTE_TABLE: Record<AudioEventType, AudioRoute> = {
     bus: 'voice',
     cue: { waveform: 'triangle', frequencyHz: 300, durationSeconds: 0.14, gain: 0.013 },
   },
+  // Stand-ins for the sampled sounds (soundLibrary.ts) until they load.
+  'voice.announcer': {
+    bus: 'voice',
+    cue: { waveform: 'triangle', frequencyHz: 300, durationSeconds: 0.1, gain: 0.01 },
+  },
+  'combat.launch_swing': {
+    bus: 'sfx',
+    cue: { waveform: 'triangle', frequencyHz: 300, durationSeconds: 0.06, gain: 0.01 },
+  },
+  'round.countdown': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 660, durationSeconds: 0.08, gain: 0.02 },
+  },
+  'round.engage': {
+    bus: 'sfx',
+    cue: { waveform: 'triangle', frequencyHz: 880, durationSeconds: 0.18, gain: 0.024 },
+  },
+  'round.win': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 520, durationSeconds: 0.25, gain: 0.02 },
+  },
+  'well.fall': {
+    bus: 'sfx',
+    cue: { waveform: 'sawtooth', frequencyHz: 120, durationSeconds: 0.3, gain: 0.015 },
+  },
+  'well.flash': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 90, durationSeconds: 0.4, gain: 0.03 },
+  },
+  'stage.lightning': {
+    bus: 'sfx',
+    cue: { waveform: 'square', frequencyHz: 70, durationSeconds: 0.05, gain: 0.008 },
+  },
+  'ui.move': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 880, durationSeconds: 0.03, gain: 0.008 },
+  },
+  'ui.select': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 1040, durationSeconds: 0.05, gain: 0.012 },
+  },
+  'ui.back': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 520, durationSeconds: 0.05, gain: 0.01 },
+  },
 };
+
+/** The tone routes for every event; layer sampled routes over these (soundLibrary.ts). */
+export const TONE_ROUTE_TABLE: Readonly<Record<AudioEventType, AudioRoute>> = DEFAULT_ROUTE_TABLE;
 
 type MissingEventPolicy = 'warn' | 'throw';
 
 export interface AudioEventSink {
   play(event: AudioEvent, route: AudioRoute): void;
   setBusVolume(bus: AudioBusId, volume: number): void;
+  setLoop?(key: string, request: AudioLoopRequest | null): void;
   preload?(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult>;
   unlock?(): Promise<boolean>;
   getDiagnostics?(): AudioSinkDiagnostics;
@@ -105,6 +155,8 @@ export interface AudioSystemOptions {
 
 export interface AudioSystem {
   emit(event: AudioEvent): void;
+  /** Hold a looping sample at a level by key, every frame; null releases it (AudioLoopRequest). */
+  setLoop(key: string, request: AudioLoopRequest | null): void;
   preloadSamples(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult>;
   unlock(): Promise<boolean>;
   setBusVolume(bus: AudioBusId, volume: number): void;
@@ -145,6 +197,15 @@ class DeferredWebAudioEventSink implements AudioEventSink {
   setBusVolume(bus: AudioBusId, volume: number): void {
     this.busVolumes[bus] = volume;
     this.sink?.setBusVolume(bus, volume);
+  }
+
+  setLoop(key: string, request: AudioLoopRequest | null): void {
+    // Called every frame: only once the sink exists, though asking starts loading it.
+    if (this.sink) {
+      this.sink.setLoop?.(key, request);
+    } else if (request) {
+      void this.getSink();
+    }
   }
 
   async preload(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult> {
@@ -280,6 +341,9 @@ export function createAudioSystem(options?: AudioSystemOptions): AudioSystem {
     },
     setBusVolume(bus: AudioBusId, volume: number): void {
       sink.setBusVolume(bus, volume);
+    },
+    setLoop(key: string, request: AudioLoopRequest | null): void {
+      sink.setLoop?.(key, request);
     },
     getDiagnostics(): AudioDiagnostics {
       return {

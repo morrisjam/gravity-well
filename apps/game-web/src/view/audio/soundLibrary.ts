@@ -1,0 +1,143 @@
+import type { AudioRoute, AudioSampleDefinitionV1, AudioSampleLibrary, AudioSampleVariantV1 } from './types';
+import { AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION } from './types';
+
+// Gravity Well's sound: first-pass effects and the announcer, from ElevenLabs on 2026-12-08.
+//
+// Effects (Sound Effects; prompts, takes and costs in art/review/sfx/PROVENANCE.md): each
+// sound's takes are variants, picked at random without repeating. Each take carries a trim
+// so its sound plays at the loudness of its role (measured over its active part): big hits
+// around -16 to -19 dBFS, wind-ups and boosts -20 to -24, beds and distant crackle -27 to
+// -31, menu blips -24 to -27.
+//
+// Announcer ("cockpit robot", James's pick: the designed Cockpit AI voice blended with the
+// robot effect; art/review/announcer/ai/PROVENANCE.md): one variant per line, about -16 dBFS,
+// on the dialogue bus.
+//
+// The trims come from those measurements; re-measure when replacing a take.
+
+const SFX_ROOT = '/assets/audio/sfx';
+
+function take(name: string, gain: number): AudioSampleVariantV1 {
+  return { id: name.slice(name.lastIndexOf('_') + 1), sources: [{ src: `${SFX_ROOT}/${name}.mp3`, mimeType: 'audio/mpeg' }], gain };
+}
+
+function sample(
+  id: string,
+  variants: AudioSampleVariantV1[],
+  maxConcurrent: number,
+  overflowPolicy: AudioSampleDefinitionV1['overflowPolicy'],
+): AudioSampleDefinitionV1 {
+  return { id, variants, maxConcurrent, overflowPolicy };
+}
+
+const ANNOUNCER_ROOT = '/assets/audio/announcer';
+
+function line(name: AnnouncerLine, gain: number): AudioSampleVariantV1 {
+  return { id: name, sources: [{ src: `${ANNOUNCER_ROOT}/${name}.mp3`, mimeType: 'audio/mpeg' }], gain };
+}
+
+/** The announcer's lines, played as variants of one sample so a new call cuts the last. */
+export type AnnouncerLine =
+  | 'round_1' | 'round_2' | 'final_round' | 'engage'
+  | 'launch' | 'dunk' | 'parry' | 'break' | 'clash'
+  | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'lost_to_the_well';
+
+export const SOUND_LIBRARY: AudioSampleLibrary = {
+  schemaVersion: AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION,
+  samples: [
+  // Lance or claw wind-up whoosh, under the hit.
+  sample('launch_swing', [take('launch_swing_1', 0.966), take('launch_swing_2', 0.653), take('launch_swing_3', 0.759)], 4, 'steal-oldest'),
+  // A launch connecting.
+  sample('launch_hit', [take('launch_hit_1', 1.109), take('launch_hit_2', 1.462), take('launch_hit_3', 0.871)], 3, 'steal-oldest'),
+  // A dunk connecting: the biggest hit.
+  sample('dunk_slam', [take('dunk_slam_1', 1.216), take('dunk_slam_2', 0.881), take('dunk_slam_3', 1.012)], 2, 'steal-oldest'),
+  // Crystalline deflect.
+  sample('parry', [take('parry_1', 1.758), take('parry_2', 1.679), take('parry_3', 1.047)], 2, 'steal-oldest'),
+  // Two attacks colliding.
+  sample('clash', [take('clash_1', 1.047), take('clash_2', 0.955), take('clash_3', 1.059)], 2, 'steal-oldest'),
+  // Bursting out of a launch.
+  sample('break', [take('break_1', 1.216), take('break_2', 1.274)], 2, 'steal-oldest'),
+  // Energy barrier or dash.
+  sample('special', [take('special_1', 0.804), take('special_2', 0.631)], 2, 'steal-oldest'),
+  // Energy bolt fired.
+  sample('projectile_fire', [take('projectile_fire_1', 0.447), take('projectile_fire_2', 0.394)], 3, 'steal-oldest'),
+  // Thruster ignition.
+  sample('boost', [take('boost_1', 0.575), take('boost_2', 0.422), take('boost_3', 0.610)], 2, 'steal-oldest'),
+  // Afterburner ignition and roar.
+  sample('super_boost', [take('super_boost_1', 0.457), take('super_boost_2', 0.519)], 2, 'steal-oldest'),
+  // Steady thruster hum, looped per fighter at its thrust.
+  sample('thruster_loop', [take('thruster_loop_1', 0.237)], 1, 'steal-oldest'),
+  // The loser plunging, played as both takes layered: 1 the bright whoosh, 2 the deep drop.
+  sample('well_fall', [take('well_fall_1', 0.933), take('well_fall_2', 0.226)], 2, 'steal-oldest'),
+  // Sub boom and shimmer as the loser is lost.
+  sample('well_flash', [take('well_flash_1', 1.216), take('well_flash_2', 1.318)], 1, 'steal-oldest'),
+  // Low cosmic drone, looped under everything.
+  sample('vortex_ambience', [take('vortex_ambience_1', 0.260)], 1, 'steal-oldest'),
+  // Distant discharge in the vortex.
+  sample('lightning_crackle', [take('lightning_crackle_1', 0.407), take('lightning_crackle_2', 0.417), take('lightning_crackle_3', 0.355)], 2, 'drop-new'),
+  // Round countdown pulse, pitched up for 3, 2, 1.
+  sample('countdown_tick', [take('countdown_tick_1', 0.422)], 2, 'steal-oldest'),
+  // Swell into impact as control unlocks.
+  sample('engage', [take('engage_1', 0.881), take('engage_2', 0.881)], 1, 'steal-oldest'),
+  // Synthetic stinger for the round result.
+  sample('round_win', [take('round_win_1', 1.035), take('round_win_2', 0.923)], 1, 'steal-oldest'),
+  // Menu selection moving.
+  sample('ui_move', [take('ui_move_1', 0.813), take('ui_move_2', 0.813)], 2, 'steal-oldest'),
+  // Menu confirm.
+  sample('ui_select', [take('ui_select_1', 0.288), take('ui_select_2', 0.442)], 2, 'steal-oldest'),
+  // Menu back.
+  sample('ui_back', [take('ui_back_1', 0.162)], 2, 'steal-oldest'),
+    {
+      id: 'announcer',
+      maxConcurrent: 1,
+      overflowPolicy: 'steal-oldest',
+      variants: [
+      line('round_1', 1.189),
+      line('round_2', 1.245),
+      line('final_round', 1.365),
+      line('engage', 1.303),
+      line('launch', 1.462),
+      line('dunk', 1.531),
+      line('parry', 1.514),
+      line('break', 1.905),
+      line('clash', 1.718),
+      line('perfect', 2.317),
+      line('vanguard_wins', 1.349),
+      line('hollow_wins', 1.479),
+      line('lost_to_the_well', 1.585),
+      ],
+    },
+  ],
+};
+
+/** Samples looped with AudioSystem.setLoop rather than played by event. */
+export const SOUND_LOOPS = { thruster: 'thruster_loop', ambience: 'vortex_ambience' } as const;
+
+const sfx = (sampleId: string): AudioRoute => ({ bus: 'sfx', sample: { sampleId } });
+
+/**
+ * Event routes to the samples, laid over the tone routes (system.ts), whose tones stand in
+ * while a sample loads. The fall's two layers are played as two events, one per take.
+ */
+export const SOUND_ROUTES = {
+  'voice.announcer': { bus: 'voice', sample: { sampleId: 'announcer' } },
+  'combat.launch_swing': sfx('launch_swing'),
+  'combat.launch': sfx('launch_hit'),
+  'combat.dunk': sfx('dunk_slam'),
+  'combat.parry': sfx('parry'),
+  'combat.clash': sfx('clash'),
+  'combat.break': sfx('break'),
+  'combat.special': sfx('special'),
+  'combat.projectile': sfx('projectile_fire'),
+  'combat.boost': sfx('boost'),
+  'combat.super_boost': sfx('super_boost'),
+  'round.countdown': sfx('countdown_tick'),
+  'round.engage': sfx('engage'),
+  'round.win': sfx('round_win'),
+  'well.fall': sfx('well_fall'),
+  'well.flash': sfx('well_flash'),
+  'stage.lightning': sfx('lightning_crackle'),
+  'ui.move': sfx('ui_move'),
+  'ui.select': sfx('ui_select'),
+  'ui.back': sfx('ui_back'),
+} as const;

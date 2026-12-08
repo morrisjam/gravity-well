@@ -1,6 +1,7 @@
 import {
   type AudioBusId,
   type AudioEvent,
+  type AudioLoopRequest,
   type AudioRoute,
   type AudioSampleDefinitionV1,
   type AudioSampleLibrary,
@@ -13,6 +14,7 @@ import {
 import {
   createAudioSampleLibraryIndex,
   orderAudioSampleSources,
+  pickAudioSampleVariant,
   selectAudioSampleVariant,
 } from './sampleLibrary';
 
@@ -25,6 +27,18 @@ const DEFAULT_BUS_VOLUMES: Record<AudioBusId, number> = {
 const DEFAULT_SAMPLE_CONCURRENCY = 4;
 const DEFAULT_GLOBAL_SAMPLE_CONCURRENCY = 32;
 const UNLOCK_EVENTS = ['pointerdown', 'keydown', 'touchend'] as const;
+/** Seconds a loop's level glides to a new value, and to fade out when released. */
+const LOOP_GLIDE_SECONDS = 0.08;
+const LOOP_RELEASE_SECONDS = 0.25;
+
+interface LoopVoice {
+  sampleId: string;
+  /** The looping take's trim (AudioSampleVariantV1.gain), applied under every level. */
+  trim: number;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  panner: StereoPannerNode;
+}
 
 type AudioFetch = (src: string) => Promise<Response>;
 
@@ -98,6 +112,10 @@ export class WebAudioEventSink {
   private readonly decodedVariants = new Map<string, AudioBuffer>();
   private readonly warnedFailures = new Set<string>();
   private readonly activeVoices: ActiveSampleVoice[] = [];
+  /** The take played last per sample, so a random pick can avoid repeating it. */
+  private readonly lastVariantBySample = new Map<string, string>();
+  /** Running loops by key (setLoop). */
+  private readonly loops = new Map<string, LoopVoice>();
   private readonly diagnostics: AudioSinkDiagnostics = {
     sampledPlays: 0,
     tonePlays: 0,
@@ -157,14 +175,18 @@ export class WebAudioEventSink {
     if (route.sample) {
       const definition = this.definitions.get(route.sample.sampleId);
       const variantId = event.sampleVariantId ?? route.sample.defaultVariantId;
+      // No take asked for: a random one, not the last one played.
       const variant = definition
-        ? selectAudioSampleVariant(definition, variantId)
+        ? variantId === undefined
+          ? pickAudioSampleVariant(definition, this.lastVariantBySample.get(definition.id) ?? null)
+          : selectAudioSampleVariant(definition, variantId)
         : null;
       if (definition && variant) {
         const variantKey = this.toVariantKey(definition.id, variant.id);
         const buffer = this.decodedVariants.get(variantKey);
         if (buffer) {
-          this.playSample(context, event, route, definition, buffer);
+          this.lastVariantBySample.set(definition.id, variant.id);
+          this.playSample(context, event, route, definition, buffer, variant.gain ?? 1);
           return;
         }
         void this.loadVariant(context, definition, variant).catch((error: unknown) => {
@@ -188,6 +210,76 @@ export class WebAudioEventSink {
     if (route.cue) {
       this.playTone(context, event, route.bus, route.cue);
     }
+  }
+
+  /**
+   * Hold, update or release a looping sample by key (AudioLoopRequest). The first take of the
+   * sample loops; a null request or a level of 0 fades it out and frees it.
+   */
+  setLoop(key: string, request: AudioLoopRequest | null): void {
+    if (this.disposed) {
+      return;
+    }
+    const context = this.context;
+    const existing = this.loops.get(key);
+    const level = request ? clamp(request.level, 0, 4) : 0;
+    if (!context || context.state !== 'running' || level <= 0.0005 || !request) {
+      if (existing && context) {
+        this.loops.delete(key);
+        const now = context.currentTime;
+        existing.gain.gain.setTargetAtTime(0, now, LOOP_RELEASE_SECONDS / 4);
+        try {
+          existing.source.stop(now + LOOP_RELEASE_SECONDS);
+        } catch {
+          // Already stopped.
+        }
+        existing.source.onended = () => {
+          existing.source.disconnect();
+          existing.gain.disconnect();
+          existing.panner.disconnect();
+        };
+      }
+      return;
+    }
+    const now = context.currentTime;
+    if (existing && existing.sampleId === request.sampleId) {
+      existing.gain.gain.setTargetAtTime(level * existing.trim, now, LOOP_GLIDE_SECONDS / 3);
+      existing.panner.pan.setTargetAtTime(clamp(request.pan ?? 0, -1, 1), now, LOOP_GLIDE_SECONDS / 3);
+      existing.source.playbackRate.setTargetAtTime(clamp(request.playbackRate ?? 1, 0.25, 4), now, LOOP_GLIDE_SECONDS / 3);
+      return;
+    }
+    if (existing) {
+      this.setLoop(key, null);
+    }
+    const definition = this.definitions.get(request.sampleId);
+    const variant = definition?.variants[0];
+    if (!definition || !variant) {
+      this.warnOnce(`loop:${request.sampleId}`, `[audio] Loop sample "${request.sampleId}" is not defined.`);
+      return;
+    }
+    const buffer = this.decodedVariants.get(this.toVariantKey(definition.id, variant.id));
+    if (!buffer) {
+      // Start once it has loaded; the caller sets the loop again every frame.
+      void this.loadVariant(context, definition, variant).catch((error: unknown) => {
+        this.reportLoadFailure(definition.id, variant.id, error);
+      });
+      return;
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.playbackRate.value = clamp(request.playbackRate ?? 1, 0.25, 4);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.setTargetAtTime(level * (variant.gain ?? 1), now, LOOP_GLIDE_SECONDS / 3);
+    const panner = context.createStereoPanner();
+    panner.pan.value = clamp(request.pan ?? 0, -1, 1);
+    source.connect(gain);
+    gain.connect(panner);
+    panner.connect(this.getBusTarget(context, request.bus));
+    // Start at a random point so two loops of the same sound don't phase against each other.
+    source.start(now, Math.random() * buffer.duration);
+    this.loops.set(key, { sampleId: definition.id, trim: variant.gain ?? 1, source, gain, panner });
   }
 
   async preload(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult> {
@@ -306,6 +398,14 @@ export class WebAudioEventSink {
     for (const voice of [...this.activeVoices]) {
       this.stopVoice(voice);
     }
+    for (const loop of this.loops.values()) {
+      try {
+        loop.source.stop();
+      } catch {
+        // Already stopped.
+      }
+    }
+    this.loops.clear();
     if (this.context) {
       void this.context.close().catch(() => undefined);
     }
@@ -350,7 +450,20 @@ export class WebAudioEventSink {
       }
       const masterGain = context.createGain();
       masterGain.gain.value = this.busVolumes.master;
-      masterGain.connect(context.destination);
+      // A limiter on the way out: hits, the announcer and the beds can land together and
+      // would otherwise sum past full scale and clip.
+      if (typeof context.createDynamicsCompressor === 'function') {
+        const limiter = context.createDynamicsCompressor();
+        limiter.threshold.value = -6;
+        limiter.knee.value = 4;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.002;
+        limiter.release.value = 0.2;
+        masterGain.connect(limiter);
+        limiter.connect(context.destination);
+      } else {
+        masterGain.connect(context.destination);
+      }
 
       const busGains: Partial<Record<AudioBusId, GainNode>> = {};
       for (const bus of ['music', 'sfx', 'voice'] as const) {
@@ -405,6 +518,7 @@ export class WebAudioEventSink {
     route: AudioRoute,
     definition: AudioSampleDefinitionV1,
     buffer: AudioBuffer,
+    variantGain = 1,
   ): void {
     const sampleLimit = definition.maxConcurrent ?? DEFAULT_SAMPLE_CONCURRENCY;
     const activeForSample = this.activeVoices.filter((voice) => voice.sampleId === definition.id);
@@ -426,9 +540,9 @@ export class WebAudioEventSink {
 
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = clamp(route.sample?.playbackRate ?? 1, 0.25, 4);
+    source.playbackRate.value = clamp((route.sample?.playbackRate ?? 1) * (event.playbackRate ?? 1), 0.25, 4);
     const gain = context.createGain();
-    gain.gain.value = clamp(route.sample?.gain ?? 1, 0, 4);
+    gain.gain.value = clamp((route.sample?.gain ?? 1) * variantGain * (event.gain ?? 1), 0, 4);
     const panner = context.createStereoPanner();
     panner.pan.value = clamp(event.pan ?? 0, -1, 1);
     source.connect(gain);

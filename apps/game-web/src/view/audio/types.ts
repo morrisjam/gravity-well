@@ -14,13 +14,24 @@ export type AudioEventType =
   | 'combat.break'
   | 'combat.projectile'
   | 'combat.dunk'
+  | 'combat.launch_swing'
+  | 'round.countdown'
+  | 'round.engage'
+  | 'round.win'
+  | 'well.fall'
+  | 'well.flash'
+  | 'stage.lightning'
+  | 'ui.move'
+  | 'ui.select'
+  | 'ui.back'
   | 'music.menu'
   | 'music.match'
   | 'music.neutral'
   | 'music.launch'
   | 'music.end'
   | 'voice.round_start'
-  | 'voice.callout';
+  | 'voice.callout'
+  | 'voice.announcer';
 
 export interface AudioToneCue {
   waveform: OscillatorType;
@@ -37,6 +48,8 @@ export interface AudioSampleSourceV1 {
 export interface AudioSampleVariantV1 {
   id: string;
   sources: readonly AudioSampleSourceV1[];
+  /** Trim for this take (linear, 0..4), so a sample's takes play at one loudness. */
+  gain?: number;
 }
 
 export type AudioSampleOverflowPolicy = 'drop-new' | 'steal-oldest';
@@ -68,6 +81,22 @@ export interface AudioEvent {
   pan?: number;
   cueOverride?: AudioToneCue;
   sampleVariantId?: string;
+  /** Multipliers on the route's sample gain and playback rate (pitch), for this play only. */
+  gain?: number;
+  playbackRate?: number;
+}
+
+/**
+ * A looping sample held at a level, such as a fighter's thruster hum or the vortex bed. Set
+ * it every frame with its current level; a level of 0, or null, fades it out.
+ */
+export interface AudioLoopRequest {
+  sampleId: string;
+  bus: AudioBusId;
+  /** Linear gain, faded to smoothly. */
+  level: number;
+  pan?: number;
+  playbackRate?: number;
 }
 
 export interface AudioRoute {

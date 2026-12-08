@@ -195,6 +195,8 @@ interface StartMenuOptions {
   /** Volumes for the Settings audio column; changes save straight away. */
   getAudioSettings?(): AudioSettings;
   setAudioSettings?(settings: AudioSettings): void;
+  /** Menu sounds: the selection moving or a value changing, a confirm, going back. */
+  onUiSound?(kind: 'move' | 'select' | 'back'): void;
   onReturnHome(): void;
   onPlayAgain(): void;
 }
@@ -647,6 +649,11 @@ export class StartMenu {
     this.root = document.createElement('div');
     this.root.className = 'start-menu';
     this.root.hidden = true;
+    // Any button pressed, by pointer or by keyboard or pad (activateSelection clicks it).
+    this.root.addEventListener('click', (event) => {
+      const button = (event.target as Element | null)?.closest?.('button');
+      if (button && !button.disabled) this.options.onUiSound?.('select');
+    });
 
     this.titlePanel = this.createPanel('Gravity Well', '');
     this.titlePanel.classList.add('start-title-panel');
@@ -2497,6 +2504,7 @@ export class StartMenu {
       }
       this.setCurrentRowIndex(next);
       row.scrollIntoView({ block: 'nearest' });
+      if (next !== current) this.options.onUiSound?.('move');
       return;
     }
   }
@@ -2588,6 +2596,9 @@ export class StartMenu {
       this.moveSelection(direction);
       return;
     }
+    if (this.currentScreen === 'local' || this.currentScreen === 'settings') {
+      this.options.onUiSound?.('move');
+    }
     if (this.currentScreen === 'local') {
       this.applyLocalHorizontal(direction);
       return;
@@ -2638,6 +2649,7 @@ export class StartMenu {
   }
 
   private handleBackAction(): void {
+    if (this.currentScreen !== 'title') this.options.onUiSound?.('back');
     switch (this.currentScreen) {
       case 'title':
         return;

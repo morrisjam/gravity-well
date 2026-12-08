@@ -282,7 +282,9 @@ import {
   type FighterRendererPreference,
 } from './view/fighter3d/preferences';
 import { buildInputHistoryView } from './view/inputHistory';
-import { createAudioSystem } from './view/audio/system';
+import { createAudioSystem, TONE_ROUTE_TABLE } from './view/audio/system';
+import { SOUND_LIBRARY, SOUND_ROUTES } from './view/audio/soundLibrary';
+import { SoundDirector } from './view/audio/soundDirector';
 import { createMusicStateController, type MusicState } from './view/audio/musicState';
 import { createVoiceCalloutSystem } from './view/audio/voiceLines';
 import {
@@ -413,9 +415,27 @@ let onlineBootstrapDetail: HTMLPreElement | null = null;
 
 const audioSystem = createAudioSystem({
   missingEventPolicy: runtimeConfig.features.debugToolsEnabled ? 'throw' : 'warn',
+  // Sampled effects and the announcer (soundLibrary.ts), with the tones standing in while loading.
+  routeTable: { ...TONE_ROUTE_TABLE, ...SOUND_ROUTES },
+  sampleLibrary: SOUND_LIBRARY,
 });
+// Fetch and decode every sound on the first key or tap, which also lets audio start.
+for (const type of ['pointerdown', 'keydown', 'touchend'] as const) {
+  window.addEventListener(type, () => { void audioSystem.preloadSamples(); }, { once: true, capture: true });
+}
 let audioSettings: AudioSettings = DEFAULT_AUDIO_SETTINGS;
 let voiceDuckingUntilSeconds = 0;
+// Beds, wind-ups, the round's countdown and finish, and the announcer (soundDirector.ts).
+const soundDirector = new SoundDirector({
+  emit: (event) => {
+    // Effects and music dip under the announcer.
+    if (event.type === 'voice.announcer' && audioSettings.voiceDuckingEnabled) {
+      voiceDuckingUntilSeconds = performance.now() / 1000 + 1;
+    }
+    audioSystem.emit(event);
+  },
+  setLoop: (key, request) => audioSystem.setLoop(key, request),
+});
 const voiceCalloutSystem = createVoiceCalloutSystem({
   locale: typeof navigator?.language === 'string' ? navigator.language : 'en-US',
   emitAudioEvent: (event) => {
@@ -428,36 +448,12 @@ const voiceCalloutSystem = createVoiceCalloutSystem({
 const sceneContext = createScene(canvas, {
   stageModelEntries: DEFAULT_ASSET_MANIFEST.models,
   textureEntries: DEFAULT_ASSET_MANIFEST.textures,
-  onCombatAudioCue: (event, cue) => {
+  onCombatAudioCue: (event) => {
     audioSystem.emit({
       type: toCombatAudioEventType(event.type),
       playerId: event.playerId,
       pan: Math.max(-1, Math.min(1, event.position.x / 30)),
-      cueOverride: {
-        waveform: cue.waveform,
-        frequencyHz: cue.frequencyHz,
-        durationSeconds: cue.durationSeconds,
-        gain: cue.gain,
-      },
     });
-    const calloutEvent = event.type === 'launch'
-      ? 'launch_hit'
-      : event.type === 'parry' && event.readabilityCue === 'parry_success'
-        ? 'parry_success'
-        : event.type === 'dunk'
-          ? 'dunk_hit'
-          : null;
-    if (calloutEvent && !onlineMatchContext && !rollbackSession) {
-      const callout = voiceCalloutSystem.trigger({
-        playerId: event.playerId,
-        characterId: event.characterId,
-        event: calloutEvent,
-        timeSeconds: performance.now() / 1000,
-      });
-      if (callout && audioSettings.subtitlesEnabled) {
-        hud.showVoiceSubtitle(callout.text);
-      }
-    }
   },
 });
 const hud = createHud({
@@ -3274,6 +3270,7 @@ const startMenu = createStartMenu({
     audioSettings = sanitiseAudioSettings(settings);
     persistSettings();
   },
+  onUiSound: (kind) => audioSystem.emit({ type: `ui.${kind}` }),
 });
 startMenu.setFighterPreferences(getFighterRendererPreference(), getFighterPalettePreference());
 function applyGameplayAccessGate(): void {
@@ -6534,6 +6531,8 @@ function commitRoundWin(winner: PlayerId): void {
     ? arcadeRun.rules.roundsToWin
     : 2;
   if (p1RoundWins >= roundsToWin || p2RoundWins >= roundsToWin) {
+    // The announcer names the match's winner after the fall.
+    soundDirector.announceMatchWinner(state.players[winner].characterId);
     if (selectedMode === 'arcade' && arcadeRun) {
       persistRollbackDiagnostics('arcade_match_end');
       const resolution = resolveArcadeMatch(arcadeRun, winner, p1RoundWins, p2RoundWins, Date.now());
@@ -6554,7 +6553,7 @@ function commitRoundWin(winner: PlayerId): void {
       hudRoot.style.visibility = 'hidden';
       if (resolution.type === 'run_complete') {
         recordArcadeRunSummary('completed', resolution.summary);
-        const matchWinCallout = voiceCalloutSystem.trigger({
+        const matchWinCallout = playsRoundCeremony() ? null : voiceCalloutSystem.trigger({
           playerId: winner,
           characterId: state.players[winner].characterId,
           event: 'match_win',
@@ -6577,7 +6576,7 @@ function commitRoundWin(winner: PlayerId): void {
 
     persistRollbackDiagnostics('match_over');
     appPhase = 'match_over';
-    const matchWinCallout = voiceCalloutSystem.trigger({
+    const matchWinCallout = playsRoundCeremony() ? null : voiceCalloutSystem.trigger({
       playerId: winner,
       characterId: state.players[winner].characterId,
       event: 'match_win',
@@ -7231,15 +7230,27 @@ function tick(nowMs: number): void {
   audioSystem.setBusVolume('sfx', audioSettings.sfxVolume * dynamicRange.sfx * duckingFactor);
   audioSystem.setBusVolume('voice', audioSettings.voiceVolume * dynamicRange.voice);
 
+  const roundCall = appPhase === 'playing'
+    ? roundIntroCall(roundIntroElapsed, roundCallLabel(p1RoundWins, p2RoundWins, currentRoundsToWin()))
+    : null;
+  // The match as shown: the round-start boost-in, or the loser's fall after the winning dunk.
+  let shownSnapshot: RenderSnapshot | null = null;
   if (appPhase === 'home') {
     renderMenuBackdrop(sceneContext, snapshot, nowSeconds, getMenuBackdropFocus());
   } else {
     const finishShown = roundFinish
       && (appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over');
-    renderFrame(sceneContext, finishShown
+    shownSnapshot = finishShown
       ? roundFinishSnapshot(snapshot, roundFinish!.elapsed, roundFinish!.winner)
-      : roundIntroHolding ? roundIntroSnapshot(snapshot, roundIntroElapsed) : snapshot);
+      : roundIntroHolding ? roundIntroSnapshot(snapshot, roundIntroElapsed) : snapshot;
+    renderFrame(sceneContext, shownSnapshot);
   }
+  soundDirector.update({
+    now: nowSeconds,
+    snapshot: appPhase === 'online_dev' || appPhase === 'online_bootstrap' ? null : shownSnapshot,
+    roundCall,
+    paused: pauseMenu.isPaused(),
+  });
   const memoryDiagnostics = debugHudEnabled
     ? getRuntimeMemoryDiagnosticsView(snapshot)
     : null;
@@ -7263,9 +7274,7 @@ function tick(nowMs: number): void {
   const waitingForPeerInput = appPhase === 'playing' && onlineMatchContext
     && !canAdvanceOnlineSimulation(simulationFrame, onlineMatchContext.inputPump.getMutuallyConfirmedThrough());
   hud.setRounds(p1RoundWins, p2RoundWins, currentRoundsToWin());
-  hud.setRoundCall(appPhase === 'playing'
-    ? roundIntroCall(roundIntroElapsed, roundCallLabel(p1RoundWins, p2RoundWins, currentRoundsToWin()))
-    : null);
+  hud.setRoundCall(roundCall);
   // Lets tests wait for control: present only while the ceremony holds the round.
   if (roundIntroHolding) hudRoot.dataset.roundIntro = 'holding';
   else delete hudRoot.dataset.roundIntro;

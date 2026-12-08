@@ -62,6 +62,9 @@ export function createAudioSampleLibraryIndex(
         throw new Error(`[audio] Duplicate variant id "${variant.id}" in sample "${sample.id}".`);
       }
       variantIds.add(variant.id);
+      if (variant.gain !== undefined && (!Number.isFinite(variant.gain) || variant.gain < 0 || variant.gain > 4)) {
+        throw new Error(`[audio] Variant "${variant.id}" in sample "${sample.id}" gain must be from 0 to 4.`);
+      }
       if (variant.sources.length === 0) {
         throw new Error(
           `[audio] Variant "${variant.id}" in sample "${sample.id}" must define at least one source.`,
@@ -80,6 +83,21 @@ export function createAudioSampleLibraryIndex(
     definitions.set(sample.id, sample);
   }
   return definitions;
+}
+
+/**
+ * A random take, avoiding the one played last when there is a choice, so repeated hits
+ * don't sound mechanical.
+ */
+export function pickAudioSampleVariant(
+  definition: AudioSampleDefinitionV1,
+  previousVariantId: string | null,
+  random: () => number = Math.random,
+): AudioSampleVariantV1 | null {
+  const choices = definition.variants.length > 1
+    ? definition.variants.filter((variant) => variant.id !== previousVariantId)
+    : definition.variants;
+  return choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))] ?? null;
 }
 
 export function selectAudioSampleVariant(
