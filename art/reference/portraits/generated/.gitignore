@@ -1,0 +1,4 @@
+# The 2048 px originals (about 150 MB) stay out of git; PROVENANCE.md lists their
+# result URLs and SHA-256 hashes. Committed: 1024 px JPEG copies of the kept portraits.
+*.png
+alternates/

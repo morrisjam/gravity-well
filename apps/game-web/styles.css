@@ -4442,6 +4442,8 @@ html, body {
   animation: gw-band 3.6s linear infinite;
 }
 @keyframes gw-band { from { background-position: 0 0, 0 -120%; } to { background-position: 0 0, 0 220%; } }
+/* Drawn portraits keep their own ink and colour; the tint and broadcast layers do the rest. */
+.gw-pilot[data-drawn='true'] .gw-face-img { filter: contrast(1.06) brightness(0.98); }
 /* A hit tears the signal. */
 .gw-pilot.glitch .gw-face-img { animation: gw-tear 0.3s steps(3) infinite; }
 .gw-pilot.glitch .gw-face-grain { opacity: 0.6; }

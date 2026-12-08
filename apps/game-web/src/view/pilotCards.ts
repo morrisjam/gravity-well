@@ -19,9 +19,13 @@ interface PilotProfile {
   drawn: readonly PilotExpression[];
 }
 
+const ALL_EXPRESSIONS: readonly PilotExpression[] = ['focused', 'straining', 'fierce', 'hurt', 'desperate', 'shocked', 'triumphant', 'defeated'];
+
+// Drawn sets: Shinkawa-style ink portraits generated with Higgsfield (Seedream 5.5),
+// sources and provenance in art/reference/portraits/generated/.
 const PILOTS: Readonly<Record<string, PilotProfile>> = {
-  vanguard: { subtitle: 'Valenholm', folder: 'vanguard', drawn: [] },
-  duelist: { subtitle: 'The Hollow', folder: 'duelist', drawn: [] },
+  vanguard: { subtitle: 'Valenholm', folder: 'vanguard', drawn: ALL_EXPRESSIONS },
+  duelist: { subtitle: 'The Hollow', folder: 'duelist', drawn: ALL_EXPRESSIONS },
 };
 
 /** One fuel segment per dunk survived: a dunk recovery costs this share of the tank. */
