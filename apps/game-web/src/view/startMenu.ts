@@ -1,3 +1,4 @@
+import { createLogo } from './brand';
 import { FIGHTER_PALETTE_COUNT, fighterPaletteLabel } from './fighter3d/paletteLabels';
 import type { FighterRendererPreference } from './fighter3d/preferences';
 import {
@@ -632,8 +633,9 @@ export class StartMenu {
     this.root.className = 'start-menu';
     this.root.hidden = true;
 
-    this.titlePanel = this.createPanel('Gravity Well', 'Press continue to enter the portal.');
+    this.titlePanel = this.createPanel('Gravity Well', 'Press continue to enter the Well.');
     this.titlePanel.classList.add('start-title-panel');
+    this.titlePanel.querySelector('.start-panel-header')?.prepend(createLogo('start-title-logo'));
     const titleSubtitle = this.titlePanel.querySelector('p');
     if (!(titleSubtitle instanceof HTMLParagraphElement)) {
       throw new Error('Missing title subtitle paragraph.');
@@ -1511,7 +1513,7 @@ export class StartMenu {
     this.mainLocalButton.disabled = !canAccessGameplay;
     this.titleContinueButton.disabled = false;
     this.titleSubtitle.textContent = canAccessGameplay
-      ? 'Press continue to enter the portal.'
+      ? 'Press continue to enter the Well.'
       : 'Access to gameplay is currently blocked. See status details.';
     const entitlementMessage = message?.trim() ?? '';
     this.entitlementStatusLabel.textContent = entitlementMessage;

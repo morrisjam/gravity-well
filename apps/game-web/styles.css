@@ -4571,3 +4571,70 @@ html, body {
   border: none;
   opacity: 0.45;
 }
+
+/* ===================================================================================
+   Brand (src/view/brand.ts): the well mark and the wordmark.
+   =================================================================================== */
+.gw-logo { display: flex; flex-direction: column; align-items: center; gap: 0.6em; }
+.gw-mark { width: 7.5em; height: auto; overflow: visible; }
+.gw-mark ellipse { fill: none; stroke: #ffd6f5; stroke-linecap: round; filter: drop-shadow(0 0 2px #d98cff); }
+.gw-mark circle { fill: #fff; filter: drop-shadow(0 0 5px #ffb8ec); }
+.gw-wordmark {
+  font: 700 1em / 1 'Syncopate', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.22em;
+  margin-right: -0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: linear-gradient(90deg, #ffd6f5, #ffffff 50%, #d6b3ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 0.35em rgba(200, 120, 255, 0.65));
+}
+/* Title screen: the logo stands alone over the live vortex, no panel box. */
+.start-title-panel {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  text-align: center;
+  justify-items: center;
+}
+.start-title-panel { width: min(1180px, calc(100vw - 32px)); }
+/* One column the width of the panel, so the logo centres on screen however wide it is. */
+.start-title-panel .start-panel-header { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.start-title-logo { font-size: clamp(30px, 3.6vw, 64px); margin-bottom: 0.5em; }
+.start-title-panel .start-panel-kicker,
+.start-title-panel .start-panel-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.start-title-panel .start-panel-subtitle {
+  font: 400 12px / 1.6 'Syncopate', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: #e2c8ff;
+}
+.start-title-panel::before { display: none; }
+/* Until the full menu pass: the title's Continue as a centred pill in the HUD's type. */
+.start-title-panel .start-menu-row {
+  width: min(360px, 80vw);
+  margin-inline: auto;
+  border-radius: 999px;
+  background: rgba(7, 2, 15, 0.5);
+  border-color: rgba(255, 184, 236, 0.35);
+}
+.start-title-panel .start-menu-row.active { border-color: #ffb8ec; box-shadow: 0 0 18px rgba(255, 184, 236, 0.45), inset 0 0 12px rgba(255, 184, 236, 0.15); }
+.start-title-panel .start-action {
+  font: 700 13px / 1 'Syncopate', 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  text-align: center;
+  background: none;
+  border: none;
+  color: #fff;
+}
