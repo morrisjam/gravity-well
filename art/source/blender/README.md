@@ -71,6 +71,10 @@ The generated concept image is a visual reference, not runtime content. The Pyth
 
 The Duelist source writes the corresponding files under `duelist_sprite_v1*` and `apps/game-web/public/assets/characters/duelist/duelist-alpha-*-v2.png`. It imports the checked-in deterministic render/export helpers from the Vanguard source but owns separate geometry, materials, posing, camera framing, and metrics. The original Duelist SVGs remain available for content-only rollback.
 
+## Shared fighter machinery
+
+`gw_rig_common.py` holds what the rigged fighters share: cel materials and ink outlines, the lofted, sculpted, plated and projected part builders, keyed poses run through damped springs, baking, the clipping check, review rendering, glTF export and metrics. Each character script fills in its state object `S` (palette, bones, springs, IK arms, clips, effect cues, output paths) and calls the helpers. It isn't run on its own.
+
 ## Vanguard model v2 (rigged 3D)
 
 `vanguard_model_v2.py` builds the approved v2 Vanguard (see "Design amendments v2" in `art/reference/vanguard/README.md`). A continuous, smoothly weighted bodysuit carries rigid armour plates on a 30-bone armature. The right arm can switch to IK, so lance thrusts travel in a straight line along the lance's own axis. Key poses are interpolated with monotone splines. Every bone except the hips, root and lance target then chases its pose through a damped spring, which gives follow-through and settle. Effect anchors (`fx_lance_tip`, `fx_wing_tip`, `fx_wing_mid`, `fx_back`, `fx_chest`, `fx_foot_*`, `fx_eye_*`) are empties parented to bones, so real-time effects follow the animation.
