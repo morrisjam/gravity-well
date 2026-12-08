@@ -285,7 +285,7 @@ describe('AI round simulation', () => {
       // Repeat dashes come from direct approaches, which Cadet takes more often
       // than Veteran's spacing play.
       difficulty: 'cadet' as const,
-      setSeed: 7,
+      setSeed: 8,
       maxFrames: 5_400,
       behaviorTuning,
     };

@@ -772,9 +772,11 @@ describe('sim AI behaviour framework', () => {
   });
 
   test('post-control chase lock allows paid super boost and consumes the opportunity', () => {
-    const state = createInitialState({ seed: 123 });
-    state.players.P1.pos = { x: -17, y: 0 };
-    state.players.P2.pos = { x: 17, y: 0 };
+    // At a close control return a spacing fighter that outpaces the opponent
+    // may retreat or zigzag on super boost; a seeded share of seeds do.
+    const state = createInitialState({ seed: 123, loadout: { P1: 'duelist', P2: 'vanguard' } });
+    state.players.P1.pos = { x: -8, y: 0 };
+    state.players.P2.pos = { x: 8, y: 0 };
     const behaviorTuning = {
       ...createDefaultAiBehaviorTuning(),
       errorRateScale: 0,
@@ -784,19 +786,29 @@ describe('sim AI behaviour framework', () => {
       dunkWeightScale: 0,
       parryWeightScale: 0,
     };
+    let superBoostSamples = 0;
 
-    const tick = tickAiController(state, 'P1', {
-      ...createAiController({ seed: 123, profileId: 'veteran', behaviorTuning }),
-      reactionFramesRemaining: 0,
-      maneuverFramesRemaining: 100,
-      wasHelpless: true,
-    });
+    for (let seed = 1; seed <= 64; seed += 1) {
+      const tick = tickAiController(state, 'P1', {
+        ...createAiController({ seed, profileId: 'veteran', behaviorTuning }),
+        reactionFramesRemaining: 0,
+        maneuverFramesRemaining: 100,
+        wasHelpless: true,
+      });
+      expect(tick.diagnostics.postControlChaseLockActive).toBe(true);
+      if (!tick.input.superBoost) {
+        continue;
+      }
+      superBoostSamples += 1;
+      expect(tick.input.boost).toBe(false);
+      expect(tick.decision.movementIntent).toMatch(/^super_boost_/);
+      expect(tick.diagnostics.postControlBoostSuppressed).toBe(false);
+      expect(tick.diagnostics.postControlChaseLockConsumed).toBe(true);
+      expect(tick.next.postControlChaseLockFramesRemaining).toBe(0);
+    }
 
-    expect(tick.input.superBoost).toBe(true);
-    expect(tick.input.boost).toBe(false);
-    expect(tick.diagnostics.postControlBoostSuppressed).toBe(false);
-    expect(tick.diagnostics.postControlChaseLockConsumed).toBe(true);
-    expect(tick.next.postControlChaseLockFramesRemaining).toBe(0);
+    expect(superBoostSamples).toBeGreaterThan(0);
+    expect(superBoostSamples).toBeLessThan(64);
   });
 
   test('post-control chase lock ignores non-launch stun or recovery transitions', () => {
@@ -1602,7 +1614,9 @@ describe('sim AI behaviour framework', () => {
   });
 
   test('AI uses character-specific specials and defensive options in the default matchup', () => {
-    const stats = runAiMirrorMatch({ P1: 'vanguard', P2: 'duelist' }, 900);
+    // 25 seconds: super boost escapes keep this seed's first launch break
+    // past the 15-second mark.
+    const stats = runAiMirrorMatch({ P1: 'vanguard', P2: 'duelist' }, 1500);
 
     expect(stats.p1Specials).toBeGreaterThan(0);
     expect(stats.p2Specials).toBeGreaterThan(0);
@@ -2819,12 +2833,13 @@ describe('sim AI behaviour framework', () => {
     chaseState.players.P2.helpless = 1.5;
     chaseState.players.P2.fuel = chaseState.players.P2.maxFuel * 0.5;
     // An unplayed chase read keeps the original pursuit, which spends super
-    // boost; a played one would not chase a launch that releases at once.
+    // boost above Cadet; a played one would not chase a launch that releases
+    // at once.
     const firstStart = tickAiController(
       chaseState,
       'P1',
       {
-        ...createAiController({ seed: 54, profileId: 'cadet' }),
+        ...createAiController({ seed: 54, profileId: 'veteran' }),
         wasOpponentHelpless: true,
         chaseSkilled: false,
       },
@@ -2861,6 +2876,112 @@ describe('sim AI behaviour framework', () => {
 
     expect(tacticalReset.input.launch).toBe(true);
     expect(tacticalReset.next.superBoostStartsSinceTacticalAction).toBe(0);
+  });
+
+  test('AI closes on a whiff punish with super boost when ordinary boost is not ready', () => {
+    const state = createInitialState({ seed: 55, loadout: { P1: 'duelist', P2: 'vanguard' } });
+    state.players.P1.pos = { x: -9, y: 0 };
+    state.players.P2.pos = { x: 9, y: 0 };
+    state.players.P2.endLag = framesToSeconds(40);
+    state.players.P1.cool.boost = 0.3;
+    const tick = tickAiController(state, 'P1', {
+      ...createAiController({
+        seed: 55,
+        profileId: 'ace',
+        behaviorTuning: { ...createDefaultAiBehaviorTuning(), errorRateScale: 0 },
+      }),
+      reactionFramesRemaining: 0,
+      maneuverFramesRemaining: 100,
+      punishWindowFrames: 30,
+      punishAccepted: true,
+      punishSuperBoost: true,
+    });
+
+    expect(tick.decision.movementIntent).toBe('whiff_punish');
+    expect(tick.input.superBoost).toBe(true);
+    expect(tick.input.boost).toBe(false);
+    expect(tick.input.moveX).toBeGreaterThan(0);
+  });
+
+  test('AI sidesteps an unread rush on super boost, keeping a fuel reserve', () => {
+    const sidesteps = (fuelRatio: number) => {
+      const state = createInitialState({ seed: 56, loadout: { P1: 'duelist', P2: 'vanguard' } });
+      state.players.P1.pos = { x: 0, y: 0 };
+      state.players.P2.pos = { x: 14, y: 0 };
+      state.players.P2.vel = { x: -65, y: 0 };
+      state.players.P1.fuel = state.players.P1.maxFuel * fuelRatio;
+      let samples = 0;
+      for (let seed = 1; seed <= 64; seed += 1) {
+        const tick = tickAiController(state, 'P1', {
+          ...createAiController({
+            seed,
+            profileId: 'ace',
+            behaviorTuning: { ...createDefaultAiBehaviorTuning(), errorRateScale: 0 },
+          }),
+          reactionFramesRemaining: 0,
+          maneuverFramesRemaining: 100,
+          neutralPlan: 'space',
+          neutralPlanFramesRemaining: 30,
+          neutralTargetDistance: 14,
+          wasOpponentRushing: true,
+          opponentRushRead: false,
+        });
+        if (tick.decision.movementIntent !== 'super_boost_escape') {
+          continue;
+        }
+        samples += 1;
+        expect(tick.input.superBoost).toBe(true);
+        expect(tick.next.superBoostPlan).toBe('escape');
+        expect(Math.abs(tick.input.moveY)).toBeGreaterThan(Math.abs(tick.input.moveX));
+        expect(tick.input.moveX).toBeLessThan(0);
+      }
+      return samples;
+    };
+
+    const fullTank = sidesteps(1);
+    expect(fullTank).toBeGreaterThan(0);
+    expect(fullTank).toBeLessThan(64);
+    // A dunk's worth of fuel (and a margin) is never spent on a maneuver.
+    expect(sidesteps(0.25)).toBe(0);
+  });
+
+  test('AI zigzags across the opponent line and back, then out, without letting go on a mistake', () => {
+    const state = createInitialState({ seed: 57, loadout: { P1: 'duelist', P2: 'vanguard' } });
+    state.players.P1.pos = { x: -8, y: 0 };
+    state.players.P2.pos = { x: 8, y: 0 };
+    state.players.P1.superBoost = 1;
+    const zigzagTick = (framesLeft: number, profileId: 'ace' | 'rookie' = 'ace', errorRateScale = 0) => (
+      tickAiController(state, 'P1', {
+        ...createAiController({
+          seed: 57,
+          profileId,
+          behaviorTuning: { ...createDefaultAiBehaviorTuning(), errorRateScale },
+        }),
+        reactionFramesRemaining: 0,
+        maneuverFramesRemaining: 100,
+        superBoostPlan: 'zigzag',
+        superBoostPlanFrames: framesLeft + 1,
+        superBoostSide: 1,
+      })
+    );
+
+    const firstLeg = zigzagTick(20);
+    expect(firstLeg.decision.movementIntent).toBe('super_boost_zigzag');
+    expect(firstLeg.input.superBoost).toBe(true);
+    expect(firstLeg.input.moveX).toBeGreaterThan(0);
+    expect(firstLeg.input.moveY).toBeGreaterThan(0);
+    const secondLeg = zigzagTick(12);
+    expect(secondLeg.input.moveY).toBeLessThan(0);
+    const out = zigzagTick(5);
+    expect(out.input.moveX).toBeLessThan(0);
+    expect(out.next.superBoostPlan).toBe('zigzag');
+
+    // Rookie mistakes every frame at this scale: they wobble the steering but
+    // keep the paid super boost running.
+    const mistake = zigzagTick(20, 'rookie', 4);
+    expect(mistake.decision.movementIntent).toBe('mistake_drift');
+    expect(mistake.input.superBoost).toBe(true);
+    expect(mistake.next.superBoostPlan).toBe('zigzag');
   });
 
   test('single-agent stepped simulation does not generate rejected combat-button churn', () => {
