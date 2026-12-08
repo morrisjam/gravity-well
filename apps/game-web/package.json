@@ -18,6 +18,7 @@
     "character:qa": "tsx scripts/character-package-qa.ts",
     "character:report": "tsx scripts/character-kit-report.ts",
     "ai:batch": "tsx scripts/ai-matchup-batch.ts",
+    "ai:neutral-metrics": "tsx scripts/ai-neutral-metrics.ts",
     "ai:flow-review": "tsx scripts/ai-matchup-batch.ts --games 4 --max-round-seconds 60 --difficulty cadet,veteran --characters vanguard,duelist --report-name local-flow-review --emit-review-replays",
     "ai:alpha-flow-review": "tsx scripts/ai-matchup-batch.ts --games 12 --max-round-seconds 90 --difficulty cadet,veteran --characters vanguard,duelist --thresholds content/balance/online-alpha-ai-thresholds.json --report-name local-flow-review --emit-review-replays",
     "ai:balance-gate": "tsx scripts/ai-matchup-batch.ts --games 12 --max-round-seconds 90 --difficulty veteran --characters vanguard,duelist --thresholds content/balance/ai-regression-thresholds.json --report-name ai-balance-regression-report",
