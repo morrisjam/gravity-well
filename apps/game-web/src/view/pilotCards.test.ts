@@ -1,0 +1,34 @@
+import { describe, expect, test } from 'vitest';
+import { fuelRingDashes, pilotExpression } from './pilotCards';
+
+const pilot = (overrides: Partial<Parameters<typeof pilotExpression>[0]> = {}) => ({
+  id: 'P1' as const, fuel: 300, maxFuel: 300, helpless: 0, recovering: 0, boostActive: false, superBoost: 0, ...overrides,
+});
+const calm = { fierce: false, shocked: false };
+
+describe('pilot cards', () => {
+  test('fuel ring lights whole segments and part of the next, always leaving the gaps', () => {
+    const lengths = (share: number) => fuelRingDashes(share).split(' ').map(Number);
+    const full = lengths(1);
+    expect(full).toHaveLength(10);
+    expect(full.reduce((sum, value) => sum + value, 0)).toBeCloseTo(100, 1);
+    expect(full[1]).toBeGreaterThan(2);
+    const half = lengths(0.5);
+    expect(half[0]).toBeCloseTo(full[0]);
+    expect(half[4]).toBeGreaterThan(0);
+    expect(half[4]).toBeLessThan(full[4]);
+    expect(half[6]).toBe(0);
+    expect(lengths(0).every((value, i) => i % 2 === 1 || value === 0)).toBe(true);
+  });
+
+  test('expressions follow the fight, with the outcome of the round on top', () => {
+    expect(pilotExpression(pilot(), null, calm)).toBe('focused');
+    expect(pilotExpression(pilot({ boostActive: true }), null, calm)).toBe('straining');
+    expect(pilotExpression(pilot({ fuel: 40 }), null, calm)).toBe('desperate');
+    expect(pilotExpression(pilot(), null, { fierce: true, shocked: false })).toBe('fierce');
+    expect(pilotExpression(pilot(), null, { fierce: true, shocked: true })).toBe('shocked');
+    expect(pilotExpression(pilot({ helpless: 0.5 }), null, { fierce: true, shocked: false })).toBe('hurt');
+    expect(pilotExpression(pilot({ recovering: 0.5 }), 'P1', calm)).toBe('triumphant');
+    expect(pilotExpression(pilot(), 'P2', calm)).toBe('defeated');
+  });
+});

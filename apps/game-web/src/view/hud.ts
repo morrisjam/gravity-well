@@ -1,4 +1,6 @@
 import type { RenderSnapshot } from '../sim/types';
+import { STATUS_TEXT } from '../sim/constants';
+import { createPilotCards } from './pilotCards';
 import { fingerprintCharacterBalanceOverrides, type CharacterBalanceOverrides } from '../sim/characterBalance';
 import type { MatchTelemetrySummary } from '../sim/matchTelemetry';
 import { buildTrainingFrameDataModel } from './trainingFrameData';
@@ -52,6 +54,8 @@ export interface RuntimeMemoryDiagnosticsView {
 
 export interface HudController {
   update(snapshot: RenderSnapshot): void;
+  /** Round wins and the wins needed for the match; `roundsToWin` 0 hides the round count. */
+  setRounds(p1Wins: number, p2Wins: number, roundsToWin: number): void;
   setTrainingFrameDataVisible(visible: boolean): void;
   setRollbackDiagnosticsVisible(visible: boolean): void;
   setInputHistoryVisible(visible: boolean): void;
@@ -69,11 +73,12 @@ export interface HudController {
 const MAX_BREAK_ICONS = 3;
 const ANALYSIS_HUD_STORAGE_KEY = 'gravity_well.analysis_hud.hidden.v1';
 
+/** The analysis HUD starts hidden; showing it is remembered for the session. */
 function readAnalysisHudHidden(): boolean {
   try {
-    return sessionStorage.getItem(ANALYSIS_HUD_STORAGE_KEY) === 'true';
+    return sessionStorage.getItem(ANALYSIS_HUD_STORAGE_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -184,6 +189,7 @@ export function createHud(options: {
   voiceSubtitle.className = 'voice-subtitle';
   voiceSubtitle.hidden = true;
   root.appendChild(voiceSubtitle);
+  const pilotCards = createPilotCards(root);
   const elements: HudElements = {
     root,
     p1Fuel: getRequiredElement<HTMLDivElement>('#p1Fuel'),
@@ -373,7 +379,11 @@ export function createHud(options: {
         ${rows.join('')}
       `;
     },
+    setRounds(p1Wins: number, p2Wins: number, roundsToWin: number): void {
+      pilotCards.setRounds(p1Wins, p2Wins, roundsToWin);
+    },
     update(snapshot: RenderSnapshot): void {
+      pilotCards.update(snapshot);
       const p1 = snapshot.players.P1;
       const p2 = snapshot.players.P2;
       const p1Activity = resolvePlayerActivityReadability(p1);
@@ -392,6 +402,10 @@ export function createHud(options: {
       renderBreakPips(elements.p2Breaks, p2.launchBreaks, 'p2');
 
       elements.status.textContent = snapshot.statusText;
+      // The standing neutral and launch hints are covered by the pilot cards and callouts;
+      // the line only carries special messages (a win, waiting for a peer).
+      elements.status.hidden = !snapshot.winner
+        && (snapshot.statusText === STATUS_TEXT.neutral || snapshot.statusText === STATUS_TEXT.launch);
       if (snapshot.winner) {
         elements.status.classList.add('win');
       } else {

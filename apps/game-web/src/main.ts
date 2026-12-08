@@ -7180,6 +7180,9 @@ function tick(nowMs: number): void {
   hud.updateMatchTelemetry(showMatchTelemetry ? matchTelemetry.toSummary() : null);
   const waitingForPeerInput = appPhase === 'playing' && onlineMatchContext
     && !canAdvanceOnlineSimulation(simulationFrame, onlineMatchContext.inputPump.getMutuallyConfirmedThrough());
+  hud.setRounds(p1RoundWins, p2RoundWins, selectedMode === 'endless' || selectedMode === 'training'
+    ? 0
+    : selectedMode === 'arcade' && arcadeRun ? arcadeRun.rules.roundsToWin : 2);
   hud.update(waitingForPeerInput
     ? { ...snapshot, statusText: 'Waiting for peer inputs. Simulation paused; connection recovery remains active.' }
     : snapshot);
