@@ -47,7 +47,44 @@ export interface StageAtmospherePresetDefinition {
   tokens: StageAtmospherePresetTokenOverrides;
 }
 
+/**
+ * The vortex well presets (stageVortex.ts) share everything but their palette:
+ * space, deep folds, mid clouds, highlights and filaments, core, membrane and lightning,
+ * stars, key light, ambient light. The vortex draws its own soft membrane, so the hard rim is off.
+ */
+function vortexPreset(
+  id: string,
+  label: string,
+  description: string,
+  [space, deep, mid, high, core, edge, stars, key, ambient]: string[],
+  brightness = 1,
+): StageAtmospherePresetDefinition {
+  return {
+    id,
+    label,
+    description,
+    tokens: {
+      sceneBackgroundColor: space, fogColor: space, fogNear: 400, fogFar: 1000,
+      ambientLightColor: ambient, ambientLightIntensity: 0.46,
+      keyLightColor: key, keyLightPositionX: 18, keyLightPositionY: 26, keyLightPositionZ: 46,
+      cameraPitchDegrees: 20, cameraLaunchPitchBoostDegrees: 0, cameraLookAtYOffset: 0,
+      arenaRimOpacity: 0, arenaDepthTickOpacity: 0, ringOpacity: 0,
+      gravityWellColor: deep, gravityWellEmissive: core, ringColor: edge, starsColor: stars, starsSize: 0.16,
+      backgroundEffectId: 'vortex_v1', backgroundEffectTint: high, backgroundEffectSecondaryTint: mid,
+      backgroundEffectOpacity: brightness, backgroundEffectCoreOpacity: 1, backgroundEffectFarFade: 0,
+    },
+  };
+}
+
 export const STAGE_ATMOSPHERE_PRESET_DEFINITIONS: StageAtmospherePresetDefinition[] = [
+  vortexPreset('vortex_violet', 'Vortex: Violet', 'A violet whirlpool spiralling down to a glowing pink core.',
+    ['#07020f', '#1b0838', '#5a24a8', '#d98cff', '#ffb8ec', '#e6a8ff', '#d9c2ff', '#f4e4ff', '#c9a8ff'], 0.9),
+  vortexPreset('vortex_glacier', 'Vortex: Glacier', 'A blue-white whirlpool with an icy, blinding core.',
+    ['#020611', '#071a3a', '#2a5aa8', '#a8dcff', '#eaf8ff', '#bfe9ff', '#cfe6ff', '#e8f4ff', '#a8c8ff']),
+  vortexPreset('vortex_inferno', 'Vortex: Inferno', 'Dark violet folds spiralling into a molten orange core.',
+    ['#07020a', '#1a0820', '#4c1c58', '#ff7a3a', '#ffb347', '#ff9a52', '#ffd2b8', '#ffe6d0', '#c890b0']),
+  vortexPreset('vortex_eclipse', 'Vortex: Eclipse', 'A grey and white monochrome whirlpool around a white core.',
+    ['#030304', '#0e0e12', '#4a4a56', '#d6d6e2', '#ffffff', '#e2e2ee', '#e6e6f0', '#f4f4fa', '#b8b8c8']),
   {
     id: 'wormhole_nebula_v9_candidate',
     label: 'Nebula Well (Blender)',

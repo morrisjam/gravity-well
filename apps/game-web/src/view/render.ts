@@ -460,6 +460,8 @@ export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): vo
   starsMaterial.opacity = Math.min(1, baseStarsOpacity * (launchActive ? 1.08 : 0.96));
 
   updatePlayerMeshes(context, snapshot);
+  // After the fighters are placed, so its arena-wrap squash composes with their scale.
+  context.stageVortex?.update(context, snapshot.gameTime, snapshot);
   updatePlayerIndicators(context, snapshot);
   updateProjectileMeshes(context, snapshot);
   updateWormholeBackdrop(context, snapshot);
@@ -556,6 +558,9 @@ export function cleanupRender(context: SceneContext): void {
   context.scene.remove(context.gravityWell);
   context.gravityWell.geometry.dispose();
   (context.gravityWell.material as THREE.Material).dispose();
+
+  context.stageVortex?.dispose();
+  context.stageVortex = null;
 
   context.scene.remove(context.ring);
   context.ring.geometry.dispose();

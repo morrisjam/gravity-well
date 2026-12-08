@@ -12,6 +12,7 @@ import { COMBAT_READABILITY_PRESETS } from './vfx/readabilityPresets';
 import {
   DEFAULT_STAGE_ATMOSPHERE_ID,
   resolveStageAtmosphere,
+  type StageAtmosphereTokens,
 } from './stageAtmosphere';
 import {
   createArenaLipDepthSegmentPoints,
@@ -42,6 +43,8 @@ const MIN_RENDER_PIXEL_RATIO = 0.25;
 const MAX_RENDER_PIXEL_RATIO = 2;
 const CLASSIC_WORMHOLE_EFFECT_ID = 'wormhole_v1';
 const LUMINOUS_WORMHOLE_EFFECT_ID = 'wormhole_luminous_v2';
+/** The vortex well (stageVortex.ts), loaded on demand so it stays out of the initial bundle. */
+const VORTEX_EFFECT_ID = 'vortex_v1';
 
 type PlayerIndicatorMeshes = Record<PlayerIndicatorId, THREE.Group>;
 
@@ -51,6 +54,16 @@ interface WormholeBackdrop {
   rings: THREE.Mesh[];
   spiralArms: THREE.Mesh[];
   particles: THREE.Points;
+}
+
+/** The lazily loaded vortex well stage; see stageVortex.ts. */
+export interface StageVortexRuntime {
+  readonly group: THREE.Group;
+  applyTokens(tokens: StageAtmosphereTokens): void;
+  setVisible(visible: boolean): void;
+  /** Animate from game time; with a snapshot it also plays arena-wrap transitions. */
+  update(context: SceneContext, gameTime: number, snapshot: RenderSnapshot | null): void;
+  dispose(): void;
 }
 
 export interface SceneContext {
@@ -88,6 +101,7 @@ export interface SceneContext {
   imageTextureLibrary: ImageTextureLibrary;
   stageBackgroundModel: StageModelRuntime;
   wormholeBackdrop: WormholeBackdrop;
+  stageVortex: StageVortexRuntime | null;
   stageAtmosphereId: string;
 }
 
@@ -886,6 +900,7 @@ export function createScene(canvas: HTMLCanvasElement, options?: SceneOptions): 
     imageTextureLibrary,
     stageBackgroundModel,
     wormholeBackdrop,
+    stageVortex: null,
     stageAtmosphereId: DEFAULT_STAGE_ATMOSPHERE_ID,
   };
   applyStageAtmospherePreset(context, DEFAULT_STAGE_ATMOSPHERE_ID);
@@ -897,6 +912,23 @@ export function resizeScene(context: SceneContext): void {
   context.renderer.setSize(window.innerWidth, window.innerHeight);
   context.camera.aspect = window.innerWidth / window.innerHeight;
   context.camera.updateProjectionMatrix();
+}
+
+let stageVortexModule: Promise<typeof import('./stageVortex')> | null = null;
+
+/** Show the vortex well once its module loads; the gravity well stands in until then. */
+function showStageVortex(context: SceneContext, presetId: string, tokens: StageAtmosphereTokens): void {
+  stageVortexModule ??= import('./stageVortex');
+  void stageVortexModule.then(({ createStageVortex }) => {
+    if (context.stageAtmosphereId !== presetId) return;
+    context.stageVortex ??= createStageVortex(context.scene);
+    context.stageVortex.applyTokens(tokens);
+    context.stageVortex.setVisible(true);
+    context.gravityWell.visible = false;
+  }).catch((error: unknown) => {
+    stageVortexModule = null;
+    console.warn('[stage] vortex well unavailable; keeping the gravity well', error);
+  });
 }
 
 function clampOpacity(value: number): number {
@@ -1076,6 +1108,13 @@ export function applyStageAtmospherePreset(context: SceneContext, atmosphereId: 
   const particleMaterial = context.wormholeBackdrop.particles.material as THREE.PointsMaterial;
   particleMaterial.color.set(tokens.backgroundEffectTint);
   particleMaterial.opacity = clampOpacity(tokens.backgroundEffectOpacity) * 0.72;
+
+  if (tokens.backgroundEffectId === VORTEX_EFFECT_ID) {
+    showStageVortex(context, preset.id, tokens);
+  } else {
+    context.stageVortex?.setVisible(false);
+    context.gravityWell.visible = true;
+  }
 
   return preset.id;
 }

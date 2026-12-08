@@ -180,6 +180,7 @@ function animate(now: number): void {
   }
   firstFrame = false;
   context.stageBackgroundModel.root.userData.gameTime = time;
+  context.stageVortex?.update(context, time, null);
   const well = context.gravityWell.material as THREE.ShaderMaterial;
   well.uniforms.uTime.value = time * 0.5;
   placeCamera(shake);
