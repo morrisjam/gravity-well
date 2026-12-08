@@ -229,7 +229,9 @@ export function createMoveFrameData(projectileVisualId = DEFAULT_PROJECTILE_VISU
     },
     boost: {
       holdSpeedMultiplier: 1,
-      holdFuelPerSecond: 0.2,
+      // The standard boost is fuel-free (the concept document), so an empty fighter can
+      // still close in and rounds don't stall once both tanks run dry.
+      holdFuelPerSecond: 0,
     },
     superBoost: {
       holdSpeedMultiplier: 1,

@@ -95,7 +95,7 @@
     },
     "boost": {
       "holdSpeedMultiplier": 0.95,
-      "holdFuelPerSecond": 0.18
+      "holdFuelPerSecond": 0
     },
     "superBoost": {
       "holdSpeedMultiplier": 0.94,

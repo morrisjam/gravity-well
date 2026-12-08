@@ -21,11 +21,14 @@ export const DEFAULT_PRODUCTION_BUNDLE_LIMITS: ProductionBundleLimits = {
   // controller lazily when an AI match starts would win this back and more.
   maxInitialJavaScriptBytes: 1_150_000,
   // Raised for the animated character presentation clips (multi-frame atlas
-  // definitions live in the entry via the presentation registry).
-  maxInitialJavaScriptGzipBytes: 308_000,
+  // definitions live in the entry via the presentation registry), and again for
+  // the AI's short-launch chase.
+  maxInitialJavaScriptGzipBytes: 309_000,
   // Entry raised for the luminous vortex V8 procedural shader, which replaces
-  // the authored wormhole GLB download outright.
-  maxEntryChunkBytes: 492_000,
+  // the authored wormhole GLB download outright, and again (stopgap) for the AI's
+  // short-launch chase. The AI controller is about 54 KB of the entry; loading it
+  // lazily when an AI match starts is the real fix.
+  maxEntryChunkBytes: 495_000,
   maxJavaScriptChunkBytes: 510_000,
 };
 
