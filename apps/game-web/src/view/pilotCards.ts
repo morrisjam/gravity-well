@@ -38,6 +38,8 @@ const FIERCE_SECONDS = 0.9;
 const SHOCKED_SECONDS = 0.7;
 const GLITCH_SECONDS = 0.45;
 const CALLOUT_SECONDS = 1.1;
+/** Portrait images loading or loaded, by URL, held so their downloads finish. */
+const preloadedPortraits = new Map<string, HTMLImageElement>();
 
 const CALLOUTS: Partial<Record<FighterOutcome, string>> = {
   launch_hit: 'Launch',
@@ -189,8 +191,15 @@ export function createPilotCards(root: HTMLElement): PilotCards {
     view.name.textContent = CHARACTER_BY_ID[player.characterId]?.displayName ?? player.characterId;
     view.subtitle.textContent = profile?.subtitle ?? '';
     view.root.dataset.character = player.characterId;
-    // Warm the cache so expression swaps never flash empty.
-    for (const expression of profile?.drawn ?? []) new Image().src = portraitUrl(profile, expression)!;
+    // Warm the cache so expression swaps never flash empty. The images are kept, since a
+    // collected Image cancels its download part way (a failed request in the smoke tests).
+    for (const expression of profile?.drawn ?? []) {
+      const url = portraitUrl(profile, expression)!;
+      if (preloadedPortraits.has(url)) continue;
+      const image = new Image();
+      image.src = url;
+      preloadedPortraits.set(url, image);
+    }
   }
 
   function setExpression(view: PilotView, expression: PilotExpression): void {
