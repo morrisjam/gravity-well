@@ -1,0 +1,146 @@
+{
+  "fps": 24,
+  "clips": {
+    "DU_idle": [],
+    "DU_glide": [
+      {
+        "type": "trail",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "DU_boost": [
+      {
+        "type": "boost",
+        "start": 1,
+        "end": 24
+      }
+    ],
+    "DU_launch": [
+      {
+        "type": "charge",
+        "start": 3,
+        "end": 8
+      },
+      {
+        "type": "thrust",
+        "start": 8,
+        "end": 13
+      },
+      {
+        "type": "impact",
+        "frame": 10
+      },
+      {
+        "type": "exposed",
+        "start": 14,
+        "end": 30
+      }
+    ],
+    "DU_dunk": [
+      {
+        "type": "charge",
+        "start": 6,
+        "end": 18
+      },
+      {
+        "type": "lift",
+        "start": 8,
+        "end": 18
+      },
+      {
+        "type": "thrust",
+        "start": 18,
+        "end": 23
+      },
+      {
+        "type": "impact",
+        "frame": 20
+      },
+      {
+        "type": "exposed",
+        "start": 24,
+        "end": 46
+      }
+    ],
+    "DU_dash": [
+      {
+        "type": "boost",
+        "start": 2,
+        "end": 10
+      },
+      {
+        "type": "trail",
+        "start": 3,
+        "end": 12
+      },
+      {
+        "type": "exposed",
+        "start": 16,
+        "end": 26
+      }
+    ],
+    "DU_parry": [
+      {
+        "type": "shield",
+        "start": 2,
+        "end": 24
+      },
+      {
+        "type": "flare",
+        "frame": 6
+      }
+    ],
+    "DU_break": [
+      {
+        "type": "shatter",
+        "frame": 3
+      },
+      {
+        "type": "exposed",
+        "start": 4,
+        "end": 20
+      }
+    ],
+    "DU_helpless": [
+      {
+        "type": "tumble",
+        "start": 1,
+        "end": 48
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "DU_dunked": [
+      {
+        "type": "slam",
+        "frame": 3
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 24
+      }
+    ],
+    "DU_recover": [
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "type": "unfurl",
+        "frame": 9
+      },
+      {
+        "type": "trail",
+        "start": 6,
+        "end": 16
+      }
+    ],
+    "DU_wing_cycle": []
+  }
+}

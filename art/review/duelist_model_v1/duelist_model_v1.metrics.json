@@ -1,0 +1,81 @@
+{
+  "assetId": "duelist_model_v1",
+  "blenderVersion": "5.2.0 LTS",
+  "parts": 128,
+  "bones": 41,
+  "viewportTriangles": 86480,
+  "clips": {
+    "idle": {
+      "frames": 36,
+      "fps": 24,
+      "loop": true,
+      "notes": "hunched hover in the cloak fold, ribs heaving, right claw cocked"
+    },
+    "glide": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "spread and soaring, one slow heavy wingbeat per loop"
+    },
+    "boost": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "wings snapped shut, claws swept back, buffeting at speed"
+    },
+    "launch": {
+      "frames": 32,
+      "fps": 24,
+      "loop": false,
+      "notes": "right claw drops low behind the hip, rakes up and forward through the target, recovers into the chase"
+    },
+    "dunk": {
+      "frames": 48,
+      "fps": 24,
+      "loop": false,
+      "notes": "wings flare and lift it, jaw gaping, then snap shut as it dives with both claws driven down"
+    },
+    "dash": {
+      "frames": 26,
+      "fps": 24,
+      "loop": false,
+      "notes": "Pressure Dash: head down and wings shut for a straight dart, then wings flare as airbrakes, claws open without striking"
+    },
+    "parry": {
+      "frames": 26,
+      "fps": 24,
+      "loop": false,
+      "notes": "claws snap up crossed before the skull while the wings flare wide behind"
+    },
+    "break": {
+      "frames": 22,
+      "fps": 24,
+      "loop": false,
+      "notes": "heat blows out of every crack, a flat spin with the wings flared, then a stagger"
+    },
+    "helpless": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "launched and tumbling end over end, wings trailing like torn rags"
+    },
+    "dunked": {
+      "frames": 24,
+      "fps": 24,
+      "loop": false,
+      "notes": "slammed into the well: jackknifed with the wings flung, then curled tight"
+    },
+    "recover": {
+      "frames": 30,
+      "fps": 24,
+      "loop": false,
+      "notes": "the wings crack open, the pinpoints relight and it rights itself"
+    },
+    "wing_cycle": {
+      "frames": 72,
+      "fps": 24,
+      "loop": false,
+      "notes": "cloak -> shut -> flare -> cloak, seen from behind"
+    }
+  }
+}
