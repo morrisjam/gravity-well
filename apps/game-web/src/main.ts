@@ -303,7 +303,9 @@ import {
   DEFAULT_STAGE_ATMOSPHERE_ID,
   ONLINE_ALPHA_STAGE_ATMOSPHERE_ID,
   resolveStageAtmosphere,
+  resolveStoredStageAtmosphereId,
   STAGE_ATMOSPHERE_OPTIONS,
+  STAGE_DEFAULT_REVISION,
 } from './view/stageAtmosphere';
 
 type AppPhase = 'home' | 'playing' | 'round_transition' | 'match_over' | 'replay_review' | 'online_dev' | 'online_bootstrap';
@@ -332,6 +334,8 @@ interface StoredSettings {
     retryEnabled?: boolean;
   };
   audio?: unknown;
+  /** Which default stage these settings were saved under; see STAGE_DEFAULT_REVISION. */
+  stageDefaultRevision?: number;
 }
 interface LoadedSettings {
   mode: GameMode;
@@ -3398,10 +3402,6 @@ function resolveStoredMenuThemeId(value: string | undefined): string {
   return resolveMenuTheme(value).id;
 }
 
-function resolveStoredStageAtmosphereId(value: string | undefined): string {
-  return resolveStageAtmosphere(value).id;
-}
-
 function sanitiseArcadeMenuSettings(raw: unknown): ArcadeMenuSettings {
   const value = raw && typeof raw === 'object' ? raw as { continues?: unknown; retryEnabled?: unknown } : {};
   const requestedContinues = Number(value.continues);
@@ -3439,7 +3439,7 @@ function coerceStoredSettings(raw: unknown): LoadedSettings | null {
   const audio = sanitiseAudioSettings(parsed.audio);
   const aiDifficulty = resolveStoredAiDifficulty(parsed.aiDifficulty);
   const menuThemeId = resolveStoredMenuThemeId(parsed.menuThemeId);
-  const stageAtmosphereId = resolveStoredStageAtmosphereId(parsed.stageAtmosphereId);
+  const stageAtmosphereId = resolveStoredStageAtmosphereId(parsed.stageAtmosphereId, parsed.stageDefaultRevision);
   const arcade = sanitiseArcadeMenuSettings(parsed.arcade);
 
   return {
@@ -3548,6 +3548,7 @@ function buildFullProfileSettingsPayload(
     mode: selectedMode,
     menuThemeId: selectedMenuThemeId,
     stageAtmosphereId: selectedStageAtmosphereId,
+    stageDefaultRevision: STAGE_DEFAULT_REVISION,
     loadout: selectedLoadout,
     aiDifficulty: selectedAiDifficulty,
     arcade: selectedArcadeSettings,
@@ -3599,6 +3600,7 @@ function persistSettings(): void {
     aiDifficulty: selectedAiDifficulty,
     arcade: selectedArcadeSettings,
     audio: audioSettings,
+    stageDefaultRevision: STAGE_DEFAULT_REVISION,
   };
   if (scopedPersistenceUserId === `local:${platform.kind}`) {
     const result = platform.persistence.writeJson(SETTINGS_STORAGE_KEY, payload);

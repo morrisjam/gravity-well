@@ -5,6 +5,8 @@ import {
   STAGE_ATMOSPHERE_IDS,
   STAGE_ATMOSPHERES,
   resolveStageAtmosphere,
+  resolveStoredStageAtmosphereId,
+  STAGE_DEFAULT_REVISION,
 } from './stageAtmosphere';
 import { MAX_STAGE_CAMERA_PITCH_DEGREES } from './stagePresentation';
 
@@ -63,11 +65,10 @@ describe('stage atmosphere registry', () => {
     }
   });
 
-  test('keeps prior wormhole presets as rollback options while the alpha preset is the procedural luminous vortex', () => {
+  test('keeps prior wormhole presets as rollback options alongside the vortex default', () => {
     expect(resolveStageAtmosphere('wormhole_depths_v1').tokens.arenaMouthOpacity).toBe(0);
     const previousPreset = resolveStageAtmosphere('wormhole_rim_v3');
-    const alphaPreset = resolveStageAtmosphere(ONLINE_ALPHA_STAGE_ATMOSPHERE_ID);
-    expect(alphaPreset.id).toBe('wormhole_luminous_v8_candidate');
+    const alphaPreset = resolveStageAtmosphere('wormhole_luminous_v8_candidate');
     expect(previousPreset.tokens.backgroundModelId).toBeNull();
     expect(alphaPreset.tokens.backgroundModelId).toBeNull();
     expect(alphaPreset.tokens.arenaMouthOpacity).toBeGreaterThan(0);
@@ -89,6 +90,30 @@ describe('stage atmosphere registry', () => {
     expect(riftCandidate.tokens.cameraPitchDegrees).toBe(24);
     expect(riftCandidate.tokens.cameraPitchDegrees).toBeLessThan(funnelCandidate.tokens.cameraPitchDegrees);
     expect(alphaPreset.tokens.cameraPitchDegrees).toBe(18);
+  });
+
+  test('defaults to the violet vortex well, with a soft membrane in place of the hard rim', () => {
+    const vortex = resolveStageAtmosphere(ONLINE_ALPHA_STAGE_ATMOSPHERE_ID);
+    expect(vortex.id).toBe('vortex_violet');
+    for (const id of ['vortex_violet', 'vortex_glacier', 'vortex_inferno', 'vortex_eclipse']) {
+      const preset = resolveStageAtmosphere(id);
+      expect(preset.id).toBe(id);
+      expect(preset.tokens.backgroundEffectId).toBe('vortex_v1');
+      expect(preset.tokens.backgroundModelId).toBeNull();
+      expect(preset.tokens.arenaRimOpacity).toBe(0);
+      expect(preset.tokens.arenaMouthOpacity).toBe(0);
+      expect(preset.tokens.arenaDepthTickOpacity).toBe(0);
+      expect(preset.tokens.ringOpacity).toBe(0);
+    }
+  });
+
+  test('moves settings saved under the old default onto the vortex once', () => {
+    expect(resolveStoredStageAtmosphereId('wormhole_luminous_v8_candidate', undefined)).toBe('vortex_violet');
+    expect(resolveStoredStageAtmosphereId('wormhole_luminous_v8_candidate', STAGE_DEFAULT_REVISION))
+      .toBe('wormhole_luminous_v8_candidate');
+    expect(resolveStoredStageAtmosphereId('vortex_inferno', undefined)).toBe('vortex_inferno');
+    expect(resolveStoredStageAtmosphereId('wormhole_rim_v3', undefined)).toBe('wormhole_rim_v3');
+    expect(resolveStoredStageAtmosphereId(undefined, undefined)).toBe(DEFAULT_STAGE_ATMOSPHERE_ID);
   });
 
   test('offers a luminous procedural vortex without the mechanical background model', () => {
