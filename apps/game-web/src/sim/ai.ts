@@ -16,7 +16,7 @@ import type { FrameInput, GameState, PlayerFrameInput, PlayerId, PlayerState } f
 
 export type AiDifficultyId = 'rookie' | 'cadet' | 'veteran' | 'ace';
 
-export const AI_POLICY_REVISION = 'flow-v28';
+export const AI_POLICY_REVISION = 'flow-v29';
 export const AI_RECOVERY_POLICY_IDS = ['legacy', 'spacing', 'evasive'] as const;
 export type AiRecoveryPolicyId = (typeof AI_RECOVERY_POLICY_IDS)[number];
 export const DEFAULT_AI_RECOVERY_POLICY: AiRecoveryPolicyId = 'legacy';
@@ -284,6 +284,13 @@ export interface AiNeutralGameProfile {
   positioningWeight: number;
   /** Weight of fuel and launch-break counts in risk/reward choices. */
   resourceAwareness: number;
+  /**
+   * Use of super boost maneuvers (escapes, wraps, zigzags, punish closes),
+   * scaled down as fuel nears the reserve. Wraps also scale with
+   * `positioningWeight` and zigzags with `feintWeight`. Above 0.3 the older
+   * straight-line chase and pressure rules may also spend super boost.
+   */
+  superBoostChance: number;
 }
 
 export interface AiDifficultyProfile {
@@ -337,6 +344,7 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       punishChance: 0.2,
       positioningWeight: 0,
       resourceAwareness: 0.2,
+      superBoostChance: 0.03,
     },
   },
   cadet: {
@@ -367,6 +375,7 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       punishChance: 0.5,
       positioningWeight: 0.3,
       resourceAwareness: 0.5,
+      superBoostChance: 0.12,
     },
   },
   veteran: {
@@ -397,6 +406,7 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       punishChance: 0.8,
       positioningWeight: 0.6,
       resourceAwareness: 0.8,
+      superBoostChance: 0.45,
     },
   },
   ace: {
@@ -427,6 +437,7 @@ export const AI_DIFFICULTY_PROFILES: Record<AiDifficultyId, AiDifficultyProfile>
       punishChance: 0.95,
       positioningWeight: 0.85,
       resourceAwareness: 1,
+      superBoostChance: 0.8,
     },
   },
 };
@@ -508,7 +519,20 @@ export interface AiControllerState {
   wasOpponentHelpless: boolean;
   opponentReleaseStaggered: boolean;
   chaseSkilled: boolean;
+  superBoostPlan: AiSuperBoostPlan;
+  superBoostPlanFrames: number;
+  superBoostSide: -1 | 1;
+  punishSuperBoost: boolean;
 }
+
+/**
+ * Super boost maneuvers, each held for its whole length: `escape` slips out
+ * sideways from a rush or a corner, `retreat` backs out of a close control
+ * return, `wrap` leaves a corner through the boundary to the far side, and
+ * `zigzag` swings across the opponent's line and back at the edge of its
+ * reach to bait a commitment, then out.
+ */
+export type AiSuperBoostPlan = 'none' | 'escape' | 'retreat' | 'wrap' | 'zigzag';
 
 /**
  * Neutral plans: `direct` keeps the original approach-and-launch navigation,
@@ -544,6 +568,8 @@ export const AI_MOVEMENT_INTENTS = [
   'neutral_probe',
   'neutral_feint',
   'neutral_rush',
+  'super_boost_escape',
+  'super_boost_zigzag',
   'mistake_drift',
   'scripted_passive',
   'scripted_defend',
@@ -832,6 +858,10 @@ export function createAiController(seedOrOptions?: number | CreateAiControllerOp
     wasOpponentHelpless: false,
     opponentReleaseStaggered: false,
     chaseSkilled: false,
+    superBoostPlan: 'none',
+    superBoostPlanFrames: 0,
+    superBoostSide: 1,
+    punishSuperBoost: false,
   };
 }
 
@@ -985,6 +1015,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   let wasOpponentHelpless = controller.wasOpponentHelpless ?? false;
   let opponentReleaseStaggered = controller.opponentReleaseStaggered ?? false;
   let chaseSkilled = controller.chaseSkilled ?? false;
+  let superBoostPlan = controller.superBoostPlan ?? 'none';
+  let superBoostPlanFrames = Math.max(0, (controller.superBoostPlanFrames ?? 0) - 1);
+  let superBoostSide = controller.superBoostSide ?? 1;
+  let punishSuperBoost = controller.punishSuperBoost ?? false;
   const rollNeutral = (): number => {
     const sample = nextAiRoll(neutralRngState);
     neutralRngState = sample.rngState;
@@ -1759,15 +1793,57 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     playerMoves.boost.holdFuelPerSecond <= 0 || player.fuel > player.maxFuel * reserveRatio
   );
   const opponentParryFrames = secondsToFrames(opponent.parry);
+  // Super boost maneuvers. Ordinary boost locks onto the opponent, so super
+  // boost is the only fast way to go anywhere else. It is paid for only above
+  // a reserve of one dunk's fuel (one and a half for a resource-aware
+  // fighter), and used more freely the more fuel is spare above that.
+  const superBoostChaseSpeed = state.tuning.superBoostHoldSpeed
+    * playerStats.superBoostSpeedMultiplier
+    * playerMoves.superBoost.holdSpeedMultiplier;
+  const superBoostStartCost = playerMoves.superBoost.startFuelCost
+    * state.tuning.superBoostFuelMultiplier
+    * playerStats.superFuelMultiplier;
+  const superBoostSpareFuel = player.fuel - superBoostStartCost * 2 - player.maxFuel
+    * state.tuning.dunkRecoveryFuelFraction
+    * playerStats.dunkRecoveryFuelMultiplier
+    * (1 + neutralGame.resourceAwareness * 0.5);
+  const superBoostUse = neutralGame.superBoostChance
+    * clamp01(superBoostSpareFuel / (player.maxFuel * 0.25));
+  const opponentChaseable = opponent.helpless > 0 || opponent.recovering > 0 || opponentReleaseStaggered;
+  // Retreats and zigzags only work if the super boost keeps pace with the
+  // opponent's ordinary boost; a slower fighter is simply run down.
+  const superBoostOutpaces = superBoostChaseSpeed > neutralGeometry.opponent.boostSpeed * 0.9;
+  // The older straight-line chase and pressure rules spend super boost only
+  // for a fighter that uses it freely. A cautious one (Rookie, Cadet) closes
+  // on free ordinary boost, about as fast in a straight line; its mistakes
+  // used to release those super boosts within a few frames anyway.
+  const straightSuperBoost = neutralGame.superBoostChance > 0.3;
+  const superBoostStartable = superBoostUse > 0
+    && playerHasNeutralControl
+    && player.superBoost <= 0
+    && superBoostRecommitFrames <= 0
+    && superBoostStartsSinceTacticalAction < 2
+    && !opponentChaseable
+    && !finishOpportunity
+    && !incomingProjectileClose;
+  // A maneuver ends when its time is up, its super boost has ended (or did not
+  // start), control is lost, the opponent opens up, or a wrap has crossed.
+  if (
+    superBoostPlanFrames <= 0
+    || player.superBoost <= 0
+    || !playerHasControl
+    || opponentChaseable
+    || finishOpportunity
+    || (superBoostPlan === 'wrap' && distance > ARENA_RADIUS)
+  ) {
+    superBoostPlan = 'none';
+  }
 
   // Chase a launch for the dunk. Launches are short, so predict the flight
   // (release, release stagger, and any wrap) and steer for the earliest point
   // this fighter can reach. The chase is worth playing only if a dunk can be
   // active there before the opponent regains control.
   const chaseTargetOpen = !state.winner && (opponent.helpless > 0 || opponentReleaseStaggered);
-  const superBoostChaseSpeed = state.tuning.superBoostHoldSpeed
-    * playerStats.superBoostSpeedMultiplier
-    * playerMoves.superBoost.holdSpeedMultiplier;
   const chaseFlight = chaseTargetOpen
     ? predictLaunchFlight(state, toOpponent(playerId), 180)
     : null;
@@ -1832,7 +1908,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   } else {
     punishWindowFrames += 1;
     if (punishWindowFrames === 1) {
-      punishAccepted = rollNeutral() < neutralGame.punishChance;
+      // The same roll also decides whether the punish may start a super boost.
+      const punishRoll = rollNeutral();
+      punishAccepted = punishRoll < neutralGame.punishChance;
+      punishSuperBoost = punishRoll < neutralGame.punishChance * neutralGame.superBoostChance;
     }
   }
   // A dunk has no pursuit against a target that is not launched, so it only
@@ -1845,9 +1924,14 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     );
   const punishControl = opponentPunishable && punishAccepted && punishCanStrike;
   const punishBoost = boostReady && boostFuelled && distance > neutralGeometry.contactRange;
+  // Super boost steers in on a punish: a running maneuver carries on into the
+  // opening, and one may start when ordinary boost is not ready.
+  const punishSuper = distance > neutralGeometry.contactRange
+    && (player.superBoost > 0 || (!punishBoost && punishSuperBoost && superBoostStartable));
+  const punishMotion = punishSuper ? { ...ownMotion, boostSpeed: superBoostChaseSpeed } : ownMotion;
   const punishClosingSpeed = Math.max(
     1,
-    (punishBoost ? ownMotion.boostSpeed : ownMotion.terminalWalkSpeed)
+    (punishBoost || punishSuper ? punishMotion.boostSpeed : ownMotion.terminalWalkSpeed)
       - (opponent.stunned > 0 ? 0 : neutralGeometry.opponent.terminalWalkSpeed),
   );
   const punishArrivalFrames = Math.max(
@@ -1866,9 +1950,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       attackerClosingSpeed: neutralGeometry.closingSpeed,
       defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
       tangentialSpeed: neutralGeometry.tangentialSpeed,
-      attacker: ownMotion,
-      attackerMode: punishBoost ? 'boost' : 'walk',
-      attackerBoostAlignment: boostAlignment,
+      attacker: punishMotion,
+      attackerMode: punishBoost || punishSuper ? 'boost' : 'walk',
+      attackerBoostAlignment: punishSuper ? 1 : boostAlignment,
       defender: neutralGeometry.opponent,
       defenderMode: opponent.stunned > 0 ? 'locked' : 'retreat',
       contactRange: neutralGeometry.contactRange - 0.3,
@@ -1997,6 +2081,26 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         neutralTargetDistance = approachStartDistance;
         neutralPlanFramesRemaining = neutralApproachStarted ? 36 : 75;
       }
+      if (
+        neutralPlan !== 'probe'
+        && superBoostStartable
+        && superBoostOutpaces
+        && !punishActive
+        && distance > spacingDistance(1)
+        && distance < approachStartDistance + 8
+        && rollNeutral() < superBoostUse * (
+          neutralPlan === 'space' ? neutralGame.positioningWeight * 0.25 : neutralGame.feintWeight * 2
+        )
+      ) {
+        // Make the feint, rush or spacing a zigzag on super boost, to bait a
+        // commitment and punish it. It steers in to the edge of the
+        // opponent's reach, switches sides across its line, and leaves.
+        neutralApproachStarted = true;
+        superBoostPlan = 'zigzag';
+        superBoostPlanFrames = 24 + Math.round(rollNeutral() * 6);
+        superBoostSide = neutralStrafeSign;
+        neutralPlanFramesRemaining = superBoostPlanFrames;
+      }
     }
   }
   if (
@@ -2057,12 +2161,87 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     && boostReady
     && boostFuelled
     && !(player.boostActive && separationSpeed > 2);
+  // A rush (boost, super boost, or dash closing faster than a walk) is read
+  // once as it starts. A less experienced fighter is more likely to answer it
+  // early with a parry or Guard, which a feint can bait. Guard's longer
+  // protected window makes that read a little safer, so Guard users take it
+  // more often.
+  const opponentRushing = neutralGeometry.opponentClosingSpeed
+    > neutralGeometry.opponent.terminalWalkSpeed * 1.4;
+  const guardAnswerReady = specialMove.behaviorId === 'special.block_guard.v1'
+    && player.cool.special <= 0
+    && player.fuel >= specialFuelCost
+    && profile.actionWeights.special > 0;
+  if (
+    opponentRushing
+    && !wasOpponentRushing
+    && neutralGame.spacingChance > 0
+    && distance <= neutralGeometry.opponentBoostLaunchReach + 10
+  ) {
+    opponentRushRead = rollNeutral()
+      < (guardAnswerReady ? 0.3 : 0.15) + (1 - neutralGame.whiffReadChance) * 0.5;
+  } else if (!opponentRushing) {
+    opponentRushRead = false;
+  }
+  wasOpponentRushing = opponentRushing;
+  // Time the answer so its protected window is centred on the rush's arrival.
+  const rushAnswerLeadFrames = guardAnswerReady
+    ? specialMove.timing.startupFrames + (specialMove.block?.guardFrames ?? 0) * 0.5
+    : playerMoves.parry.startupFrames + playerMoves.parry.activeFrames * 0.5;
+  const rushClosingSpeed = neutralGeometry.opponentClosingSpeed + neutralGeometry.closingSpeed;
+  const rushArrivalFrames = rushClosingSpeed > 1
+    ? Math.max(0, distance - neutralGeometry.contactRange) / rushClosingSpeed * 60
+    : Number.POSITIVE_INFINITY;
+  // Escape on super boost, as part of spacing play. Sidestep a rush not read
+  // for a parry or Guard while there is still time to clear it; ordinary boost
+  // cannot turn after it. Retreat from a close control return, if the super
+  // boost outruns the opponent's boost. Slip out of a corner with the
+  // opponent between this fighter and the centre, or, with positional sense,
+  // wrap out of it. An opponent that is open is punished instead.
+  const rushDodgeable = opponentRushing
+    && !opponentRushRead
+    && neutralGeometry.closingSpeed < ownMotion.terminalWalkSpeed
+    && distance < neutralGeometry.opponentBoostLaunchReach + 4
+    && rushArrivalFrames < 14
+    && rushArrivalFrames * superBoostChaseSpeed > (neutralGeometry.contactRange + 1) * 60;
+  const cornered = centerDistance > ARENA_RADIUS * 0.74
+    && dirX * toCenterX + dirY * toCenterY > 0.4
+    && distance > neutralGeometry.opponentWalkLaunchReach
+    && distance < neutralGeometry.opponentBoostLaunchReach + 8;
+  const retreatable = controlReturnedThisFrame
+    && distance < neutralGeometry.opponentBoostLaunchReach + 6
+    && superBoostOutpaces;
+  const escapeUrgency = rushDodgeable ? 0.3 : !opponentHasNeutralControl ? 0 : retreatable ? 0.8 : cornered ? 0.05 : 0;
+  if (
+    superBoostPlan === 'none'
+    && superBoostStartable
+    && neutralSpacingPlanActive
+    && !punishActive
+    && escapeUrgency > 0
+    && rollNeutral() < escapeUrgency * superBoostUse
+  ) {
+    superBoostPlan = rushDodgeable
+      ? 'escape'
+      : retreatable
+        ? 'retreat'
+        : superBoostSpareFuel > 12 && rollNeutral() < neutralGame.positioningWeight * 0.6
+          ? 'wrap'
+          : 'escape';
+    superBoostPlanFrames = superBoostPlan === 'wrap' ? 30 : 16 + Math.round(rollNeutral() * 10);
+    // Slip out toward the centre side of the opponent, or along the strafe near the centre.
+    superBoostSide = centerDistance < ARENA_RADIUS * 0.4
+      ? neutralStrafeSign
+      : dirX * toCenterY - dirY * toCenterX < 0 ? -1 : 1;
+  }
   // In spacing play a launch is pressed only when the forecast says it lands:
-  // a boost rush, or a counter-poke against an opponent walking into reach.
+  // a boost rush, or a counter-poke against an opponent walking into reach. A
+  // super boost maneuver presses none of its own; it leaves openings to the
+  // punish, which carries the running super boost in.
   let neutralLaunchWanted = false;
   let neutralLaunchReason: string | null = null;
   if (
     neutralSpacingPlanActive
+    && superBoostPlan === 'none'
     && !neutralFeintBoosting
     && !opponentCommittedAttack
     && !relaunchIntoStagger
@@ -2108,6 +2287,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   // opening. The original reactive rules still answer a committed launch that
   // is not being stepped out of.
   const neutralLaunchControl = punishControl
+    || superBoostPlan !== 'none'
     || (neutralSpacingPlanActive && !(opponentLaunchCommitted && !evadingOpponentLaunch));
   // Designer-enabled commitment probes keep their own navigation.
   const experimentalCommitmentWindowActive = opponentControlReturnObserveActive
@@ -2118,42 +2298,14 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     && (player.launchStartup > 0 || player.launchActive > 0)
     && playerHasControl
     && opponent.helpless <= 0;
-  const neutralPositioning = neutralSpacingPlanActive || evadingOpponentLaunch || evadingOpponentDunk
+  const neutralPositioning = neutralSpacingPlanActive
+    || superBoostPlan !== 'none'
+    || evadingOpponentLaunch
+    || evadingOpponentDunk
     ? resolveNeutralPositioning(state, playerId)
     : null;
   const neutralTangentX = -dirY * neutralStrafeSign;
   const neutralTangentY = dirX * neutralStrafeSign;
-  // A rush (boost, super boost, or dash closing faster than a walk) is read
-  // once as it starts. A less experienced fighter is more likely to answer it
-  // early with a parry or Guard, which a feint can bait. Guard's longer
-  // protected window makes that read a little safer, so Guard users take it
-  // more often.
-  const opponentRushing = neutralGeometry.opponentClosingSpeed
-    > neutralGeometry.opponent.terminalWalkSpeed * 1.4;
-  const guardAnswerReady = specialMove.behaviorId === 'special.block_guard.v1'
-    && player.cool.special <= 0
-    && player.fuel >= specialFuelCost
-    && profile.actionWeights.special > 0;
-  if (
-    opponentRushing
-    && !wasOpponentRushing
-    && neutralGame.spacingChance > 0
-    && distance <= neutralGeometry.opponentBoostLaunchReach + 10
-  ) {
-    opponentRushRead = rollNeutral()
-      < (guardAnswerReady ? 0.3 : 0.15) + (1 - neutralGame.whiffReadChance) * 0.5;
-  } else if (!opponentRushing) {
-    opponentRushRead = false;
-  }
-  wasOpponentRushing = opponentRushing;
-  // Time the answer so its protected window is centred on the rush's arrival.
-  const rushAnswerLeadFrames = guardAnswerReady
-    ? specialMove.timing.startupFrames + (specialMove.block?.guardFrames ?? 0) * 0.5
-    : playerMoves.parry.startupFrames + playerMoves.parry.activeFrames * 0.5;
-  const rushClosingSpeed = neutralGeometry.opponentClosingSpeed + neutralGeometry.closingSpeed;
-  const rushArrivalFrames = rushClosingSpeed > 1
-    ? Math.max(0, distance - neutralGeometry.contactRange) / rushClosingSpeed * 60
-    : Number.POSITIVE_INFINITY;
   const anticipateRush = neutralLaunchControl
     && !punishControl
     && opponentRushRead
@@ -2265,7 +2417,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveY = clampAxis(chaseDirY * 0.96 + toCenterY * 0.08);
     input.boost = distance > playerMoves.dunk.hitRange + 1.5
       && boostAffordable(finishOpportunity ? 0.03 : 0.1);
-    input.superBoost = distance > playerMoves.dunk.hitRange + (finishOpportunity ? 3 : 7)
+    input.superBoost = straightSuperBoost
+      && distance > playerMoves.dunk.hitRange + (finishOpportunity ? 3 : 7)
       && player.fuel > player.maxFuel * (finishOpportunity ? 0.12 : 0.34)
       && (finishOpportunity || !lowFuel);
   } else if (opponent.recovering > 0) {
@@ -2277,7 +2430,29 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     movementIntent = 'whiff_punish';
     input.moveX = dirX;
     input.moveY = dirY;
-    input.boost = punishBoost && player.fuel > player.maxFuel * 0.02;
+    input.superBoost = punishSuper;
+    input.boost = punishBoost && !punishSuper && player.fuel > player.maxFuel * 0.02;
+  } else if (superBoostPlan !== 'none') {
+    // Steer the maneuver around the opponent: an escape slips out sideways, a
+    // wrap heads straight out through the boundary, and a zigzag swings in to
+    // the edge of the opponent's walk-in reach, across its line and back, then
+    // out. The zigzag baits a launch, parry or Guard; any whiff is punished
+    // with the super boost still running.
+    const zigzag = superBoostPlan === 'zigzag';
+    const zigzagLeg = zigzag && superBoostPlanFrames > 8;
+    movementIntent = zigzag ? 'super_boost_zigzag' : 'super_boost_escape';
+    const side = zigzagLeg && superBoostPlanFrames <= 16 ? -superBoostSide : superBoostSide;
+    const inward = zigzagLeg
+      ? clampAxis((distance - neutralGeometry.opponentWalkLaunchReach - 1.5) / 4)
+      : superBoostPlan === 'escape' ? -0.35 : -1;
+    const wrap = superBoostPlan === 'wrap';
+    input.moveX = clampAxis(wrap
+      ? -toCenterX
+      : dirX * inward - dirY * side + (neutralPositioning?.hazardBiasX ?? 0));
+    input.moveY = clampAxis(wrap
+      ? -toCenterY
+      : dirY * inward + dirX * side + (neutralPositioning?.hazardBiasY ?? 0));
+    input.superBoost = true;
   } else if ((evadingOpponentLaunch || evadingOpponentDunk) && !experimentalCommitmentWindowActive) {
     // Step straight out of a strike that cannot reach, keeping a little drift.
     // Momentum toward the opponent bleeds off fastest with no input at all.
@@ -2296,7 +2471,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.boost = distance > pressureDistance * 0.78
       && player.endLag <= 0
       && boostAffordable(0.04);
-    input.superBoost = distance > pressureDistance + 8
+    input.superBoost = straightSuperBoost
+      && distance > pressureDistance + 8
       && player.fuel > player.maxFuel * 0.16;
   } else if (lowFuelRetreat && distance < pressureDistance + 4.5) {
     movementIntent = 'low_fuel_retreat';
@@ -2401,14 +2577,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     const orbitBias = 0.16 + neutralApproachReduction * 0.76;
     input.moveX = clampAxis(dirX * inwardBias + tangentX * orbitBias);
     input.moveY = clampAxis(dirY * inwardBias + tangentY * orbitBias);
+    // Ordinary boost is free and about as fast in a straight line, so the
+    // approach does not pay for super boost; zigzags use it from closer in.
     input.boost = distance > neutralBoostDistance
       && player.fuel > player.maxFuel * (0.12 - profile.riskAppetite * 0.05);
-    // Super boost spends fuel up front; a resource-aware fighter keeps a
-    // larger reserve before paying for a faster approach.
-    input.superBoost = distance > pressureDistance + 11
-      && fuelRatio > 0.3 + neutralGame.resourceAwareness * 0.2
-      && !lowFuel
-      && (profile.riskAppetite > 0.55 || opponentOpen);
   } else if (distance > pressureDistance * 0.64) {
     movementIntent = 'mid_range_orbit';
     const inwardBias = 0.55 * neutralApproachScale;
@@ -2425,10 +2597,21 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveY = clampAxis(dirY * closeRangeBias + tangentY * 0.92 + toCenterY * 0.22);
   }
 
+  // A maneuver another branch has taken over from is dropped.
+  const superBoostCommitted = movementIntent.startsWith('super_boost');
+  if (!superBoostCommitted) {
+    superBoostPlan = 'none';
+  }
+
   const mistakeSample = nextAiRoll(rngState);
   rngState = mistakeSample.rngState;
   const shouldMakeMistake = !finishOpportunity && mistakeSample.roll < profile.errorRate;
   if (shouldMakeMistake) {
+    // A mistake wobbles a maneuver's or punish's steering but does not let go
+    // of its paid super boost: a release ends the boost at once, wasting the
+    // start cost (the older approach and chase rules still let go).
+    input.superBoost &&= player.superBoost > 0
+      && (superBoostCommitted || movementIntent === 'whiff_punish');
     movementIntent = 'mistake_drift';
     const driftSample = nextAiRoll(rngState);
     rngState = driftSample.rngState;
@@ -2436,7 +2619,6 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveX = clampAxis(input.moveX * 0.3 + tangentX * drift * 0.7 - dirX * 0.25);
     input.moveY = clampAxis(input.moveY * 0.3 + tangentY * drift * 0.7 - dirY * 0.25);
     input.boost = false;
-    input.superBoost = false;
   }
 
   if (!playerHasControl) {
@@ -2956,9 +3138,6 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.superBoost = false;
   }
 
-  const superBoostStartCost = playerMoves.superBoost.startFuelCost
-    * state.tuning.superBoostFuelMultiplier
-    * playerStats.superFuelMultiplier;
   const hasMovementIntent = input.moveX * input.moveX + input.moveY * input.moveY > 0;
   if (
     input.superBoost
@@ -2982,14 +3161,19 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     tacticalRepositionOpportunityFramesRemaining = 0;
     exchangeRepositionOpportunityFramesRemaining = 0;
     const boostedLaunch = input.launch
-      && (input.boost || player.superBoost > 0)
-      && (neutralRushBoosting || punishControl || pressureLaunchForecast);
+      && (input.boost || input.superBoost || player.superBoost > 0)
+      && (neutralRushBoosting || punishControl || pressureLaunchForecast || superBoostPlan !== 'none');
     neutralBoostFramesRemaining = boostedLaunch
       ? ownMotion.launchStartupFrames + ownMotion.launchActiveFrames + 1
       : 0;
     neutralPlan = 'none';
     neutralPlanFramesRemaining = 0;
     neutralPatience = 0;
+    // A maneuver gives way to the action; one that has not started yet is not paid for.
+    if (!input.launch && superBoostPlan !== 'none' && player.superBoost <= 0) {
+      input.superBoost = false;
+    }
+    superBoostPlan = 'none';
   }
   const startingSuperBoost = input.superBoost && player.superBoost <= 0;
   if (
@@ -3429,6 +3613,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       wasOpponentHelpless,
       opponentReleaseStaggered,
       chaseSkilled,
+      superBoostPlan,
+      superBoostPlanFrames,
+      superBoostSide,
+      punishSuperBoost,
     },
   };
 }

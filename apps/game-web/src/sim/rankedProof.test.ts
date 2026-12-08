@@ -80,7 +80,13 @@ describe('ranked match proof', () => {
 
   test('rejects a tampered input timeline even when the claimed winner is unchanged', async () => {
     const proof = structuredClone(completedProof);
-    proof.rounds[0].inputs[0][0] = -proof.rounds[0].inputs[0][0];
+    // Hold P1 still for its first second. One frame of stick input alone can
+    // be irrelevant (ordinary boost locks onto the opponent); a second cannot.
+    for (const frame of proof.rounds[0].inputs.slice(0, 60)) {
+      frame[0] = 0;
+      frame[1] = 0;
+      frame[2] = 0;
+    }
     const result = await verifyRankedMatchProof(proof, {
       sessionId: SESSION_ID,
       matchId: SESSION_ID,
