@@ -42,6 +42,31 @@ const SWAY_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
 ];
 /** Bones that hold a weapon stay out of the sway, by character. */
 const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R'] };
+/**
+ * Idle life on top of the clip (see setDrift): each bone drifts about the view axis by up
+ * to the given degrees, at its own rate in cycles per second and phase in turns, so a
+ * hovering fighter breathes, its free arm floats and its legs hang loose out of step.
+ */
+const DRIFT_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
+  ['spine', 1.2, 0.31, 0], ['chest', 1.6, 0.31, 0.12], ['neck', 1.6, 0.26, 0.4], ['head', 2.2, 0.22, 0.62],
+  ['upper_arm.L', 4, 0.41, 0.2], ['forearm.L', 7, 0.41, 0.36], ['hand.L', 8, 0.53, 0.5],
+  ['upper_arm.R', 4, 0.37, 0.7], ['forearm.R', 7, 0.37, 0.86], ['hand.R', 8, 0.49, 0.1],
+  ['thigh.L', 6, 0.27, 0], ['shin.L', 10, 0.27, 0.2], ['foot.L', 9, 0.27, 0.36],
+  ['thigh.R', 6, 0.33, 0.55], ['shin.R', 10, 0.33, 0.75], ['foot.R', 9, 0.33, 0.9],
+  ['wing_root', 2.5, 0.24, 0.3], ['wing_root.L', 3.5, 0.24, 0.3], ['wing_root.R', 3.5, 0.26, 0.8],
+  ['wing_fore.L', 4, 0.24, 0.45], ['wing_fore.R', 4, 0.26, 0.95],
+];
+/** Bones kept out of the drift, by character: Vanguard's lance arm holds its line. */
+const DRIFT_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R', 'forearm.R', 'hand.R'] };
+/**
+ * Degrees each fighter leans head toward the camera and feet down into the well, so it
+ * reads as a body in the cone rather than a flat 2D sprite. It is about the body's own
+ * side axis, inside its roll, so it holds whichever way the fighter points; the vortex
+ * camera pitches 18 degrees, which this first has to undo. The Duelist's hunch already
+ * carries some of it.
+ */
+const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26 };
+const SIDE_AXIS = new THREE.Vector3(1, 0, 0);
 const FLASH_COLOUR = new THREE.Color('#ffb020');
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
 const PATH_INDEX: Record<TrackPath, number> = { translation: 0, rotation: 1, scale: 2 };
@@ -146,12 +171,19 @@ export class FighterRig {
   private readonly tiltAxis = new THREE.Vector3(1, 0, 0);
   private tilt = 0;
   private readonly rollTurn = new THREE.Quaternion();
+  private readonly leanTurn = new THREE.Quaternion();
+  /** Head toward the camera, feet into the well (WELL_LEAN_DEGREES). */
+  private readonly lean: number;
   /** -1 when a 'turn' facing points the model left by yaw, flipping its body-relative turns. */
   private turnSign = 1;
   private roll = 0;
   private headTurn = 0;
   private readonly lookBones: { node: THREE.Object3D; rest: THREE.Quaternion; share: number }[];
   private readonly swayBones: { node: THREE.Object3D; rest: THREE.Quaternion; along: number; rise: number; fall: number }[];
+  private readonly driftBones: { node: THREE.Object3D; rest: THREE.Quaternion; swing: number; rate: number; phase: number }[];
+  /** Idle drift: how much (0..1) and the time it runs on, from setDrift. */
+  private driftAmount = 0;
+  private driftTime = 0;
   /** Movement intent along the facing and up the body, from setSway. */
   private swayAlong = 0;
   private swayRise = 0;
@@ -184,6 +216,12 @@ export class FighterRig {
       const toRadians = THREE.MathUtils.degToRad;
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), along: toRadians(along), rise: toRadians(rise), fall: toRadians(fall) }];
     });
+    const driftExcluded = new Set(DRIFT_EXCLUDED[asset.characterId] ?? []);
+    this.driftBones = DRIFT_BONES.flatMap(([name, swing, rate, phase]) => {
+      const index = driftExcluded.has(name) ? -1 : data.nodes.findIndex((node) => node.name === name);
+      return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), swing: THREE.MathUtils.degToRad(swing), rate, phase }];
+    });
+    this.lean = THREE.MathUtils.degToRad(WELL_LEAN_DEGREES[asset.characterId] ?? 0);
     this.materials = new FighterMaterials(palette, this.boneMatrices);
     // Skinned primitives sit on sibling nodes under the armature with no transform of
     // their own, so one skinning palette, in that space, serves them all.
@@ -308,8 +346,19 @@ export class FighterRig {
     this.applyAim();
   }
 
+  /**
+   * Idle life layered on the clip: `amount` from 0 (none) to 1, running on `time` in
+   * seconds (game time, so replays move the same). See DRIFT_BONES.
+   */
+  setDrift(amount: number, time: number): void {
+    this.driftAmount = Math.max(0, amount);
+    this.driftTime = time;
+  }
+
   private applyAim(): void {
-    this.aimGroup.quaternion.setFromAxisAngle(this.tiltAxis, this.tilt).multiply(this.rollTurn.setFromAxisAngle(VIEW_AXIS, this.roll));
+    this.aimGroup.quaternion.setFromAxisAngle(this.tiltAxis, this.tilt)
+      .multiply(this.rollTurn.setFromAxisAngle(VIEW_AXIS, this.roll))
+      .multiply(this.leanTurn.setFromAxisAngle(SIDE_AXIS, this.lean));
     this.updateAim();
   }
 
@@ -348,6 +397,7 @@ export class FighterRig {
     // case a clip has no track of its own for them.
     for (const bone of this.lookBones) bone.node.quaternion.copy(bone.rest);
     for (const bone of this.swayBones) bone.node.quaternion.copy(bone.rest);
+    for (const bone of this.driftBones) bone.node.quaternion.copy(bone.rest);
     for (const track of clip.tracks) {
       const node = this.nodes[track.node];
       sampleTrack(track, time, v, q);
@@ -371,7 +421,7 @@ export class FighterRig {
       }
     }
     this.root.updateMatrixWorld(true);
-    if (this.headTurn !== 0 || this.swayAlong !== 0 || this.swayRise !== 0) this.turnInView();
+    if (this.headTurn !== 0 || this.swayAlong !== 0 || this.swayRise !== 0 || this.driftAmount > 0) this.turnInView();
     // Skinning palette in the skinned meshes' space: joint world * inverse bind.
     const toSkinSpace = this.temp.copy(this.skinSpace.matrixWorld).invert();
     const { joints, inverseBind } = this.asset.data;
@@ -401,6 +451,11 @@ export class FighterRig {
     const vertical = Math.abs(this.swayRise);
     for (const bone of this.swayBones) {
       rotate(bone.node, this.turnSign * (bone.along * this.swayAlong + (this.swayRise > 0 ? bone.rise : bone.fall) * vertical));
+    }
+    if (this.driftAmount > 0) {
+      for (const bone of this.driftBones) {
+        rotate(bone.node, this.turnSign * this.driftAmount * bone.swing * Math.sin(2 * Math.PI * (bone.rate * this.driftTime + bone.phase)));
+      }
     }
     this.model.updateMatrixWorld(true);
   }

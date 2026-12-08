@@ -173,6 +173,8 @@ function animate(now: number): void {
     fighter.rig.setFacing(shown.facing, fighter.mode, shown.yaw);
     fighter.rig.setRoll(shown.roll);
     fighter.rig.setHeadTurn(shown.headTurn);
+    // The match's idle life (fighterRig.ts setDrift), each fighter on its own clock.
+    fighter.rig.setDrift(1, time + index * 3.7);
     fighter.rig.pose(current, fighter.previous, fighter.fade);
     fighter.rig.fx.setVisible(effects);
     if (effects) fighter.rig.updateEffects(scaled, current, context.camera.position, fighter.glow);

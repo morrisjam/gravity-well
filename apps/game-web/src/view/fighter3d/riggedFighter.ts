@@ -16,6 +16,9 @@ import { MotionSway, WALK_SPEED } from './sway';
 
 /** Seconds to stagger P2's idle so a mirror match doesn't move in lockstep. */
 const P2_IDLE_OFFSET = 0.13;
+/** Idle drift through attacks and hits, as a share of the full drift (fighterRig.ts setDrift). */
+const DRIFT_IN_MOVES = 0.3;
+const P2_DRIFT_OFFSET_SECONDS = 3.7;
 /**
  * Presentation hit-stop per outcome, in seconds: both fighters' poses hold and sparks slow
  * for a beat so the hit lands. The simulation never pauses.
@@ -174,6 +177,10 @@ class MatchFighter implements RiggedFighterRuntime {
     drive.boost = own.boostActive;
     drive.superBoost = own.superBoost > 0;
     rig.fx.boostScale = own.superBoost > 0 ? 1.7 : 1;
+    // Idle life: full while hovering or moving under its own power, a trace through moves
+    // and hits so the authored poses keep their shape. P2 runs on an offset clock so the
+    // two never breathe in step.
+    rig.setDrift(free ? 1 : DRIFT_IN_MOVES, gameTime + (this.playerId === 'P2' ? P2_DRIFT_OFFSET_SECONDS : 0));
     const viewScale = THREE.MathUtils.clamp(fighterView.distance / VIEW_DISTANCE, 1, MAX_VIEW_SCALE);
     rig.setViewScale(viewScale);
     // Effects already grow with the view scale; tells take whatever extra they need.
