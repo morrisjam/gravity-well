@@ -113,14 +113,16 @@ CLAW_LENGTHS: Tuple[float, ...] = (0.17, 0.185, 0.175, 0.15)
 # Bat wings on the shoulder blades, spread for modelling: root, shoulder, elbow, wrist,
 # then three fingers from the wrist. The membrane's inner edge runs down the back and
 # flank to the knee.
+# The roots sit in from the shoulders and behind them, clear of the relic pauldron.
 WING_JOINTS: Dict[str, Vec3] = {
-    "root": (0.06, 0.12, 1.42),
-    "shoulder": (0.15, 0.165, 1.50),
-    "elbow": (0.36, 0.25, 1.67),
-    "wrist": (0.70, 0.33, 1.52),
+    "root": (0.04, 0.14, 1.42),
+    "shoulder": (0.12, 0.19, 1.50),
+    "elbow": (0.33, 0.275, 1.67),
+    "wrist": (0.67, 0.355, 1.52),
 }
-FINGER_TIPS: Tuple[Vec3, ...] = ((1.02, 0.39, 1.10), (0.84, 0.41, 0.82), (0.54, 0.37, 0.70))
-WING_BODY_EDGE: Tuple[Vec3, ...] = ((0.15, 0.165, 1.50), (0.15, 0.15, 1.25), (0.15, 0.12, 0.98), (0.15, 0.08, 0.62))
+FINGER_TIPS: Tuple[Vec3, ...] = ((0.99, 0.415, 1.10), (0.81, 0.435, 0.82), (0.51, 0.395, 0.70))
+# Down the back, then along the outside back of the thigh, off its surface.
+WING_BODY_EDGE: Tuple[Vec3, ...] = ((0.12, 0.19, 1.50), (0.13, 0.17, 1.25), (0.15, 0.13, 0.98), (0.17, 0.10, 0.62))
 
 
 def claw_points(index: int, sign: int) -> Tuple[Vector, Vector]:
@@ -347,7 +349,7 @@ def build_head() -> bpy.types.Object:
     skull = sculpt_sphere("skull", SKULL_CENTER, SKULL_RADII, "armor", "head", shape=skull_shape, box=0.08, cuts=8)
     face = front_projector(skull)
     socket = oval((0.034, cz + 0.004), (1.0, 0.32), 0.026, 0.017, squareness=2.6)
-    brow = [(0.004, cz + 0.03), (0.034, cz + 0.034), (0.066, cz + 0.04), (0.072, cz + 0.056), (0.036, cz + 0.05), (0.004, cz + 0.046)]
+    brow = [(0.013, cz + 0.028), (0.034, cz + 0.031), (0.064, cz + 0.037), (0.071, cz + 0.053), (0.036, cz + 0.047), (0.015, cz + 0.043)]
     cheek = [(0.048, cz - 0.026), (0.074, cz - 0.01), (0.072, cz - 0.05), (0.052, cz - 0.066)]
     for side, flip in (("L", False), ("R", True)):
         shape = mirror_outline if flip else list
@@ -433,7 +435,7 @@ def build_arm(side: str, sign: int) -> None:
 def build_pauldron(j: Dict[str, Vector]) -> None:
     """The one relic pauldron, heavy iron on the near (right) shoulder, crest plate scraped bare."""
     centre = j["shoulder"] + Vector((-0.03, 0.0, 0.035))
-    pauldron = sculpt_sphere("pauldron.R", centre, (0.11, 0.122, 0.09), "steel_dark", "upper_arm.R", box=0.35, rotation=(0.0, 24.0, 0.0), cuts=6)
+    pauldron = sculpt_sphere("pauldron.R", centre + Vector((0.0, -0.012, 0.0)), (0.11, 0.108, 0.09), "steel_dark", "upper_arm.R", box=0.35, rotation=(0.0, 24.0, 0.0), cuts=6)
     pauldron["gw_group"] = "pauldron"
     outer = side_projector(pauldron, -1)
     for index, (z_low, z_high) in enumerate(((1.44, 1.468), (1.478, 1.502))):
@@ -775,11 +777,11 @@ WING_CLOAK_AIMS: Dict[str, Vec3] = {
     "wing_finger_3": (0.10, 0.52, -0.85),
 }
 WING_SHUT_AIMS: Dict[str, Vec3] = {
-    "wing_arm": (0.18, 0.85, 0.48),
-    "wing_fore": (-0.05, 0.40, -0.92),
-    "wing_finger_1": (0.06, 0.62, -0.78),
-    "wing_finger_2": (0.03, 0.58, -0.81),
-    "wing_finger_3": (0.0, 0.54, -0.84),
+    "wing_arm": (0.26, 0.84, 0.48),
+    "wing_fore": (0.10, 0.42, -0.90),
+    "wing_finger_1": (0.20, 0.60, -0.77),
+    "wing_finger_2": (0.16, 0.57, -0.81),
+    "wing_finger_3": (0.12, 0.53, -0.84),
 }
 WING_FLARE_AIMS: Dict[str, Vec3] = {
     "wing_arm": (0.55, 0.45, 0.70),
@@ -1042,13 +1044,15 @@ DUNK_TUMBLE = body(HUNCH_BODY, {"hips": (46.0, 0.0, 6.0), "chest": (4.0, 10.0, 0
 # airbrakes and the claws open toward the opponent without striking.
 DART_COIL = body(HUNCH_BODY, {
     "hips": (44.0, 0.0, 0.0), "spine": (12.0, 0.0, 0.0), "chest": (8.0, 0.0, 0.0), "neck": (16.0, 0.0, 0.0), "head": (-44.0, 0.0, 0.0),
-    **both({"upper_arm": (-50.0, 0.0, 12.0), "forearm": (14.0, 0.0, 0.0), "hand": (-10.0, 0.0, 0.0)}), **claws("L", 4.0), **claws("R", 4.0),
+    # With the body pitched over, arms hanging along it already sweep back to the feet;
+    # swinging them further back would drive them into the shut wings.
+    **both({"upper_arm": (4.0, 0.0, 6.0), "forearm": (16.0, 0.0, 0.0), "hand": (-10.0, 0.0, 0.0)}), **claws("L", 4.0), **claws("R", 4.0),
     "thigh.L": (-56.0, 0.0, 2.0), "thigh.R": (-62.0, 0.0, -2.0), "shin.L": (-20.0, 0.0, 0.0), "shin.R": (-16.0, 0.0, 0.0),
     "_loc": (0.0, 0.03, 0.0),
 })
 DART = body(DART_COIL, {
     "hips": (68.0, 0.0, 0.0), "spine": (8.0, 0.0, 0.0), "chest": (4.0, 0.0, 0.0), "neck": (8.0, 0.0, 0.0), "head": (-52.0, 0.0, 0.0),
-    **both({"upper_arm": (-70.0, 0.0, 8.0), "forearm": (6.0, 0.0, 0.0)}),
+    **both({"upper_arm": (8.0, 0.0, 4.0), "forearm": (8.0, 0.0, 0.0)}),
     "thigh.L": (-74.0, 0.0, 2.0), "thigh.R": (-78.0, 0.0, -2.0), "shin.L": (-8.0, 0.0, 0.0), "shin.R": (-6.0, 0.0, 0.0), "foot.L": (-50.0, 0.0, 0.0), "foot.R": (-50.0, 0.0, 0.0),
     "_loc": (0.0, -0.04, 0.0),
 })
@@ -1118,7 +1122,7 @@ UNFURL = body(HUNCH_BODY, {
 # Glide (workshop only): spread and soaring with one slow, heavy beat per loop.
 GLIDE_BODY = body(HUNCH_BODY, {
     "hips": (52.0, 0.0, 0.0), "spine": (8.0, 0.0, 0.0), "chest": (4.0, 0.0, 0.0), "neck": (10.0, 0.0, 0.0), "head": (-56.0, 0.0, 0.0),
-    **both({"upper_arm": (-20.0, 0.0, 16.0), "forearm": (24.0, 0.0, 0.0)}),
+    **both({"upper_arm": (24.0, 0.0, 8.0), "forearm": (46.0, 0.0, 0.0), "hand": (10.0, 0.0, 0.0)}),
     "thigh.L": (-64.0, 0.0, 4.0), "thigh.R": (-70.0, 0.0, -4.0), "shin.L": (-18.0, 0.0, 0.0), "shin.R": (-14.0, 0.0, 0.0), "foot.L": (-40.0, 0.0, 0.0), "foot.R": (-40.0, 0.0, 0.0),
 })
 WING_DOWNSTROKE_AIMS: Dict[str, Vec3] = {
@@ -1136,7 +1140,7 @@ WING_UPSTROKE_AIMS: Dict[str, Vec3] = {
     "wing_finger_3": (0.45, 0.55, -0.70),
 }
 # Boost: wings snapped shut, claws swept back along the flanks, legs together.
-BOOST_BODY = body(DART_COIL, {"hips": (56.0, 0.0, 0.0), **both({"upper_arm": (-58.0, 0.0, 10.0), "forearm": (10.0, 0.0, 0.0)}), "_loc": (0.0, 0.0, 0.0)})
+BOOST_BODY = body(DART_COIL, {"hips": (56.0, 0.0, 0.0), **both({"upper_arm": (-38.0, 0.0, 8.0), "forearm": (12.0, 0.0, 0.0)}), "_loc": (0.0, 0.0, 0.0)})
 BOOST_SHAKE_A = add_pose(BOOST_BODY, {"hips": (2.0, 0.0, 1.5), "shin.L": (5.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.02)})
 BOOST_SHAKE_B = add_pose(BOOST_BODY, {"hips": (-1.5, 0.0, -1.0), "shin.R": (4.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.015)})
 
@@ -1252,7 +1256,7 @@ def build_clips() -> None:
                 Key(26, HUNCH),
             ),
             hover=0.2,
-            snap=1.5,
+            snap=2.2,
             notes="Pressure Dash: head down and wings shut for a straight dart, then wings flare as airbrakes, claws open without striking",
         ),
         Clip(

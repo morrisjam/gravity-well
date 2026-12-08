@@ -108,3 +108,20 @@ The game loads these through `src/view/fighter3d/`:
 - `palettes.ts`: six colourways.
 
 The renderer is opt-in through Settings → "Fighters: 3D (experimental)", or `?fighters3d=1`. The 3D code and the GLB load lazily, so sprite players download neither. `apps/game-web/character-3d-workshop.html`, a workshop-only page, plays any clip freely on the game's stage with per-fighter palettes.
+
+## Duelist model v1 (rigged 3D, the Hollow)
+
+`duelist_model_v1.py` builds the Duelist as the Hollow (proposal v2 in `art/reference/duelist/README.md`, with its recommended answers). A thin sinew bodysuit carries rigid parts: a skull helm with ember pinpoints and a hinged jaw, a bone ribcage round a burning core, rust sinew bands with ember cracks between them, one relic iron pauldron on the right shoulder, four claws per hand and taloned feet. Each wing is a bat arm (arm, forearm, three fingers) whose membranes are thin closed solids skinned across the fingers, with torn hems and holes cut in the geometry. The rig has 41 bones, Vanguard's 20 body bone names plus a jaw, eight claws and six bones per wing, and only the root is a control bone.
+
+Wing states are posed by aiming: each wing bone points along a direction given in the chest's frame (`aim_pose`), so the cloak, snapped-shut, flared and glide states ride the body's hunch. Clips bake as `DU_<name>`:
+
+- movement and attacks: `idle`, `glide`, `boost`, `launch` (a rake), `dunk` (a pounce), `dash` (the Pressure Dash), `parry`;
+- reactions: `break`, `helpless`, `dunked`, `recover`;
+- review: `wing_cycle`.
+
+Effect cues reuse Vanguard's cue types, and the runtime's anchor names map onto the Hollow: `fx_lance_tip` / `fx_lance_butt` on the right claw and wrist, `fx_wing_*` on the far wing, `fx_back` between the wing roots, `fx_chest` on the core, `fx_foot_*` on the talons and `fx_eye_*` on the pinpoints.
+
+```bash
+blender --background --factory-startup --python art/source/blender/duelist_model_v1.py -- --stills --no-save
+blender --background --factory-startup --python art/source/blender/duelist_model_v1.py -- --check --export-glb --no-save
+```

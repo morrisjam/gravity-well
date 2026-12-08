@@ -1,282 +1,202 @@
 {
   "idle": {
-    "wing.R x pauldron": {
-      "frames": "1-35",
-      "sampledFrames": 18,
-      "maxTriangles": 50
-    },
     "wing.L x leg.L": {
       "frames": "1-35",
       "sampledFrames": 18,
-      "maxTriangles": 120
+      "maxTriangles": 116
     },
     "wing.R x leg.R": {
       "frames": "1-35",
       "sampledFrames": 18,
-      "maxTriangles": 46
+      "maxTriangles": 52
     }
   },
   "glide": {
-    "wing.L x arm.L": {
-      "frames": "1-47",
-      "sampledFrames": 19,
-      "maxTriangles": 205
-    },
-    "wing.R x arm.R": {
-      "frames": "1-47",
-      "sampledFrames": 19,
-      "maxTriangles": 212
-    },
     "wing.L x leg.L": {
       "frames": "1-47",
       "sampledFrames": 24,
-      "maxTriangles": 104
+      "maxTriangles": 127
     },
     "wing.R x leg.R": {
       "frames": "1-47",
       "sampledFrames": 24,
-      "maxTriangles": 70
+      "maxTriangles": 67
     }
   },
   "boost": {
-    "wing.L x arm.L": {
-      "frames": "1-23",
-      "sampledFrames": 12,
-      "maxTriangles": 34
-    },
-    "wing.R x arm.R": {
-      "frames": "1-23",
-      "sampledFrames": 12,
-      "maxTriangles": 74
-    },
     "wing.L x leg.L": {
       "frames": "1-23",
       "sampledFrames": 12,
-      "maxTriangles": 155
+      "maxTriangles": 120
     },
     "wing.R x leg.R": {
       "frames": "1-23",
       "sampledFrames": 12,
-      "maxTriangles": 58
+      "maxTriangles": 59
     }
   },
   "launch": {
-    "wing.R x pauldron": {
-      "frames": "1-31",
-      "sampledFrames": 12,
-      "maxTriangles": 66
-    },
     "wing.L x leg.L": {
       "frames": "1-31",
       "sampledFrames": 16,
-      "maxTriangles": 145
+      "maxTriangles": 128
     },
     "wing.R x leg.R": {
       "frames": "1-31",
       "sampledFrames": 16,
-      "maxTriangles": 68
-    }
-  },
-  "dunk": {
-    "wing.R x pauldron": {
-      "frames": "1-47",
-      "sampledFrames": 14,
-      "maxTriangles": 118
-    },
-    "wing.L x leg.L": {
-      "frames": "1-47",
-      "sampledFrames": 19,
-      "maxTriangles": 216
-    },
-    "wing.R x leg.R": {
-      "frames": "1-47",
-      "sampledFrames": 24,
-      "maxTriangles": 94
-    },
-    "wing.L x wing.R": {
-      "frames": "19-19",
-      "sampledFrames": 1,
-      "maxTriangles": 255
-    }
-  },
-  "dash": {
-    "wing.R x pauldron": {
-      "frames": "1-25",
-      "sampledFrames": 9,
-      "maxTriangles": 152
-    },
-    "wing.L x leg.L": {
-      "frames": "1-25",
-      "sampledFrames": 8,
-      "maxTriangles": 157
-    },
-    "wing.R x leg.R": {
-      "frames": "1-25",
-      "sampledFrames": 8,
-      "maxTriangles": 186
-    },
-    "wing.L x arm.L": {
-      "frames": "3-9",
-      "sampledFrames": 4,
-      "maxTriangles": 398
-    },
-    "wing.R x arm.R": {
-      "frames": "3-9",
-      "sampledFrames": 4,
-      "maxTriangles": 410
-    }
-  },
-  "parry": {
-    "wing.R x pauldron": {
-      "frames": "1-25",
-      "sampledFrames": 2,
-      "maxTriangles": 48
-    },
-    "wing.L x leg.L": {
-      "frames": "1-25",
-      "sampledFrames": 13,
-      "maxTriangles": 149
-    },
-    "wing.R x leg.R": {
-      "frames": "1-25",
-      "sampledFrames": 13,
       "maxTriangles": 64
     }
   },
-  "break": {
-    "wing.R x pauldron": {
-      "frames": "1-21",
-      "sampledFrames": 11,
-      "maxTriangles": 141
+  "dunk": {
+    "wing.L x leg.L": {
+      "frames": "1-47",
+      "sampledFrames": 18,
+      "maxTriangles": 180
     },
+    "wing.R x leg.R": {
+      "frames": "1-47",
+      "sampledFrames": 24,
+      "maxTriangles": 118
+    }
+  },
+  "dash": {
+    "wing.L x leg.L": {
+      "frames": "1-25",
+      "sampledFrames": 6,
+      "maxTriangles": 128
+    },
+    "wing.R x leg.R": {
+      "frames": "1-25",
+      "sampledFrames": 7,
+      "maxTriangles": 166
+    },
+    "wing.R x pauldron": {
+      "frames": "13-17",
+      "sampledFrames": 2,
+      "maxTriangles": 32
+    }
+  },
+  "parry": {
+    "wing.L x leg.L": {
+      "frames": "1-25",
+      "sampledFrames": 13,
+      "maxTriangles": 110
+    },
+    "wing.R x leg.R": {
+      "frames": "1-25",
+      "sampledFrames": 13,
+      "maxTriangles": 60
+    }
+  },
+  "break": {
     "wing.L x leg.L": {
       "frames": "1-21",
-      "sampledFrames": 5,
-      "maxTriangles": 124
+      "sampledFrames": 3,
+      "maxTriangles": 102
     },
     "wing.R x leg.R": {
       "frames": "1-21",
       "sampledFrames": 11,
-      "maxTriangles": 56
+      "maxTriangles": 58
+    },
+    "wing.R x pauldron": {
+      "frames": "5-5",
+      "sampledFrames": 1,
+      "maxTriangles": 4
     }
   },
   "helpless": {
-    "wing.R x pauldron": {
-      "frames": "1-47",
-      "sampledFrames": 24,
-      "maxTriangles": 96
-    },
     "wing.R x leg.R": {
-      "frames": "1-29",
-      "sampledFrames": 6,
-      "maxTriangles": 38
+      "frames": "1-27",
+      "sampledFrames": 4,
+      "maxTriangles": 34
     },
     "wing.L x leg.L": {
       "frames": "11-41",
       "sampledFrames": 8,
-      "maxTriangles": 96
+      "maxTriangles": 80
     }
   },
   "dunked": {
-    "wing.R x pauldron": {
-      "frames": "1-11",
-      "sampledFrames": 6,
-      "maxTriangles": 166
-    },
     "wing.L x leg.L": {
       "frames": "1-1",
       "sampledFrames": 1,
-      "maxTriangles": 110
+      "maxTriangles": 100
     },
     "wing.R x leg.R": {
       "frames": "1-1",
       "sampledFrames": 1,
-      "maxTriangles": 40
+      "maxTriangles": 50
+    },
+    "wing.R x pauldron": {
+      "frames": "3-3",
+      "sampledFrames": 1,
+      "maxTriangles": 49
     }
   },
   "recover": {
-    "wing.R x pauldron": {
-      "frames": "7-29",
-      "sampledFrames": 12,
-      "maxTriangles": 146
-    },
     "wing.R x leg.R": {
       "frames": "9-29",
       "sampledFrames": 11,
-      "maxTriangles": 50
+      "maxTriangles": 52
     },
     "wing.L x leg.L": {
-      "frames": "11-29",
-      "sampledFrames": 5,
-      "maxTriangles": 110
+      "frames": "25-29",
+      "sampledFrames": 3,
+      "maxTriangles": 100
     }
   },
   "wing_cycle": {
-    "wing.R x pauldron": {
-      "frames": "1-71",
-      "sampledFrames": 36,
-      "maxTriangles": 92
-    },
     "wing.L x leg.L": {
       "frames": "1-71",
       "sampledFrames": 36,
-      "maxTriangles": 152
+      "maxTriangles": 122
     },
     "wing.R x leg.R": {
       "frames": "1-71",
       "sampledFrames": 36,
-      "maxTriangles": 64
-    },
-    "wing.L x wing.R": {
-      "frames": "23-23",
-      "sampledFrames": 1,
-      "maxTriangles": 122
+      "maxTriangles": 58
     }
   },
   "pose:rest": {},
   "pose:hunch": {
-    "wing.R x pauldron": 44,
-    "wing.L x leg.L": 110,
-    "wing.R x leg.R": 40
+    "wing.L x leg.L": 100,
+    "wing.R x leg.R": 50
   },
   "pose:cloak": {},
   "pose:shut": {},
   "pose:flare": {},
   "pose:glide": {
-    "wing.L x arm.L": 113,
-    "wing.R x arm.R": 107,
-    "wing.L x leg.L": 100,
-    "wing.R x leg.R": 66
+    "wing.L x leg.L": 114,
+    "wing.R x leg.R": 65
   },
   "pose:rake_through": {
     "wing.L x leg.L": 98,
-    "wing.R x leg.R": 50
+    "wing.R x leg.R": 64
   },
   "pose:dunk_apex": {
-    "wing.R x leg.R": 44
+    "wing.R x leg.R": 12
   },
   "pose:dunk_strike": {
-    "wing.L x leg.L": 201,
-    "wing.R x leg.R": 72
+    "wing.L x leg.L": 161,
+    "wing.R x leg.R": 68
   },
   "pose:dart": {
-    "wing.L x arm.L": 28,
-    "wing.R x arm.R": 64,
-    "wing.L x leg.L": 135,
-    "wing.R x leg.R": 70
+    "wing.L x leg.L": 98,
+    "wing.R x leg.R": 68
   },
   "pose:brake": {
-    "wing.R x pauldron": 129
+    "wing.R x pauldron": 10
   },
   "pose:guard": {
-    "wing.L x leg.L": 144,
-    "wing.R x leg.R": 58
+    "wing.L x leg.L": 102,
+    "wing.R x leg.R": 56
   },
   "baseline": {
     "wing.L x wing.R": 0,
     "wing.L x head": 0,
     "wing.R x head": 0,
-    "wing.R x pauldron": 4,
+    "wing.R x pauldron": 0,
     "wing.L x arm.L": 0,
     "wing.R x arm.R": 0,
     "wing.L x leg.L": 0,
