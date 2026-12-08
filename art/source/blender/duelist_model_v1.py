@@ -102,7 +102,6 @@ JOINTS_LEFT: Dict[str, Vec3] = {
 TORSO_JOINTS: Tuple[Vec3, ...] = ((0.0, 0.0, 0.84), (0.0, 0.0, 0.96), (0.0, 0.01, 1.12), (0.0, 0.0, 1.30), (0.0, 0.03, 1.53), (0.0, -0.01, 1.63))
 HEAD: Tuple[Vec3, Vec3] = ((0.0, -0.01, 1.63), (0.0, -0.02, 1.86))
 SKULL_CENTER: Vec3 = (0.0, -0.035, 1.745)
-SKULL_RADII: Vec3 = (0.082, 0.118, 0.104)
 JAW: Tuple[Vec3, Vec3] = ((0.0, -0.025, 1.685), (0.0, -0.14, 1.625))
 
 # Four claws per hand, knuckles spread front to back across the hanging hand; they reach
@@ -316,60 +315,221 @@ def build_torso() -> bpy.types.Object:
     return torso
 
 
-def skull_shape(x: float, y: float, z: float) -> Vec3:
-    front = max(0.0, -y)
-    # The dome runs long behind; the sides flatten.
-    if y > 0.0:
-        y *= 1.35
-    x *= 0.9
-    # A hard brow ridge over deep sockets.
-    brow = math.exp(-(((z - 0.18) / 0.12) ** 2))
-    y -= 0.14 * front * brow * (1.0 - 0.4 * abs(x))
-    socket = math.exp(-(((z + 0.02) / 0.16) ** 2)) * math.exp(-(((abs(x) - 0.4) / 0.25) ** 2))
-    y += 0.16 * front * socket
-    # Flat cheekbone planes, then a narrow muzzle.
-    low = max(0.0, -z)
-    if abs(x) > 0.62 and z < 0.05:
-        x = math.copysign(0.62 + (abs(x) - 0.62) * 0.4, x)
-    x *= 1.0 - 0.5 * low * (0.4 + 0.6 * front)
-    y -= 0.22 * front * low
-    # Lift the underside at the back so the neck clears it.
-    if y > 0.0 and z < 0.0:
-        z *= 1.0 - 0.4 * min(1.0, y)
-    return x, y, z
+# --- Skull helm ---------------------------------------------------------------------
+# The helm is built from signed-distance fields (approximate, in metres about
+# SKULL_CENTER in the upright rest pose, mirrored across x): ellipsoids blended smoothly,
+# flat plane cuts for the angular cheekbone and muzzle facets, and recesses for the
+# sockets and nasal slit. Each part is meshed by marching rays out from an inner origin
+# to the first surface crossing, so the quad sphere's vertices land on the field.
+
+Field = Callable[[float, float, float], float]
 
 
-def jaw_shape(x: float, y: float, z: float) -> Vec3:
-    front = max(0.0, -y)
-    return x * (1.0 - 0.55 * front), y, z * (1.0 - 0.3 * front)
+def smin(a: float, b: float, k: float) -> float:
+    """Polynomial smooth minimum (union) over a blend width k."""
+    h = max(k - abs(a - b), 0.0) / k
+    return min(a, b) - h * h * k * 0.25
+
+
+def smax(a: float, b: float, k: float) -> float:
+    """Smooth maximum (intersection, or subtraction with -b)."""
+    return -smin(-a, -b, k)
+
+
+def ellipsoid(centre: Vec3, radii: Vec3, tilt: float = 0.0, roll: float = 0.0) -> Field:
+    """Ellipsoid distance bound; tilt (about X) raises the +Y end, roll (about Y) the +X end."""
+    cx, cy, cz = centre
+    rx, ry, rz = radii
+    ct, st = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
+    cr, sr = math.cos(math.radians(roll)), math.sin(math.radians(roll))
+
+    def field(x: float, y: float, z: float) -> float:
+        x, y, z = x - cx, y - cy, z - cz
+        y, z = y * ct + z * st, -y * st + z * ct
+        x, z = x * cr + z * sr, -x * sr + z * cr
+        k0 = math.sqrt((x / rx) ** 2 + (y / ry) ** 2 + (z / rz) ** 2)
+        k1 = math.sqrt((x / (rx * rx)) ** 2 + (y / (ry * ry)) ** 2 + (z / (rz * rz)) ** 2)
+        return k0 * (k0 - 1.0) / k1 if k1 > 1e-12 else -min(radii)
+
+    return field
+
+
+def plane(normal: Vec3, through: Vec3) -> Field:
+    """Half-space: positive beyond the plane, along its normal."""
+    n = Vector(normal).normalized()
+    d = n.dot(Vector(through))
+    return lambda x, y, z: n.x * x + n.y * y + n.z * z - d
+
+
+def march_shape(field: Field, origin: Vec3, limit: float = 0.4) -> Callable[[float, float, float], Vec3]:
+    """Shape function for sculpt_sphere: each unit direction lands where a ray from the
+    origin first leaves the field."""
+    ox, oy, oz = origin
+    assert field(ox, oy, oz) < 0.0, "march origin must be inside the field"
+
+    def shape(dx: float, dy: float, dz: float) -> Vec3:
+        length = math.sqrt(dx * dx + dy * dy + dz * dz)
+        dx, dy, dz = dx / length, dy / length, dz / length
+        inside, r = 0.0, 0.0
+        while r < limit:
+            value = field(ox + dx * r, oy + dy * r, oz + dz * r)
+            if value > 0.0:
+                break
+            inside = r
+            r += max(0.0008, -0.5 * value)
+        outside = min(r, limit)
+        for _ in range(14):
+            mid = 0.5 * (inside + outside)
+            if field(ox + dx * mid, oy + dy * mid, oz + dz * mid) > 0.0:
+                outside = mid
+            else:
+                inside = mid
+        r = 0.5 * (inside + outside)
+        return ox + dx * r, oy + dy * r, oz + dz * r
+
+    return shape
+
+
+def column(centre: Vec2, ax: float, ay: float) -> Field:
+    """Vertical elliptic column (x, y half-axes) about (x, y) centre; distance bound."""
+    cx, cy = centre
+
+    def field(x: float, y: float, z: float) -> float:
+        u, v = (x - cx) / ax, (y - cy) / ay
+        k0 = math.sqrt(u * u + v * v)
+        k1 = math.sqrt((u / ax) ** 2 + (v / ay) ** 2)
+        return k0 * (k0 - 1.0) / k1 if k1 > 1e-12 else -min(ax, ay)
+
+    return field
+
+
+# The dome: a long cranium swept back and up. Its rim is cut on a slant, low at the
+# brow's inner corners and falling away behind, so it overhangs the face like a helm and
+# the brow shelf ends in a hard edge over the sockets.
+CRANIUM = ellipsoid((0.0, 0.03, 0.03), (0.077, 0.136, 0.085), tilt=22.0)
+BROW = ellipsoid((0.03, -0.112, 0.032), (0.046, 0.03, 0.016), roll=13.0)
+DOME_RIM = plane((0.3, -0.3, -1.0), (0.03, -0.12, 0.022))
+
+
+def dome_field(x: float, y: float, z: float) -> float:
+    x = abs(x)
+    f = smin(CRANIUM(x, y, z), BROW(x, y, z), 0.012)
+    return smax(f, DOME_RIM(x, y, z), 0.004)
+
+
+# The face mask under it: deep, narrow sockets, a nasal slit and flat cheekbone planes
+# over a ledge, below which the upper jaw narrows into a muzzle along the dental arc.
+# The mask runs back to the skull base, with a round knob on each side under the rim.
+DENTAL_ARC: Tuple[Vec2, float, float] = ((0.0, -0.05), 0.042, 0.075)  # centre, half-width, half-depth
+LIP_Z = -0.062
+FACE_MASS = ellipsoid((0.0, -0.05, -0.02), (0.066, 0.092, 0.08))
+SKULL_BASE = ellipsoid((0.0, 0.03, -0.046), (0.044, 0.048, 0.034))
+MUZZLE = column(DENTAL_ARC[0], DENTAL_ARC[1] + 0.005, DENTAL_ARC[2] + 0.006)
+CHEEK_LEDGE_Z = -0.024
+FACE_PLANES: Tuple[Field, ...] = (
+    plane((0.0, -1.0, -0.1), (0.0, -0.122, 0.0)),  # the face
+    plane((0.6, -0.45, -0.66), (0.054, -0.09, -0.012)),  # cheekbone plane
+    plane((0.0, 0.0, -1.0), (0.0, 0.0, LIP_Z)),  # palate
+    plane((1.0, 0.0, 0.0), (0.064, 0.0, 0.0)),  # flat sides under the dome
+)
+TEMPLE = ellipsoid((0.078, -0.005, 0.0), (0.02, 0.06, 0.022))
+SOCKET = ellipsoid((0.033, -0.13, 0.008), (0.023, 0.03, 0.014), roll=14.0)
+NASAL = ellipsoid((0.0, -0.135, -0.034), (0.005, 0.02, 0.022))
+
+
+def mask_field(x: float, y: float, z: float) -> float:
+    x = abs(x)
+    f = smin(FACE_MASS(x, y, z), SKULL_BASE(x, y, z), 0.025)
+    for cut in FACE_PLANES:
+        f = smax(f, cut(x, y, z), 0.005)
+    # Below the cheekbone ledge only the muzzle column and the skull base remain.
+    f = smax(f, min(MUZZLE(x, y, z), SKULL_BASE(x, y, z), CHEEK_LEDGE_Z - z), 0.004)
+    f = smax(f, -TEMPLE(x, y, z), 0.01)
+    f = smax(f, -SOCKET(x, y, z), 0.004)
+    return smax(f, -NASAL(x, y, z), 0.003)
+
+
+# The dark mouth behind the teeth (on the head, so a gaping jaw shows a throat).
+MOUTH = column(DENTAL_ARC[0], DENTAL_ARC[1] - 0.007, DENTAL_ARC[2] - 0.008)
+
+
+def mouth_field(x: float, y: float, z: float) -> float:
+    return max(MOUTH(abs(x), y, z), z - (LIP_Z + 0.006), -0.128 - z, y + 0.03)
+
+
+# The mandible: a long chin wedge on the dental arc, narrowing to a point well below the
+# muzzle, with its ramus rising to the hinge.
+JAW_BODY = ellipsoid((0.0, -0.06, -0.12), (0.06, 0.12, 0.1))
+JAW_ARC = column(DENTAL_ARC[0], DENTAL_ARC[1] - 0.002, DENTAL_ARC[2] + 0.002)
+JAW_PLANES: Tuple[Field, ...] = (
+    plane((0.0, -0.44, 1.0), (0.0, 0.01, -0.055)),  # tooth line, rising to the hinge
+    plane((1.0, 0.0, -0.45), (0.035, 0.0, -0.115)),  # narrowing to the chin
+    plane((1.0, 0.3, 0.0), (0.03, -0.03, 0.0)),  # and to the hinge, clear of the neck cords
+    plane((0.0, 0.8, -1.0), (0.0, -0.135, -0.185)),  # underside, rising steeply to the hinge
+    plane((0.0, 1.0, 0.0), (0.0, 0.005, 0.0)),
+)
+
+
+def jaw_field(x: float, y: float, z: float) -> float:
+    x = abs(x)
+    f = smax(JAW_BODY(x, y, z), JAW_ARC(x, y, z), 0.004)
+    for cut in JAW_PLANES:
+        f = smax(f, cut(x, y, z), 0.004)
+    return f
+
+
+# Filled in by build_head: the ember pinpoints, deep in each socket (sign +1 is left).
+EYE_POINTS: Dict[int, Vector] = {}
+
+# Teeth along the dental arc as (angle from the front in degrees, length): the upper row
+# hangs from the lip, the second the long fang; the lower row rises between them.
+UPPER_TEETH: Tuple[Tuple[float, float], ...] = ((7.0, 0.036), (22.0, 0.056), (38.0, 0.042), (54.0, 0.038), (70.0, 0.032))
+LOWER_TEETH: Tuple[Tuple[float, float], ...] = ((14.0, 0.04), (30.0, 0.044), (46.0, 0.038), (62.0, 0.032))
+SOCKET_OUTLINE: Tuple[Vec2, ...] = ((0.011, -0.004), (0.012, 0.02), (0.046, 0.032), (0.051, 0.017), (0.044, -0.005), (0.028, -0.011))
+
+
+def arc_point(angle: float, sign: int, inset: float = 0.0) -> Tuple[float, float]:
+    (cx, cy), ax, ay = DENTAL_ARC
+    a = math.radians(angle)
+    return sign * (ax - inset) * math.sin(a), cy - (ay - inset) * math.cos(a)
+
+
+def tooth(name: str, base: Vector, tip: Vector, bend: Vector, radius: float, bone: str) -> None:
+    path = bezier(base, base.lerp(tip, 0.5) + bend, tip, 6)
+    sizes = [(radius * (1.0 - 0.86 * t) + 0.0006, radius * (1.0 - 0.86 * t) + 0.0006) for t in (k / 5 for k in range(6))]
+    sweep(name, path, sizes, "armor", bone, segments=6, subsurf=0)
 
 
 def build_head() -> bpy.types.Object:
-    cx, cy, cz = SKULL_CENTER
-    skull = sculpt_sphere("skull", SKULL_CENTER, SKULL_RADII, "armor", "head", shape=skull_shape, box=0.08, cuts=8)
-    face = front_projector(skull)
-    socket = oval((0.034, cz + 0.004), (1.0, 0.32), 0.026, 0.017, squareness=2.6)
-    brow = [(0.013, cz + 0.028), (0.034, cz + 0.031), (0.064, cz + 0.037), (0.071, cz + 0.053), (0.036, cz + 0.047), (0.015, cz + 0.043)]
-    cheek = [(0.048, cz - 0.026), (0.074, cz - 0.01), (0.072, cz - 0.05), (0.052, cz - 0.066)]
-    for side, flip in (("L", False), ("R", True)):
-        shape = mirror_outline if flip else list
-        shell_patch(f"socket.{side}", shape(socket), face, "undersuit", "head", out=0.002, inn=0.01, samples=20)
-        shell_patch(f"brow.{side}", shape(brow), face, "armor", "head", out=0.012, samples=18)
-        shell_patch(f"cheekbone.{side}", shape(cheek), face, "armor", "head", out=0.006, samples=14)
-        hit, normal = face(-0.036 if flip else 0.036, cz + 0.002)
-        sculpt_sphere(f"pinpoint.{side}", hit + normal * 0.004, (0.0065, 0.0065, 0.0065), "eye", "head", cuts=3, subsurf=1)
-    shell_patch("nasal", [(-0.012, cz - 0.034), (0.012, cz - 0.034), (0.0, cz - 0.06)], face, "undersuit", "head", out=0.002, inn=0.008, samples=10)
-    # Upper fangs from the muzzle; the jaw carries the lower pair.
+    cz = SKULL_CENTER[2]
+    centre = Vector(SKULL_CENTER)
+    skull = sculpt_sphere("skull", SKULL_CENTER, (1.0, 1.0, 1.0), "armor", "head", shape=march_shape(dome_field, (0.0, 0.03, 0.05)), cuts=11)
+    mask = sculpt_sphere("face_mask", SKULL_CENTER, (1.0, 1.0, 1.0), "armor", "head", shape=march_shape(mask_field, (0.0, -0.03, -0.03)), cuts=13)
+    sculpt_sphere("mouth", SKULL_CENTER, (1.0, 1.0, 1.0), "undersuit", "head", shape=march_shape(mouth_field, (0.0, -0.06, -0.09)), cuts=4, subsurf=1)
+    face = front_projector(mask)
+    socket = [(x, cz + z) for x, z in SOCKET_OUTLINE]
     for side, sign in (("L", 1), ("R", -1)):
-        fang = bezier((0.016 * sign, cy - 0.10, cz - 0.068), (0.017 * sign, cy - 0.112, cz - 0.09), (0.014 * sign, cy - 0.108, cz - 0.11), 5)
-        sweep(f"fang_upper.{side}", fang, [(0.006, 0.006), (0.005, 0.005), (0.004, 0.004), (0.0025, 0.0025), (0.001, 0.001)], "armor", "head", segments=6)
-    hinge, tip = Vector(JAW[0]), Vector(JAW[1])
-    tilt = math.degrees(math.atan2(hinge.z - tip.z, hinge.y - tip.y))
-    sculpt_sphere("jaw", hinge.lerp(tip, 0.52), (0.042, 0.072, 0.024), "armor", "jaw", shape=jaw_shape, rotation=(tilt, 0.0, 0.0), cuts=6)
+        outline = socket if sign > 0 else mirror_outline(socket)
+        shell_patch(f"socket.{side}", outline, face, "undersuit", "head", out=0.0015, inn=0.008, samples=24)
+        hit, normal = face(0.033 * sign, cz + 0.006)
+        EYE_POINTS[sign] = hit + normal * 0.0045
+        sculpt_sphere(f"pinpoint.{side}", EYE_POINTS[sign], (0.0052, 0.0052, 0.0052), "eye", "head", cuts=3, subsurf=1)
     for side, sign in (("L", 1), ("R", -1)):
-        base = hinge.lerp(tip, 0.82) + Vector((0.013 * sign, 0.0, 0.016))
-        fang = bezier(base, base + Vector((0.001 * sign, -0.006, 0.02)), base + Vector((0.0, -0.004, 0.036)), 5)
-        sweep(f"fang_lower.{side}", fang, [(0.005, 0.005), (0.0045, 0.0045), (0.0035, 0.0035), (0.002, 0.002), (0.001, 0.001)], "armor", "jaw", segments=6)
+        sculpt_sphere(f"skull_knob.{side}", centre + Vector((0.06 * sign, 0.052, -0.03)), (0.012, 0.018, 0.018), "armor", "head", cuts=3, subsurf=1)
+    slit = [(0.0, cz - 0.014), (0.0045, cz - 0.032), (0.003, cz - 0.048), (0.0, cz - 0.054), (-0.003, cz - 0.048), (-0.0045, cz - 0.032)]
+    shell_patch("nasal", slit, face, "undersuit", "head", out=0.0015, inn=0.008, samples=12)
+    sculpt_sphere("jaw", SKULL_CENTER, (1.0, 1.0, 1.0), "armor", "jaw", shape=march_shape(jaw_field, (0.0, -0.07, -0.13)), cuts=8)
+    # Long teeth round the dental arc: the upper row from the lip, the lower from the jaw.
+    for side, sign in (("L", 1), ("R", -1)):
+        for index, (angle, length) in enumerate(UPPER_TEETH):
+            x, y = arc_point(angle, sign, 0.003)
+            base = centre + Vector((x, y, LIP_Z + 0.006))
+            tooth(f"tooth_upper_{index}.{side}", base, base + Vector((0.0, 0.004, -length)), Vector((0.0, -0.004, 0.0)), 0.0048 if index == 1 else 0.0038, "head")
+        for index, (angle, length) in enumerate(LOWER_TEETH):
+            # Rooted just under the jaw's tooth line, which rises toward the hinge.
+            x, y = arc_point(angle, sign, 0.005)
+            base = centre + Vector((x, y, -0.118 + 0.22 * (y + 0.125)))
+            tooth(f"tooth_lower_{index}.{side}", base, base + Vector((0.0, -0.002, length)), Vector((0.0, -0.004, 0.0)), 0.0036, "jaw")
     return skull
 
 
@@ -707,7 +867,7 @@ def build_fx_anchors() -> None:
 
 
 def pinpoint(sign: int) -> Vector:
-    return Vector((0.036 * sign, SKULL_CENTER[1] - 0.105, SKULL_CENTER[2] + 0.002))
+    return EYE_POINTS[sign].copy()
 
 
 # The runtime's anchor names (shared with Vanguard) mapped onto the Hollow, plus extras:
@@ -829,16 +989,19 @@ def aim_pose(body: Pose, aims: Dict[str, Vec3], compat: Optional[Pose] = None, f
     return pose
 
 
+# The upper back curls over and the neck reaches forward and down, so the skull rides
+# ahead of the chest at the height of the shoulders; the head counters the curl to stay
+# locked on, and the arms counter it to hang where the rake starts.
 HUNCH_BODY: Pose = {
-    "hips": (24.0, 0.0, 0.0),
-    "spine": (12.0, 0.0, 0.0),
-    "chest": (8.0, 0.0, 0.0),
-    "neck": (22.0, 0.0, 0.0),
-    "head": (-48.0, 0.0, 0.0),
-    "upper_arm.L": (34.0, 0.0, 10.0),
+    "hips": (26.0, 0.0, 0.0),
+    "spine": (15.0, 0.0, 0.0),
+    "chest": (15.0, 0.0, 0.0),
+    "neck": (36.0, 0.0, 0.0),
+    "head": (-74.0, 0.0, 0.0),
+    "upper_arm.L": (46.0, 0.0, 10.0),
     "forearm.L": (22.0, 0.0, 0.0),
     "hand.L": (10.0, 0.0, 0.0),
-    "upper_arm.R": (20.0, 0.0, -8.0),
+    "upper_arm.R": (32.0, 0.0, -8.0),
     "forearm.R": (36.0, 0.0, 0.0),
     "hand.R": (-12.0, 0.0, 0.0),
     **both({"claw_1": (8.0, 0.0, 0.0), "claw_2": (10.0, 0.0, 0.0), "claw_3": (10.0, 0.0, 0.0), "claw_4": (8.0, 0.0, 0.0)}),
@@ -983,30 +1146,30 @@ def claws(side: str, curl: float, spread: float = 0.0) -> Pose:
 # Rake: the right claw drops low behind the hip, then tears up and forward through the
 # target and on over the shoulder.
 RAKE_LOAD = body(HUNCH_BODY, {
-    "hips": (20.0, -8.0, 0.0), "spine": (10.0, -8.0, 0.0), "chest": (6.0, -16.0, 0.0), "head": (-46.0, 20.0, 0.0),
+    "hips": (20.0, -8.0, 0.0), "spine": (10.0, -8.0, 0.0), "chest": (6.0, -16.0, 0.0), "head": (-60.0, 20.0, 0.0),
     "upper_arm.R": (-42.0, 0.0, -14.0), "forearm.R": (34.0, 0.0, 0.0), "hand.R": (-16.0, 0.0, 0.0), **claws("R", 22.0, 6.0),
     "upper_arm.L": (40.0, 0.0, 18.0), "forearm.L": (30.0, 0.0, 0.0),
     "_loc": (0.0, 0.03, -0.02),
 })
 RAKE_SWING = body(RAKE_LOAD, {
-    "chest": (8.0, -2.0, 0.0), "spine": (12.0, -2.0, 0.0), "head": (-48.0, 6.0, 0.0),
+    "chest": (8.0, -2.0, 0.0), "spine": (12.0, -2.0, 0.0), "head": (-62.0, 6.0, 0.0),
     "upper_arm.R": (30.0, 0.0, -10.0), "forearm.R": (36.0, 0.0, 0.0), "hand.R": (-6.0, 0.0, 0.0), **claws("R", 10.0, 8.0),
     "_loc": (0.0, -0.01, 0.0),
 })
 RAKE_THROUGH = body(RAKE_LOAD, {
-    "hips": (26.0, 6.0, 0.0), "spine": (14.0, 6.0, 0.0), "chest": (10.0, 14.0, 0.0), "head": (-52.0, -14.0, 0.0),
+    "hips": (26.0, 6.0, 0.0), "spine": (14.0, 6.0, 0.0), "chest": (10.0, 14.0, 0.0), "head": (-66.0, -14.0, 0.0),
     "upper_arm.R": (92.0, 0.0, -12.0), "forearm.R": (10.0, 0.0, 0.0), "hand.R": (-8.0, 0.0, 0.0), **claws("R", 0.0, 10.0),
     "upper_arm.L": (10.0, 0.0, 24.0), "forearm.L": (40.0, 0.0, 0.0),
     "_loc": (0.0, -0.06, 0.02),
 })
 RAKE_FOLLOW = body(RAKE_THROUGH, {
-    "chest": (6.0, 22.0, 0.0), "head": (-50.0, -18.0, 0.0),
+    "chest": (6.0, 22.0, 0.0), "head": (-64.0, -18.0, 0.0),
     "upper_arm.R": (136.0, 0.0, -20.0), "forearm.R": (26.0, 0.0, 0.0), "hand.R": (8.0, 0.0, 0.0), **claws("R", 28.0, 6.0),
     "_loc": (0.0, -0.08, 0.04),
 })
 # Recovery turns straight into the chase: leaning after the launched opponent.
 CHASE = body(HUNCH_BODY, {
-    "hips": (36.0, 0.0, 0.0), "spine": (14.0, 0.0, 0.0), "chest": (10.0, 6.0, 0.0), "head": (-58.0, -4.0, 0.0),
+    "hips": (36.0, 0.0, 0.0), "spine": (14.0, 0.0, 0.0), "chest": (10.0, 6.0, 0.0), "head": (-72.0, -4.0, 0.0),
     "upper_arm.R": (56.0, 0.0, -14.0), "forearm.R": (30.0, 0.0, 0.0), "upper_arm.L": (20.0, 0.0, 16.0),
     "thigh.L": (-60.0, 0.0, 4.0), "thigh.R": (-70.0, 0.0, -3.0),
     "_loc": (0.0, -0.04, 0.02),
@@ -1066,7 +1229,7 @@ BRAKE = body(HUNCH_BODY, {
 # Parry: claws snap up crossed in front of the skull while the wings flare wide behind,
 # a threat display; the long recovery lowers the arms slowly.
 GUARD_CROSS = body(HUNCH_BODY, {
-    "hips": (16.0, 0.0, 0.0), "chest": (-4.0, 0.0, 0.0), "neck": (16.0, 0.0, 0.0), "head": (-36.0, 0.0, 0.0), "jaw": (-12.0, 0.0, 0.0),
+    "hips": (16.0, 0.0, 0.0), "spine": (12.0, 0.0, 0.0), "chest": (-4.0, 0.0, 0.0), "neck": (16.0, 0.0, 0.0), "head": (-36.0, 0.0, 0.0), "jaw": (-12.0, 0.0, 0.0),
     "upper_arm.L": (96.0, 0.0, -22.0), "forearm.L": (72.0, 0.0, 0.0), "hand.L": (14.0, 0.0, 0.0),
     "upper_arm.R": (90.0, 0.0, 26.0), "forearm.R": (70.0, 0.0, 0.0), "hand.R": (14.0, 0.0, 0.0),
     **claws("L", 6.0, 8.0), **claws("R", 6.0, 8.0),
@@ -1102,7 +1265,7 @@ TUMBLE_FLAIL = body(HUNCH_BODY, {
 # Dunked: jackknifed by the impact, wings flung, then curled tight; recover cracks the
 # wings open and rights it.
 DUNKED_HIT = body(HUNCH_BODY, {
-    "hips": (58.0, 0.0, 0.0), "spine": (22.0, 0.0, 0.0), "chest": (16.0, 0.0, 0.0), "neck": (30.0, 0.0, 0.0), "head": (10.0, 0.0, 0.0), "jaw": (-28.0, 0.0, 0.0),
+    "hips": (58.0, 0.0, 0.0), "spine": (22.0, 0.0, 0.0), "chest": (16.0, 0.0, 0.0), "neck": (30.0, 0.0, 0.0), "head": (-10.0, 0.0, 0.0), "jaw": (-20.0, 0.0, 0.0),
     **both({"upper_arm": (150.0, 0.0, 30.0), "forearm": (10.0, 0.0, 0.0)}),
     "thigh.L": (50.0, 0.0, 10.0), "thigh.R": (40.0, 0.0, -10.0), "shin.L": (-20.0, 0.0, 0.0), "shin.R": (-30.0, 0.0, 0.0),
     "_loc": (0.0, 0.0, -0.05),

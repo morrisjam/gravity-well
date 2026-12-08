@@ -60,7 +60,13 @@ export interface StageAtmosphereOption {
 }
 
 export const DEFAULT_STAGE_ATMOSPHERE_ID = 'default';
-export const ONLINE_ALPHA_STAGE_ATMOSPHERE_ID = 'wormhole_luminous_v8_candidate';
+export const ONLINE_ALPHA_STAGE_ATMOSPHERE_ID = 'vortex_violet';
+/**
+ * Bumped when the default stage changes. Settings saved before the vortex became the default
+ * still name the luminous wormhole, so they move across once; choosing it again afterwards sticks.
+ */
+export const STAGE_DEFAULT_REVISION = 2;
+const PREVIOUS_DEFAULT_STAGE_ATMOSPHERE_ID = 'wormhole_luminous_v8_candidate';
 
 const DEFAULT_STAGE_ATMOSPHERE_TOKENS: StageAtmosphereTokens = {
   sceneBackgroundColor: '#040816',
@@ -153,4 +159,12 @@ export function resolveStageAtmosphere(presetId: string | undefined | null): Sta
     return STAGE_ATMOSPHERE_BY_ID[DEFAULT_STAGE_ATMOSPHERE_ID];
   }
   return STAGE_ATMOSPHERE_BY_ID[trimmed] ?? STAGE_ATMOSPHERE_BY_ID[DEFAULT_STAGE_ATMOSPHERE_ID];
+}
+
+/** The stage to use for a saved setting, given the STAGE_DEFAULT_REVISION it was saved under. */
+export function resolveStoredStageAtmosphereId(value: string | undefined, revision: unknown): string {
+  const id = resolveStageAtmosphere(value).id;
+  return id === PREVIOUS_DEFAULT_STAGE_ATMOSPHERE_ID && revision !== STAGE_DEFAULT_REVISION
+    ? ONLINE_ALPHA_STAGE_ATMOSPHERE_ID
+    : id;
 }

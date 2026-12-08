@@ -4,7 +4,7 @@ import { resolveVisualAlphaStageTarget } from './visualAlphaStageTarget';
 describe('visual alpha stage target', () => {
   test('uses the online-alpha stage by default', () => {
     expect(resolveVisualAlphaStageTarget(undefined)).toEqual({
-      stageId: 'wormhole_luminous_v8_candidate',
+      stageId: 'vortex_violet',
       modelId: null,
       override: false,
     });
