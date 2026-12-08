@@ -232,7 +232,7 @@ describe('AI round simulation', () => {
   test('summarises post-control chase lock exposure without changing the default path', () => {
     const candidate = simulateAiRound({
       ...BASE_OPTIONS,
-      setSeed: 44_521_056,
+      setSeed: 1,
       roundIndex: 1,
       maxFrames: 5_400,
       behaviorTuning: {
@@ -242,7 +242,7 @@ describe('AI round simulation', () => {
     });
     const baseline = simulateAiRound({
       ...BASE_OPTIONS,
-      setSeed: 44_521_056,
+      setSeed: 1,
       roundIndex: 1,
       maxFrames: 5_400,
     });
@@ -282,7 +282,10 @@ describe('AI round simulation', () => {
     const options = {
       ...BASE_OPTIONS,
       // This encounter exercises actual repeat-dash selection with tick-safe timing.
-      setSeed: 44_521_056,
+      // Repeat dashes come from direct approaches, which Cadet takes more often
+      // than Veteran's spacing play.
+      difficulty: 'cadet' as const,
+      setSeed: 3,
       maxFrames: 5_400,
       behaviorTuning,
     };

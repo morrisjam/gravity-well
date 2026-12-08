@@ -32,6 +32,10 @@ function createIdleInput(): PlayerFrameInput {
   };
 }
 
+// Post-control and commitment probes act on the original direct-approach
+// navigation they were screened against, so their scenarios pin that plan.
+const DIRECT_APPROACH = { neutralPlan: 'direct', neutralPlanFramesRemaining: 600 } as const;
+
 function runAiMirrorMatch(
   loadout: { P1: CharacterId; P2: CharacterId },
   frames: number,
@@ -614,6 +618,7 @@ describe('sim AI behaviour framework', () => {
         behaviorTuning,
         recoveryPolicyId: 'legacy',
       }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -670,6 +675,7 @@ describe('sim AI behaviour framework', () => {
     };
     const controller = {
       ...createAiController({ seed: 124, profileId: 'veteran', behaviorTuning }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -702,6 +708,9 @@ describe('sim AI behaviour framework', () => {
     state.players.P1.pos = { x: -5, y: 0 };
     state.players.P1.fuel = 40;
     state.players.P2.pos = { x: 5, y: 0 };
+    // Ordinary boost escapes only when held movement may steer it; with the
+    // default lock-on it would carry the low-fuel fighter into the opponent.
+    state.tuning.committedLocomotionInputAuthority = 1;
     const behaviorTuning = {
       ...createDefaultAiBehaviorTuning(),
       errorRateScale: 0,
@@ -747,6 +756,7 @@ describe('sim AI behaviour framework', () => {
 
     const tick = tickAiController(state, 'P1', {
       ...createAiController({ seed: 122, profileId: 'veteran', behaviorTuning }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -805,6 +815,7 @@ describe('sim AI behaviour framework', () => {
 
     const tick = tickAiController(state, 'P1', {
       ...createAiController({ seed: 126, profileId: 'veteran', behaviorTuning }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasPlayerWithoutControl: true,
@@ -841,6 +852,7 @@ describe('sim AI behaviour framework', () => {
 
     const tick = tickAiController(state, 'P1', {
       ...createAiController({ seed: 127, profileId: 'veteran', behaviorTuning }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -884,6 +896,7 @@ describe('sim AI behaviour framework', () => {
     };
     const first = tickAiController(state, 'P1', {
       ...createAiController({ seed: 128, profileId: 'veteran', behaviorTuning: firstChoiceTuning }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -899,6 +912,7 @@ describe('sim AI behaviour framework', () => {
       postControlRepeatDashWeightScale: 1,
     };
     const shared = {
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -938,6 +952,7 @@ describe('sim AI behaviour framework', () => {
     };
     const waiting = tickAiController(state, 'P1', {
       ...createAiController({ seed: 129, profileId: 'veteran', behaviorTuning }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 2,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -968,8 +983,9 @@ describe('sim AI behaviour framework', () => {
       seed: 130,
       loadout: { P1: 'duelist', P2: 'vanguard' },
     });
+    // Inside contact range, so stepping out cannot make the launch whiff.
     state.players.P1.pos = { x: -4, y: 0 };
-    state.players.P2.pos = { x: 4, y: 0 };
+    state.players.P2.pos = { x: 3, y: 0 };
     state.players.P2.launchStartup = framesToSeconds(4);
     const behaviorTuning = {
       ...createDefaultAiBehaviorTuning(),
@@ -983,6 +999,7 @@ describe('sim AI behaviour framework', () => {
 
     const tick = tickAiController(state, 'P1', {
       ...createAiController({ seed: 130, profileId: 'veteran', behaviorTuning }),
+      ...DIRECT_APPROACH,
       reactionFramesRemaining: 0,
       maneuverFramesRemaining: 100,
       wasHelpless: true,
@@ -1213,6 +1230,7 @@ describe('sim AI behaviour framework', () => {
     };
     const controller = {
       ...createAiController({ seed: 179, profileId: 'cadet', behaviorTuning }),
+      ...DIRECT_APPROACH,
       commitmentMode: 'observe' as const,
       commitmentFramesRemaining: 0,
       commitmentInitiativeOwner: 'P2' as const,
