@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { usesRiggedFighter } from '../fighter3d/preferences';
 import { resolveCombatVfxPreset } from './presets';
 import { createReadabilityFlashGeometry } from './readabilityGeometry';
 import { COMBAT_READABILITY_PRIORITY } from './readabilityPresets';
@@ -266,6 +267,14 @@ export function emitCombatVfxEvents(
   for (const event of events) {
     const preset = resolveCombatVfxPreset(event);
     if (!preset) {
+      continue;
+    }
+    // Rigged 3D fighters draw their own action effects (src/view/fighter3d/fighterFx.ts),
+    // so their body events keep only the sound; projectiles still render here.
+    if (event.type !== 'projectile' && usesRiggedFighter(event.characterId)) {
+      if (preset.sound && runtime.onAudioCue) {
+        runtime.onAudioCue(event, preset.sound);
+      }
       continue;
     }
 

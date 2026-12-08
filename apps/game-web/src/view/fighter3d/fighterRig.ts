@@ -188,7 +188,7 @@ export class FighterRig {
   /** Effects and lighting after posing. Effects live in `fx.group`, in world space. */
   updateEffects(dt: number, current: ClipFrame, facing: number, viewPosition: THREE.Vector3, glowColour: THREE.Color): void {
     this.fx.update(dt, current.clip, current.frame, facing, viewPosition);
-    this.materials.updateLighting(this.fx.rimFlash, FLASH_COLOUR, this.fx.glowPosition, glowColour, this.fx.glowIntensity);
+    this.materials.updateLighting(this.fx.rimFlash, FLASH_COLOUR, this.fx.glowPosition, glowColour, this.fx.glowIntensity, this.fx.exposure);
   }
 
   setPalette(palette: FighterPalette): void {

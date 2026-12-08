@@ -167,6 +167,9 @@ export class ParticleField {
 }
 
 /** View-facing additive ribbon that trails a moving point and fades with age. */
+/** World units a trail anchor may move between updates before it counts as a teleport. */
+const RIBBON_MAX_STEP = 12;
+
 export class Ribbon {
   readonly mesh: THREE.Mesh;
   private readonly points: { at: THREE.Vector3; age: number }[] = [];
@@ -239,6 +242,9 @@ export class Ribbon {
       if (drift) point.at.addScaledVector(drift, dt);
     }
     while (this.points.length && this.points[this.points.length - 1].age > this.maxAge) this.points.pop();
+    // A jump this long is a teleport (an arena boundary wrap), not travel: start afresh
+    // rather than drawing a streak across the arena.
+    if (this.points.length && this.points[0].at.distanceToSquared(at) > RIBBON_MAX_STEP ** 2) this.points.length = 0;
     if (emitting) this.points.unshift({ at: at.clone(), age: 0 });
     if (this.points.length > this.segments) this.points.length = this.segments;
     const toView = new THREE.Vector3();
@@ -276,9 +282,12 @@ export class Ribbon {
   }
 }
 
+/** Unscaled height of the diamond wall geometry; scaled to the fighter's height. */
+const WALL_HEIGHT = 1.7;
+
 /** Hex-cell energy field: a disc for the guard shield, a tall diamond for the Bastion wall. */
 function energyField(shape: 'disc' | 'diamond', colour: Rgb): THREE.Mesh {
-  const geometry = shape === 'disc' ? new THREE.CircleGeometry(1, 64) : new THREE.PlaneGeometry(1.1, 1.7, 1, 1);
+  const geometry = shape === 'disc' ? new THREE.CircleGeometry(1, 64) : new THREE.PlaneGeometry(1.1, WALL_HEIGHT, 1, 1);
   const material = new THREE.ShaderMaterial({
     ...ADDITIVE,
     side: THREE.DoubleSide,
@@ -389,9 +398,13 @@ export class FighterFx {
   readonly particles = new ParticleField();
   rimFlash = 0;
   shake = 0;
+  /** 0..1 while the fighter is exposed (recovering, staggered, launched); cools the cel rim. */
+  exposure = 0;
   /** Energy blade light for the cel shader: world position and strength. */
   readonly glowPosition = new THREE.Vector3();
   glowIntensity = 0;
+  /** Thruster scale: 1 for a boost, larger for a super boost. Set by the match runtime. */
+  boostScale = 1;
   private colours: FxColours;
   private readonly anchors = new Map<string, THREE.Object3D>();
   private readonly eyeGlows = [glowSprite(0.9), glowSprite(0.9)];
@@ -495,6 +508,7 @@ export class FighterFx {
     this.flare = 0;
     this.rimFlash = 0;
     this.shake = 0;
+    this.exposure = 0;
     this.previousClip = '';
   }
 
@@ -520,22 +534,44 @@ export class FighterFx {
     const thrust = strength.thrust ?? 0;
     const boost = strength.boost ?? 0;
     const tumble = strength.tumble ?? 0;
+    const charge = strength.charge ?? 0;
+    this.exposure += ((strength.exposed ?? 0) - this.exposure) * Math.min(1, dt * 10);
+    const exposure = this.exposure;
 
-    // Always on: eye glows, a flickering blade glow with drifting embers, and the blade's
-    // warm light for the cel shader.
+    // The blade, eyes and embers carry the fighter's state: they swell while charging and
+    // striking, and gutter while exposed.
     const tip = this.anchor('fx_lance_tip', new THREE.Vector3());
     const flicker = 0.85 + 0.15 * Math.sin(this.elapsed * 31) * Math.sin(this.elapsed * 17);
+    const sputter = exposure > 0.05 ? 1 - exposure * (0.55 + 0.35 * Math.max(0, Math.sin(this.elapsed * 23) * Math.sin(this.elapsed * 7.3))) : 1;
     this.bladeGlow.position.copy(tip);
-    this.bladeGlow.scale.setScalar((1.2 + thrust * 1.4 + this.flare * 0.6) * flicker);
+    this.bladeGlow.scale.setScalar((1.2 + charge * 1.6 + thrust * 1.4 + this.flare * 0.6) * flicker * sputter);
     this.glowPosition.copy(tip);
-    this.glowIntensity = (0.35 + thrust * 0.9 + this.rimFlash * 0.6) * flicker;
+    this.glowIntensity = (0.35 + charge * 0.6 + thrust * 0.9 + this.rimFlash * 0.6) * flicker * sputter;
     this.anchor('fx_eye_l', this.eyeGlows[0].position);
     this.anchor('fx_eye_r', this.eyeGlows[1].position);
-    for (const eye of this.eyeGlows) eye.scale.setScalar(0.5 + 0.05 * Math.sin(this.elapsed * 3));
+    const eyeLevel = (0.5 + 0.05 * Math.sin(this.elapsed * 3) + charge * 0.15) * (1 - exposure * 0.45);
+    for (const eye of this.eyeGlows) {
+      eye.scale.setScalar(eyeLevel);
+      (eye.material as THREE.SpriteMaterial).opacity = 0.9 * (1 - exposure * 0.5 * (0.6 + 0.4 * Math.sin(this.elapsed * 13)));
+    }
     this.emberClock += dt;
     if (this.emberClock > 0.09) {
       this.emberClock = 0;
-      this.particles.emit(tip, new THREE.Vector3(random(-0.4, 0.4), random(0.4, 1.2), random(-0.4, 0.4)), random(0.4, 0.8), random(0.25, 0.45), main, ember, 1.5, -0.6);
+      // Embers rise from a live blade and fall from a guttering one.
+      const rise = exposure > 0.3 ? -random(0.4, 1.4) : random(0.4, 1.2);
+      this.particles.emit(tip, new THREE.Vector3(random(-0.4, 0.4), rise, random(-0.4, 0.4)), random(0.4, 0.8), random(0.25, 0.45), main, ember, 1.5, exposure > 0.3 ? 2.5 : -0.6);
+    }
+    if (exposure > 0.3 && Math.random() < dt * 10 * exposure) {
+      const seam = this.anchor(Math.random() < 0.5 ? 'fx_chest' : 'fx_back', new THREE.Vector3()).add(jitter(0.5));
+      this.particles.emit(seam, new THREE.Vector3(random(-0.6, 0.6), -random(0.5, 2), random(-0.3, 0.3)), random(0.5, 0.9), random(0.2, 0.32), ember, ember, 1.2, 3);
+    }
+    // Wind-up tell: light converges into the lance tip from around the fighter.
+    if (charge > 0.1) {
+      for (let i = 0; i < 2; i += 1) {
+        const offset = jitter(1).normalize().multiplyScalar(random(1.6, 2.8));
+        const life = random(0.16, 0.26);
+        this.particles.emit(tip.clone().add(offset), offset.clone().multiplyScalar(-1 / life), life, random(0.3, 0.5) * charge, hot, main, 0);
+      }
     }
 
     // Lance thrust: a hot streak behind the tip and sparks thrown back along the shaft.
@@ -566,7 +602,7 @@ export class FighterFx {
     // Boost: a thruster plume from the back, foot streaks and buffeting sparks.
     const back = this.anchor('fx_back', new THREE.Vector3());
     this.backGlow.position.copy(back);
-    this.backGlow.scale.setScalar(2.4 * boost * flicker);
+    this.backGlow.scale.setScalar(2.4 * boost * flicker * this.boostScale);
     (this.backGlow.material as THREE.SpriteMaterial).opacity = 0.75 * boost;
     for (const [i, footTrail] of this.footTrails.entries()) {
       // Full strength when boosting, faint in a glide so motion still reads when the
@@ -575,9 +611,10 @@ export class FighterFx {
       footTrail.update(dt, this.anchor(i === 0 ? 'fx_foot_l' : 'fx_foot_r', new THREE.Vector3()), streak > 0.1, viewPosition, streak, travel);
     }
     if (boost > 0.2) {
-      for (let i = 0; i < 5; i += 1) {
-        const plume = forward.clone().multiplyScalar(-random(10, 18)).add(new THREE.Vector3(0, random(-1, 2), 0)).add(jitter(1.5));
-        this.particles.emit(back, plume, random(0.2, 0.4), random(0.5, 0.95), hot, ember, 3);
+      const power = this.boostScale;
+      for (let i = 0; i < Math.round(5 * power); i += 1) {
+        const plume = forward.clone().multiplyScalar(-random(10, 18) * power).add(new THREE.Vector3(0, random(-1, 2), 0)).add(jitter(1.5));
+        this.particles.emit(back, plume, random(0.2, 0.4), random(0.5, 0.95) * Math.sqrt(power), hot, ember, 3);
       }
     }
 
@@ -590,7 +627,12 @@ export class FighterFx {
     const wingMid = this.anchor('fx_wing_mid', new THREE.Vector3());
     const fieldNormal = forward.clone().multiplyScalar(0.55).add(toView.clone().multiplyScalar(0.8)).normalize();
     this.placeField(this.shield, this.shieldOpacity, wingMid.clone().addScaledVector(forward, 1.3).add(new THREE.Vector3(0, 0.5, 0)), fieldNormal, 2.0);
-    this.placeField(this.wall, this.wallOpacity, wingMid.clone().addScaledVector(forward, 1.5).add(new THREE.Vector3(0, 1.0, 0)), fieldNormal, 3.6);
+    // The Bastion wall stands in front of the body and spans it, feet to crest.
+    const crest = Math.max(this.anchor('fx_eye_l', new THREE.Vector3()).y, this.anchor('fx_eye_r', new THREE.Vector3()).y) + 0.8;
+    const feet = Math.min(this.anchor('fx_foot_l', new THREE.Vector3()).y, this.anchor('fx_foot_r', new THREE.Vector3()).y) - 0.2;
+    const chest = this.anchor('fx_chest', new THREE.Vector3());
+    const wallCentre = new THREE.Vector3(chest.x, (crest + feet) / 2, chest.z).addScaledVector(forward, 1.6);
+    this.placeField(this.wall, this.wallOpacity, wallCentre, fieldNormal, Math.max(2, crest - feet) / WALL_HEIGHT);
     for (const [field, opacity] of [[this.shield, this.shieldOpacity], [this.wall, this.wallOpacity]] as const) {
       if (opacity > 0.3 && Math.random() < dt * 20) {
         const edge = new THREE.Vector3(random(-1, 1), random(-1, 1), 0).normalize().multiplyScalar(field.scale.x * 0.95);
@@ -622,7 +664,7 @@ export class FighterFx {
     material.uniforms.uOpacity.value = opacity;
     material.uniforms.uFlare.value = this.flare;
     material.uniforms.uTime.value = this.elapsed;
-    const pop = 0.75 + 0.25 * Math.min(1, opacity * 1.6) + this.flare * 0.12;
+    const pop = 0.82 + 0.18 * Math.min(1, opacity * 1.6) + this.flare * 0.08;
     field.scale.setScalar(size * pop);
     field.position.copy(at);
     field.lookAt(at.clone().add(normal));

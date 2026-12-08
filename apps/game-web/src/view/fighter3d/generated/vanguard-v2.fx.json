@@ -18,6 +18,11 @@
     ],
     "VG_launch": [
       {
+        "type": "charge",
+        "start": 3,
+        "end": 10
+      },
+      {
         "type": "thrust",
         "start": 10,
         "end": 16
@@ -25,9 +30,19 @@
       {
         "type": "impact",
         "frame": 13
+      },
+      {
+        "type": "exposed",
+        "start": 17,
+        "end": 36
       }
     ],
     "VG_dunk": [
+      {
+        "type": "charge",
+        "start": 6,
+        "end": 17
+      },
       {
         "type": "lift",
         "start": 9,
@@ -41,6 +56,11 @@
       {
         "type": "impact",
         "frame": 20
+      },
+      {
+        "type": "exposed",
+        "start": 24,
+        "end": 48
       }
     ],
     "VG_parry": [
@@ -78,23 +98,38 @@
     "VG_bastion": [
       {
         "type": "wall",
-        "start": 6,
+        "start": 4,
         "end": 32
       },
       {
         "type": "flare",
         "frame": 8
+      },
+      {
+        "type": "exposed",
+        "start": 34,
+        "end": 44
       }
     ],
     "VG_break": [
       {
         "type": "shatter",
         "frame": 3
+      },
+      {
+        "type": "exposed",
+        "start": 4,
+        "end": 22
       }
     ],
     "VG_helpless": [
       {
         "type": "tumble",
+        "start": 1,
+        "end": 48
+      },
+      {
+        "type": "exposed",
         "start": 1,
         "end": 48
       }
@@ -103,9 +138,19 @@
       {
         "type": "slam",
         "frame": 3
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 24
       }
     ],
     "VG_recover": [
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 8
+      },
       {
         "type": "unfurl",
         "frame": 9

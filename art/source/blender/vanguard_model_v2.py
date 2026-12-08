@@ -2257,13 +2257,31 @@ def build_clips() -> None:
 
 
 # Real-time effect cues per clip, in clip frames (24 fps, first frame 1). Windows are
-# inclusive; single-frame cues fire once when playback crosses them.
+# inclusive; single-frame cues fire once when playback crosses them. The game maps each
+# gameplay phase onto a frame range of these clips (src/view/fighter3d/clipMapping.ts),
+# so the cues double as the fighter's readability language:
+#   charge  - wind-up tell: light gathers into the lance tip (startup frames)
+#   thrust, impact, lift - the attack is live
+#   shield, wall, flare  - guard and Guard Bastion
+#   exposed - vulnerable: blade sputters, eyes dim, rim goes cold (recovery, stagger, launched)
+#   boost, trail, tumble, shatter, slam, unfurl - movement and reactions
 FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
     "idle": [],
     "glide": [{"type": "trail", "start": 1, "end": 48}],
     "boost": [{"type": "boost", "start": 1, "end": 24}],
-    "launch": [{"type": "thrust", "start": 10, "end": 16}, {"type": "impact", "frame": 13}],
-    "dunk": [{"type": "lift", "start": 9, "end": 17}, {"type": "thrust", "start": 17, "end": 23}, {"type": "impact", "frame": 20}],
+    "launch": [
+        {"type": "charge", "start": 3, "end": 10},
+        {"type": "thrust", "start": 10, "end": 16},
+        {"type": "impact", "frame": 13},
+        {"type": "exposed", "start": 17, "end": 36},
+    ],
+    "dunk": [
+        {"type": "charge", "start": 6, "end": 17},
+        {"type": "lift", "start": 9, "end": 17},
+        {"type": "thrust", "start": 17, "end": 23},
+        {"type": "impact", "frame": 20},
+        {"type": "exposed", "start": 24, "end": 48},
+    ],
     "parry": [{"type": "shield", "start": 4, "end": 30}, {"type": "flare", "frame": 8}],
     "wing_cycle": [
         {"type": "trail", "start": 8, "end": 32},
@@ -2271,11 +2289,15 @@ FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
         {"type": "flare", "frame": 42},
         {"type": "wall", "start": 70, "end": 94},
     ],
-    "bastion": [{"type": "wall", "start": 6, "end": 32}, {"type": "flare", "frame": 8}],
-    "break": [{"type": "shatter", "frame": 3}],
-    "helpless": [{"type": "tumble", "start": 1, "end": 48}],
-    "dunked": [{"type": "slam", "frame": 3}],
-    "recover": [{"type": "unfurl", "frame": 9}, {"type": "trail", "start": 6, "end": 16}],
+    "bastion": [
+        {"type": "wall", "start": 4, "end": 32},
+        {"type": "flare", "frame": 8},
+        {"type": "exposed", "start": 34, "end": 44},
+    ],
+    "break": [{"type": "shatter", "frame": 3}, {"type": "exposed", "start": 4, "end": 22}],
+    "helpless": [{"type": "tumble", "start": 1, "end": 48}, {"type": "exposed", "start": 1, "end": 48}],
+    "dunked": [{"type": "slam", "frame": 3}, {"type": "exposed", "start": 1, "end": 24}],
+    "recover": [{"type": "exposed", "start": 1, "end": 8}, {"type": "unfurl", "frame": 9}, {"type": "trail", "start": 6, "end": 16}],
 }
 
 

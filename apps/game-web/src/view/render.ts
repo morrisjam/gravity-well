@@ -12,6 +12,7 @@ import {
   updateCharacterVisualHandle,
 } from './characterVisual';
 import { extractCombatVfxEvents } from './vfx/events';
+import { usesRiggedFighter } from './fighter3d/preferences';
 import {
   clearCombatVfxRuntime,
   disposeCombatVfxRuntime,
@@ -200,6 +201,11 @@ export function updatePlayerIndicators(context: Pick<SceneContext, 'playerIndica
       indicator.visible = false;
     }
 
+    // Rigged 3D fighters carry these reads in their own effects (charge, strike, guard
+    // and exposed cues in src/view/fighter3d), so the geometric markers stay hidden.
+    if (usesRiggedFighter(player.characterId)) {
+      continue;
+    }
     const presentation = resolvePlayerIndicatorPresentation(player, snapshot.gameTime);
     if (!presentation) {
       continue;

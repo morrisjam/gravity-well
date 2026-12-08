@@ -23,6 +23,7 @@ const BAND_EDGES = [0.125, 0.5];
 const BASE_BRIGHTEN = 1.18;
 export const DEFAULT_OUTLINE_THICKNESS = 0.0035;
 const OUTLINE_COLOR = new THREE.Color('#0a0e1c');
+const EXPOSED_RIM = new THREE.Color().setRGB(0.16, 0.16, 0.18, THREE.LinearSRGBColorSpace);
 
 function paletteColour(palette: FighterPalette, role: Role): string {
   switch (role) {
@@ -235,11 +236,14 @@ export class FighterMaterials {
     for (const [name, material] of this.byName) this.applyColour(name, material);
   }
 
-  /** Per-frame lighting: stage key and rim, a rim flash, and the blade's warm light. */
-  updateLighting(rimFlash: number, flashColour: THREE.Color, glowPosition: THREE.Vector3, glowColour: THREE.Color, glowIntensity: number): void {
+  /**
+   * Per-frame lighting: stage key and rim, a rim flash, the blade's warm light, and
+   * `exposure`, which drains the rim to a cold grey while the fighter is vulnerable.
+   */
+  updateLighting(rimFlash: number, flashColour: THREE.Color, glowPosition: THREE.Vector3, glowColour: THREE.Color, glowIntensity: number, exposure = 0): void {
     this.shared.uKeyDirection.value.copy(fighterLighting.keyDirection);
     this.shared.uKeyColor.value.copy(fighterLighting.keyColor);
-    this.shared.uRimColor.value.copy(fighterLighting.rimColor).lerp(flashColour, rimFlash * 0.55);
+    this.shared.uRimColor.value.copy(fighterLighting.rimColor).lerp(EXPOSED_RIM, exposure * 0.8).lerp(flashColour, rimFlash * 0.55);
     this.shared.uGlowPosition.value.copy(glowPosition);
     this.shared.uGlowColor.value.copy(glowColour).multiplyScalar(glowIntensity);
   }

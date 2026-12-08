@@ -64,6 +64,7 @@ class MatchFighter implements RiggedFighterRuntime {
     if (Math.abs(dx) > FACING_DEAD_ZONE) this.facing = Math.sign(dx);
     this.rig.setFacing(this.facing);
     this.rig.pose(blend.current, blend.previous, blend.weight);
+    this.rig.fx.boostScale = own.superBoost > 0 ? 1.7 : 1;
     // The match camera looks down -Z from in front of the arena; aim view-facing effects there.
     this.viewPosition.set(own.pos.x, own.pos.y - 12, 60);
     this.rig.updateEffects(dt, blend.current, this.facing, this.viewPosition, this.glowColour);

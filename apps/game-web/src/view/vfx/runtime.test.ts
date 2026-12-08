@@ -7,6 +7,7 @@ import {
   updateCombatVfxRuntime,
 } from './runtime';
 import { COMBAT_VFX_PRESET_LIBRARY } from './presets';
+import { setFighterRendererPreference } from '../fighter3d/preferences';
 
 describe('combat VFX runtime', () => {
   test('uses an authored texture and advances its flipbook without mutating the library texture', () => {
@@ -74,5 +75,31 @@ describe('combat VFX runtime', () => {
     expect(runtime.active.some((effect) => effect.node instanceof THREE.Mesh)).toBe(true);
     expect(audioCue).toHaveBeenCalledOnce();
     disposeCombatVfxRuntime(runtime);
+  });
+
+  test('leaves rigged 3D fighters to their own effects but keeps the sound', () => {
+    const runtime = createCombatVfxRuntime(new THREE.Scene(), { resolveTexture: () => null });
+    const audioCue = vi.fn();
+    runtime.onAudioCue = audioCue;
+    setFighterRendererPreference('3d');
+
+    try {
+      emitCombatVfxEvents(runtime, [
+        { type: 'break', playerId: 'P1', characterId: 'vanguard', position: { x: 0, y: 0 }, direction: { x: 1, y: 0 }, readabilityCue: 'break_spent' },
+        { type: 'boost', playerId: 'P1', characterId: 'vanguard', position: { x: 0, y: 0 }, direction: { x: 1, y: 0 } },
+      ], 0);
+      expect(runtime.active).toHaveLength(0);
+      expect(audioCue).toHaveBeenCalledTimes(2);
+
+      // Duelist has no rig yet, so it keeps the shared effects.
+      emitCombatVfxEvents(runtime, [
+        { type: 'boost', playerId: 'P2', characterId: 'duelist', position: { x: 0, y: 0 }, direction: { x: 1, y: 0 } },
+      ], 0);
+      expect(runtime.active.length).toBeGreaterThan(0);
+      expect(runtime.active.every((effect) => effect.playerId === undefined || effect.playerId === 'P2')).toBe(true);
+    } finally {
+      setFighterRendererPreference('sprite');
+      disposeCombatVfxRuntime(runtime);
+    }
   });
 });
