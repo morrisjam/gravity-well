@@ -4,7 +4,7 @@
     "wing x torso": {
       "frames": "1-47",
       "sampledFrames": 24,
-      "maxTriangles": 134
+      "maxTriangles": 138
     }
   },
   "boost": {
@@ -17,27 +17,22 @@
   "parry": {
     "wing x arm.L": {
       "frames": "3-37",
-      "sampledFrames": 3,
-      "maxTriangles": 238
+      "sampledFrames": 5,
+      "maxTriangles": 280
     }
   },
   "launch": {
     "lance x arm.R": {
       "frames": "1-35",
       "sampledFrames": 12,
-      "maxTriangles": 134
+      "maxTriangles": 88
     }
   },
   "dunk": {
     "lance x arm.R": {
       "frames": "1-47",
-      "sampledFrames": 18,
-      "maxTriangles": 157
-    },
-    "lance x leg.R": {
-      "frames": "7-7",
-      "sampledFrames": 1,
-      "maxTriangles": 10
+      "sampledFrames": 9,
+      "maxTriangles": 124
     }
   },
   "wing_cycle": {
@@ -47,9 +42,9 @@
       "maxTriangles": 26
     },
     "wing x arm.L": {
-      "frames": "43-45",
-      "sampledFrames": 2,
-      "maxTriangles": 235
+      "frames": "43-47",
+      "sampledFrames": 3,
+      "maxTriangles": 260
     }
   },
   "bastion": {
@@ -71,7 +66,7 @@
     "wing x arm.L": {
       "frames": "5-9",
       "sampledFrames": 3,
-      "maxTriangles": 181
+      "maxTriangles": 160
     }
   },
   "recover": {
@@ -87,20 +82,18 @@
   "pose:guard": {},
   "pose:wall": {},
   "pose:glide": {
-    "wing x torso": 110
+    "wing x torso": 112
   },
   "pose:boost": {
     "lance x arm.R": 35
   },
   "pose:launch_chamber": {},
   "pose:launch_extend": {
-    "lance x arm.R": 45
+    "lance x arm.R": 5
   },
-  "pose:dunk_chamber": {
-    "lance x arm.R": 10
-  },
+  "pose:dunk_chamber": {},
   "pose:dunk_thrust": {
-    "lance x arm.R": 3
+    "lance x arm.R": 2
   },
   "baseline": {
     "wing x torso": 0,

@@ -275,6 +275,8 @@ FEATHER_OFFSETS: Tuple[float, ...] = (0.13, 0.05, -0.03)
 FEATHER_LENGTH = 0.4
 
 LANCE_DIRECTION = Vector((-0.12, -0.62, -0.78)).normalized()
+# Blade tip, in metres from the grip along the lance.
+LANCE_TIP_T = 1.46
 
 
 @dataclass(frozen=True)
@@ -871,6 +873,58 @@ def mirror_outline(points: Sequence[Vec2]) -> List[Vec2]:
     return [(-x, y) for x, y in points]
 
 
+def oval(center: Vec2, axis: Vec2, half_length: float, half_width: float, *, points: int = 16, squareness: float = 2.4, taper: float = 1.0) -> List[Vec2]:
+    """Rounded plate outline laid along a 2D axis, like a muscle lobe.
+
+    squareness is the superellipse exponent (2 ellipse, higher boxier); taper < 1 narrows
+    the outline toward the +axis end.
+    """
+    c, a = Vector(center), Vector(axis).normalized()
+    n = Vector((-a.y, a.x))
+    exponent = 2.0 / squareness
+    outline = []
+    for k in range(points):
+        theta = 2.0 * math.pi * k / points
+        u = half_length * math.copysign(abs(math.cos(theta)) ** exponent, math.cos(theta))
+        w = half_width * math.copysign(abs(math.sin(theta)) ** exponent, math.sin(theta))
+        w *= 1.0 + (taper - 1.0) * (u / half_length + 1.0) * 0.5
+        outline.append(tuple(c + a * u + n * w))
+    return outline
+
+
+def bezier(p0: Vec3, p1: Vec3, p2: Vec3, samples: int) -> List[Vector]:
+    """Quadratic Bezier from p0 to p2 pulled toward p1."""
+    a, b, c = Vector(p0), Vector(p1), Vector(p2)
+    return [a * (1 - t) ** 2 + b * 2 * (1 - t) * t + c * t * t for t in (i / (samples - 1) for i in range(samples))]
+
+
+def sweep(
+    name: str,
+    path: Sequence[Vector],
+    sizes: Sequence[Tuple[float, float]],
+    material: str,
+    bone: str,
+    *,
+    front_hint: Vec3 = FRONT,
+    p: float = 2.0,
+    segments: int = 12,
+    cap: float = 0.3,
+    subsurf: int = 1,
+) -> bpy.types.Object:
+    """Rigid tube along a curved path; sizes are (half-width, half-depth) per path point."""
+    rings, centers, axes = [], [], []
+    last = len(path) - 1
+    for index, point in enumerate(path):
+        axis = (path[min(index + 1, last)] - path[max(index - 1, 0)]).normalized()
+        lat, front = section_frame(axis, front_hint)
+        w, d = sizes[index]
+        rings.append(ring(point, lat, front, Sec(0.0, w, d, p=p), segments))
+        centers.append(point)
+        axes.append(axis)
+    verts, faces = lofted_mesh(rings, centers, axes, (min(sizes[0]), min(sizes[-1])), cap)
+    return part_from_data(name, verts, faces, material, bone, subsurf=subsurf)
+
+
 # --------------------------------------------------------------------------------------
 # Body
 # --------------------------------------------------------------------------------------
@@ -890,9 +944,9 @@ def build_torso() -> bpy.types.Object:
             torso_section(0.895, 0.050, 0.060, fo=0.012),
             torso_section(0.94, 0.122, 0.096, fo=0.006),
             torso_section(1.00, 0.152, 0.108),
-            torso_section(1.07, 0.150, 0.106),
-            torso_section(1.14, 0.144, 0.102),
-            torso_section(1.20, 0.142, 0.100, fo=0.004),
+            torso_section(1.07, 0.146, 0.104),
+            torso_section(1.14, 0.136, 0.100),
+            torso_section(1.20, 0.135, 0.099, fo=0.004),
             torso_section(1.27, 0.156, 0.106, fo=0.006),
             torso_section(1.32, 0.176, 0.116, fo=0.008, p=2.3),
             torso_section(1.37, 0.208, 0.128, fo=0.012, p=2.5),
@@ -908,9 +962,13 @@ def build_torso() -> bpy.types.Object:
         group="torso",
     )
     chest_front = front_projector(torso)
-    pec = [(0.012, 1.385), (0.11, 1.37), (0.18, 1.40), (0.212, 1.455), (0.195, 1.51), (0.11, 1.522), (0.012, 1.495)]
-    shell_patch("pec.L", pec, chest_front, "armor", "chest", out=0.014)
-    shell_patch("pec.R", mirror_outline(pec), chest_front, "armor", "chest", out=0.014)
+    # Armour reads as domed, muscle-like cells with dark gaps between them (early concept art).
+    pec_upper = [(0.018, 1.462), (0.07, 1.457), (0.135, 1.466), (0.19, 1.481), (0.213, 1.50), (0.199, 1.519), (0.13, 1.527), (0.06, 1.521), (0.016, 1.505)]
+    pec_lower = [(0.016, 1.392), (0.06, 1.378), (0.115, 1.375), (0.165, 1.391), (0.197, 1.42), (0.19, 1.448), (0.13, 1.452), (0.06, 1.448), (0.016, 1.44)]
+    for side, flip in (("L", False), ("R", True)):
+        shape = mirror_outline if flip else list
+        shell_patch(f"pec_upper.{side}", shape(pec_upper), chest_front, "armor", "chest", out=0.015, bulge=0.007)
+        shell_patch(f"pec_lower.{side}", shape(pec_lower), chest_front, "armor", "chest", out=0.017, bulge=0.009)
     sternum = [(-0.006, 1.405), (0.0, 1.392), (0.006, 1.405), (0.005, 1.488), (0.0, 1.498), (-0.005, 1.488)]
     shell_patch("glow_sternum", sternum, chest_front, "glow", "chest", out=0.006, samples=16)
     slits = (
@@ -921,21 +979,32 @@ def build_torso() -> bpy.types.Object:
         for index, slit in enumerate(slits):
             pts = mirror_outline(slit) if flip else slit
             shell_patch(f"glow_flank_{index}.{side}", pts, chest_front, "glow", "chest", out=0.005, samples=12)
-    for row, (z0, z1, x_outer) in enumerate(((1.268, 1.312, 0.094), (1.214, 1.257, 0.086), (1.160, 1.203, 0.078))):
-        plate_outline = [(0.009, z0), (x_outer, z0 + 0.004), (x_outer + 0.006, z1), (0.009, z1)]
-        shell_patch(f"abs_{row}.L", plate_outline, chest_front, "armor", "spine", out=0.011)
-        shell_patch(f"abs_{row}.R", mirror_outline(plate_outline), chest_front, "armor", "spine", out=0.011)
+    for row, (z0, z1, x_outer) in enumerate(((1.278, 1.318, 0.092), (1.228, 1.268, 0.086), (1.178, 1.218, 0.080), (1.128, 1.168, 0.072))):
+        cell = oval((0.5 * (0.010 + x_outer), 0.5 * (z0 + z1)), (1.0, 0.0), 0.5 * (x_outer - 0.010), 0.5 * (z1 - z0), squareness=3.2)
+        shell_patch(f"abs_{row}.L", cell, chest_front, "armor", "spine", out=0.011, bulge=0.006)
+        shell_patch(f"abs_{row}.R", mirror_outline(cell), chest_front, "armor", "spine", out=0.011, bulge=0.006)
     belt = [(-0.078, 1.07), (0.078, 1.07), (0.064, 0.985), (0.0, 0.922), (-0.064, 0.985)]
-    shell_patch("pelvis_plate", belt, chest_front, "armor", "hips", out=0.012)
-    back_plate = [(-0.16, 1.54), (0.16, 1.54), (0.18, 1.44), (0.095, 1.36), (0.0, 1.34), (-0.095, 1.36), (-0.18, 1.44)]
+    shell_patch("pelvis_plate", belt, chest_front, "armor", "hips", out=0.012, bulge=0.004)
+    iliac = oval((0.118, 1.062), (1.0, 0.45), 0.034, 0.018, squareness=2.6)
+    oblique = (oval((-0.012, 1.268), (1.0, 0.18), 0.062, 0.020, squareness=2.6), oval((-0.016, 1.198), (1.0, 0.14), 0.058, 0.021, squareness=2.6))
     torso_back = back_projector(torso)
-    shell_patch("back_plate", back_plate, torso_back, "armor", "chest", out=0.014)
-    lower_back = [(0.01, 1.18), (0.105, 1.19), (0.112, 1.30), (0.01, 1.31)]
+    scapula = [(0.02, 1.40), (0.10, 1.375), (0.165, 1.41), (0.18, 1.47), (0.16, 1.53), (0.07, 1.54), (0.02, 1.52)]
+    lower_back = oval((0.075, 1.245), (0.0, 1.0), 0.058, 0.036, squareness=3.0)
     glute = [(0.012, 0.93), (0.12, 0.95), (0.135, 1.05), (0.012, 1.07)]
-    for side, flip in (("L", False), ("R", True)):
+    for side, sign, flip in (("L", 1, False), ("R", -1, True)):
         shape = mirror_outline if flip else list
-        shell_patch(f"lower_back.{side}", shape(lower_back), torso_back, "armor", "spine", out=0.011)
-        shell_patch(f"glute_plate.{side}", shape(glute), torso_back, "armor", "hips", out=0.012)
+        shell_patch(f"iliac.{side}", shape(iliac), chest_front, "armor", "hips", out=0.011, bulge=0.004)
+        flank = side_projector(torso, sign)
+        for index, outline in enumerate(oblique):
+            shell_patch(f"oblique_{index}.{side}", outline, flank, "armor", "spine", out=0.010, bulge=0.004)
+        shell_patch(f"scapula.{side}", shape(scapula), torso_back, "armor", "chest", out=0.015, bulge=0.007)
+        shell_patch(f"lower_back.{side}", shape(lower_back), torso_back, "armor", "spine", out=0.011, bulge=0.005)
+        shell_patch(f"glute_plate.{side}", shape(glute), torso_back, "armor", "hips", out=0.012, bulge=0.005)
+    # Vertebra segments down the spine between the back plates.
+    for index in range(5):
+        z = 1.20 + 0.034 * index
+        vertebra = [(-0.020, z), (0.020, z), (0.024, z + 0.022), (0.0, z + 0.029), (-0.024, z + 0.022)]
+        shell_patch(f"vertebra_{index}", vertebra, torso_back, "armor", "spine" if z < 1.32 else "chest", out=0.013, samples=14)
     loft(
         "collar",
         (0.0, 0.02, 1.545),
@@ -992,8 +1061,14 @@ def build_head() -> bpy.types.Object:
         shell_patch(f"cheek_ridge.{side}", shape(cheek), face, "armor", "head", out=0.005, samples=12)
 
     cz = HEAD_CENTER[2]
-    crest = [(-0.08, 0.075), (-0.04, 0.13), (0.01, 0.20), (0.04, 0.218), (0.052, 0.20), (0.062, 0.135), (0.10, 0.095), (0.09, 0.065), (0.0, 0.065)]
-    plate("crest", crest, (0.0, 0.0, cz), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)), 0.026, "armor", "head", taper=("v", 0.25))
+    # A low keel down the crown; the horns carry the silhouette.
+    crest = [(-0.08, 0.075), (-0.04, 0.115), (0.01, 0.148), (0.05, 0.150), (0.09, 0.118), (0.10, 0.085), (0.0, 0.065)]
+    plate("crest", crest, (0.0, 0.0, cz), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)), 0.022, "armor", "head", taper=("v", 0.35))
+    # Two long horns in a V from the brow, sweeping up, out and back (early concept art).
+    for side, sign in (("L", 1), ("R", -1)):
+        path = bezier((0.034 * sign, -0.03, cz + 0.085), (0.075 * sign, 0.02, cz + 0.25), (0.135 * sign, 0.165, cz + 0.345), 10)
+        sizes = [(0.027 * (1.0 - 0.9 * t) + 0.002, 0.018 * (1.0 - 0.9 * t) + 0.0015) for t in (i / 9 for i in range(10))]
+        sweep(f"horn.{side}", path, sizes, "armor", "head", front_hint=(0.0, -1.0, 0.4), p=1.6, segments=10)
     fins = (
         ((0.086, 0.0, 0.03), 8.0, 0.018, [(-0.036, -0.008), (0.0, 0.016), (0.048, 0.04), (0.152, 0.112), (0.16, 0.10), (0.08, 0.0), (0.048, -0.028)]),
         ((0.09, 0.03, -0.02), 15.0, 0.014, [(-0.02, -0.005), (0.04, 0.015), (0.18, 0.04), (0.185, 0.028), (0.07, -0.025)]),
@@ -1058,7 +1133,7 @@ def build_arm(side: str, sign: int) -> None:
     )
     # The wing side carries a slimmer pauldron so the wing root can sweep past it.
     pauldron_radii = (0.104, 0.112, 0.088) if sign < 0 else (0.092, 0.096, 0.080)
-    sculpt_sphere(
+    pauldron = sculpt_sphere(
         f"pauldron.{side}",
         j["shoulder"] + Vector((0.032 * sign, 0.0 if sign > 0 else 0.004, 0.026 if sign > 0 else 0.03)),
         pauldron_radii,
@@ -1068,16 +1143,53 @@ def build_arm(side: str, sign: int) -> None:
         box=0.38,
         rotation=(0.0, -22.0 * sign, 0.0),
     )
-    upper_plate = [(-0.065, 1.44), (0.055, 1.44), (0.07, 1.34), (0.0, 1.28), (-0.06, 1.34)]
-    shell_patch(f"upper_arm_plate.{side}", upper_plate, side_projector(arm, sign), "armor", upper, out=0.012)
+    # Two arched lames layered over the pauldron's outer face, knight-style. Only on the
+    # lance side: the wing root sweeps over the left pauldron.
+    pauldron_side = side_projector(pauldron, sign)
+    for index, (z_low, z_high, bow) in enumerate(((1.500, 1.524, 0.012), (1.536, 1.556, 0.014)) if sign < 0 else ()):
+        lower = [(y, z_low + bow * (1.0 - (y / 0.075) ** 2)) for y in (-0.075 + 0.015 * k for k in range(11))]
+        upper_edge = [(y, z_high + bow * (1.0 - (y / 0.075) ** 2)) for y, _ in reversed(lower)]
+        shell_patch(f"pauldron_lame_{index}.{side}", lower + upper_edge, pauldron_side, "armor", upper, out=0.008, bulge=0.002, samples=24)
+    upper_plate = [(-0.04, 1.43), (0.035, 1.43), (0.045, 1.34), (0.0, 1.29), (-0.04, 1.34)]
+    shell_patch(f"upper_arm_plate.{side}", upper_plate, side_projector(arm, sign), "armor", upper, out=0.012, bulge=0.004)
+    arm_axis = (j["elbow"].x - j["shoulder"].x, j["elbow"].z - j["shoulder"].z)
+    muscle_centre = j["shoulder"].lerp(j["elbow"], 0.48)
+    muscle = oval((muscle_centre.x, muscle_centre.z), arm_axis, 0.085, 0.04, taper=0.75)
+    # The haft runs along the lance arm in the thrusts, so it carries no biceps lobe and
+    # flatter cells; the camera sees this arm most, so it still gets them.
+    lift = (0.012, 0.007) if sign > 0 else (0.006, 0.002)
+    if sign > 0:
+        shell_patch(f"bicep.{side}", muscle, front_projector(arm), "armor", upper, out=lift[0], bulge=lift[1])
+    shell_patch(f"tricep.{side}", muscle, back_projector(arm), "armor", upper, out=lift[0], bulge=lift[1])
     sculpt_sphere(f"elbow_cap.{side}", j["elbow"] + Vector((0.012 * sign, 0.05, 0.0)), (0.048, 0.04, 0.058), "armor", fore, box=0.45, cuts=4)
-    bone_loft(
+    gauntlet = bone_loft(
         f"gauntlet.{side}",
         fore,
         [Sec(0.32, 0.074, 0.074, p=2.8), Sec(0.52, 0.084, 0.082, p=3.0), Sec(0.86, 0.076, 0.072, p=3.0), Sec(1.02, 0.068, 0.066, p=2.8)],
         "armor",
         cap=0.2,
     )
+    # Segmented vambrace cells on the outer forearm.
+    fore_axis = (j["wrist"].y - j["elbow"].y, j["wrist"].z - j["elbow"].z)
+    # Raised cells on the wing arm. The lance arm's haft rests against its forearm in the
+    # thrusts, so there near-flush dark seams on the outside split the gauntlet instead.
+    for index, t in enumerate((0.48, 0.78)):
+        centre = j["elbow"].lerp(j["wrist"], t)
+        if sign > 0:
+            cell = oval((centre.y, centre.z), fore_axis, 0.05, 0.035, squareness=2.8)
+            shell_patch(f"vambrace_{index}.{side}", cell, side_projector(gauntlet, sign), "armor", fore, out=0.010, bulge=0.004)
+            continue
+        seam_centre = j["elbow"].lerp(j["wrist"], t + 0.14)
+        across_side = (fore_axis[1], -fore_axis[0])
+        shell_patch(f"vambrace_seam_{index}.{side}", oval((seam_centre.y, seam_centre.z), across_side, 0.05, 0.0045, squareness=4.0), side_projector(gauntlet, sign), "armor_dark", fore, out=0.0015, inn=0.004, samples=20)
+    # A swept blade fin on the outer forearm, raking back past the elbow (early concept art).
+    toward_elbow = (j["elbow"] - j["wrist"]).normalized()
+    outward = Vector((sign, 0.0, 0.0)) * 0.6 + Vector((0.0, 1.0, 0.0)) * 0.8
+    outward = (outward - toward_elbow * outward.dot(toward_elbow)).normalized()
+    fin_origin = j["elbow"].lerp(j["wrist"], 0.32) + outward * 0.058
+    fin = [(-0.11, -0.004), (0.02, -0.004), (0.11, 0.05), (0.0, 0.032), (-0.08, 0.012)]
+    if sign > 0:
+        plate(f"forearm_fin.{side}", fin, fin_origin, toward_elbow, outward, 0.012, "armor", fore, taper=("u", 0.3))
     bone_loft(
         f"fist.{side}",
         hand,
@@ -1126,17 +1238,24 @@ def build_leg(side: str, sign: int) -> None:
     hip_plate = [(-0.08, 0.98), (0.07, 0.98), (0.065, 0.87), (0.0, 0.80), (-0.07, 0.87)]
     shell_patch(f"hip_plate.{side}", hip_plate, side_projector(leg, sign), "armor", thigh, out=0.010)
     x = j["knee"].x
-    thigh_outline = [(x - 0.075, 0.88), (x + 0.075, 0.88), (x + 0.085, 0.74), (x + 0.05, 0.63), (x - 0.05, 0.63), (x - 0.085, 0.74)]
-    thigh_plate = shell_patch(f"thigh_plate.{side}", thigh_outline, front_projector(leg), "armor", thigh, out=0.013)
-    slit = [(0.045, 0.70), (0.052, 0.69), (0.057, 0.80), (0.050, 0.81)]
+    leg_front = front_projector(leg)
+    # Thigh muscle lobes: rectus down the front, medialis above the inner knee, lateralis outside.
+    rectus = shell_patch(f"thigh_rectus.{side}", oval((x + 0.004 * sign, 0.765), (0.0, -1.0), 0.11, 0.042, taper=0.7), leg_front, "armor", thigh, out=0.014, bulge=0.008)
+    shell_patch(f"thigh_medialis.{side}", oval((x - 0.052 * sign, 0.628), (0.0, -1.0), 0.05, 0.03, taper=0.8), leg_front, "armor", thigh, out=0.013, bulge=0.006)
+    shell_patch(f"thigh_lateralis.{side}", oval((-0.005, 0.70), (0.12, -1.0), 0.085, 0.038), side_projector(leg, sign), "armor", thigh, out=0.012, bulge=0.006)
+    slit = [(0.022, 0.70), (0.028, 0.69), (0.032, 0.80), (0.026, 0.81)]
     slit = [(x + sx * sign, sz) for sx, sz in slit]
-    shell_patch(f"glow_thigh.{side}", slit, front_projector(thigh_plate), "glow", thigh, out=0.004, samples=12)
+    shell_patch(f"glow_thigh.{side}", slit, front_projector(rectus), "glow", thigh, out=0.004, samples=12)
     sculpt_sphere(f"kneecap.{side}", j["knee"] + Vector((0.0, -0.056, 0.014)), (0.064, 0.044, 0.078), "armor", shin, box=0.4)
-    guard = [(x - 0.045, 0.22), (x + 0.045, 0.22), (x + 0.055, 0.40), (x, 0.49), (x - 0.055, 0.40)]
-    shell_patch(f"shin_guard.{side}", guard, front_projector(leg), "armor", shin, out=0.012)
+    # Segmented shin with a raised keel, twin calf lobes and an ankle guard.
+    for index, (z0, z1, half) in enumerate(((0.40, 0.48, 0.048), (0.31, 0.39, 0.044), (0.22, 0.30, 0.040))):
+        shell_patch(f"shin_{index}.{side}", oval((x, 0.5 * (z0 + z1)), (1.0, 0.0), half, 0.5 * (z1 - z0), squareness=3.0), leg_front, "armor", shin, out=0.012, bulge=0.005)
+    keel = [(x - 0.006, 0.23), (x + 0.006, 0.23), (x + 0.007, 0.47), (x, 0.49), (x - 0.007, 0.47)]
+    shell_patch(f"shin_keel.{side}", keel, leg_front, "armor", shin, out=0.02, samples=14)
     leg_back = back_projector(leg)
-    calf = [(x - 0.042, 0.27), (x + 0.042, 0.27), (x + 0.05, 0.42), (x, 0.47), (x - 0.05, 0.42)]
-    shell_patch(f"calf_plate.{side}", calf, leg_back, "armor", shin, out=0.011)
+    for index, offset in enumerate((-0.024, 0.024)):
+        shell_patch(f"calf_{index}.{side}", oval((x + offset, 0.39), (0.0, -1.0), 0.075, 0.024, taper=0.7), leg_back, "armor", shin, out=0.012, bulge=0.006)
+    sculpt_sphere(f"ankle_guard.{side}", j["ankle"] + Vector((0.052 * sign, 0.0, 0.015)), (0.018, 0.042, 0.036), "armor", shin, box=0.5, cuts=4)
     hamstring = [(x - 0.06, 0.64), (x + 0.06, 0.64), (x + 0.07, 0.80), (x - 0.07, 0.80)]
     shell_patch(f"hamstring_plate.{side}", hamstring, leg_back, "armor", thigh, out=0.011)
     bone_loft(
@@ -1159,17 +1278,79 @@ def build_leg(side: str, sign: int) -> None:
 # Wing
 # --------------------------------------------------------------------------------------
 
-# Plate outlines in (u outward, v down the segment) metres, relative to each hinge.
-WING_PLATES: Tuple[List[Vec2], ...] = (
-    [(-0.05, -0.03), (0.04, -0.10), (0.18, -0.19), (0.28, -0.06), (0.27, 0.45), (0.06, 0.38), (-0.12, 0.47), (-0.15, 0.20)],
-    [(-0.10, -0.02), (0.27, -0.02), (0.25, 0.41), (0.08, 0.34), (-0.08, 0.44), (-0.09, 0.10)],
-    [(-0.08, -0.02), (0.22, -0.02), (0.20, 0.24), (0.08, 0.30), (-0.06, 0.22)],
+# Plate outlines are in (u outward, v down the segment) metres, relative to each hinge.
+# Every seam is the same downward chevron: the plate above ends just below it and the
+# plate below starts just above it, so the plates nest with an overlap that stays closed
+# as the hinges flex, and read as one interlocking shield from either face.
+SEAM_APEX_U = 0.06
+SEAM_HALF_WIDTH = 0.21
+SEAM_DEPTH = 0.05
+SEAM_OVERLAP = 0.025
+
+
+def segment_length(index: int) -> float:
+    return (Vector(WING_POINTS[index + 1]) - Vector(WING_POINTS[index])).length
+
+
+def seam(u: float, v0: float) -> float:
+    """Chevron seam across the wing at v0: lowest at the apex, rising toward both edges."""
+    return v0 + SEAM_DEPTH * (0.5 - abs(u - SEAM_APEX_U) / SEAM_HALF_WIDTH)
+
+
+def seam_edge(v0: float, start: float, end: float, shift: float) -> List[Vec2]:
+    """Seam points from u=start to u=end, shifted along v, through the apex when crossed."""
+    us = [start] + ([SEAM_APEX_U] if min(start, end) < SEAM_APEX_U < max(start, end) else []) + [end]
+    return [(u, seam(u, v0) + shift) for u in us]
+
+
+# (trailing u, leading u) at each plate's top and bottom. Each plate starts exactly as wide
+# as the one above ends, and the last ends at the outer primaries' edges, so the outline
+# tapers without steps into the point.
+FEATHER_HALF_WIDTH = 0.046
+PRIMARY_SPAN = (FEATHER_OFFSETS[-1] - FEATHER_HALF_WIDTH, FEATHER_OFFSETS[0] + FEATHER_HALF_WIDTH)
+WING_PLATE_EDGES: Tuple[Tuple[float, float, float, float], ...] = (
+    (-0.05, 0.28, -0.12, 0.27),
+    (-0.12, 0.27, -0.10, 0.23),
+    (-0.10, 0.23, PRIMARY_SPAN[0], PRIMARY_SPAN[1]),
 )
-FEATHERS: Tuple[List[Vec2], ...] = (
-    [(-0.042, -0.03), (0.042, -0.03), (0.05, 0.26), (0.012, 0.48), (-0.03, 0.28)],
-    [(-0.042, -0.03), (0.042, -0.03), (0.046, 0.23), (0.008, 0.42), (-0.03, 0.25)],
-    [(-0.042, -0.03), (0.042, -0.03), (0.042, 0.19), (0.005, 0.36), (-0.03, 0.21)],
-)
+SHOULDER_CAP: List[Vec2] = [(-0.05, -0.03), (0.04, -0.10), (0.18, -0.19), (0.28, -0.06)]
+
+
+def wing_plate_outline(index: int) -> List[Vec2]:
+    top_trail, top_lead, bottom_trail, bottom_lead = WING_PLATE_EDGES[index]
+    if index == 0:
+        top = SHOULDER_CAP
+    else:
+        # This plate's v=0 is the previous seam's hinge.
+        top = seam_edge(segment_length(index - 1), top_trail, top_lead, -segment_length(index - 1) - SEAM_OVERLAP)
+    bottom = seam_edge(segment_length(index), bottom_lead, bottom_trail, SEAM_OVERLAP)
+    side = [(-0.15, 0.20)] if index == 0 else []
+    return top + bottom + side
+
+
+# Primaries: three blades below the last plate whose tops follow its seam and whose tips
+# lean in to meet in one point under the seam apexes. The middle one is longest.
+FEATHER_LENGTHS: Tuple[float, ...] = (0.45, 0.50, 0.45)
+
+
+def feather_outline(index: int) -> List[Vec2]:
+    offset, length, w = FEATHER_OFFSETS[index], FEATHER_LENGTHS[index], FEATHER_HALF_WIDTH
+    lean = SEAM_APEX_U - offset  # tip offset across the wing, toward the shared point
+    top = [(u - offset, v) for u, v in seam_edge(segment_length(2), offset - w, offset + w, -segment_length(2) - SEAM_OVERLAP)]
+    return top + [
+        (w * 0.92 + lean * 0.45, length * 0.45),
+        (lean + 0.008, length - 0.03),
+        (lean, length),
+        (lean - 0.008, length - 0.03),
+        (-w * 0.92 + lean * 0.45, length * 0.45),
+    ]
+
+
+def feather_tip(index: int) -> Vector:
+    _, u_axis, v_axis, _ = wing_axes(2)
+    return feather_root(index) + u_axis * (SEAM_APEX_U - FEATHER_OFFSETS[index]) + v_axis * (FEATHER_LENGTHS[index] - 0.02)
+
+
 WING_CURVE = 0.9  # plate edges wrap forward around the body
 
 
@@ -1187,7 +1368,7 @@ def build_wing() -> None:
         bone = f"wing_{index + 1}"
         a, u_axis, v_axis, normal = wing_axes(index)
         layer = 0.03 * index
-        wing_plate(f"wing_{index + 1}", WING_PLATES[index], a, u_axis, v_axis, bone, layer, curve_mid)
+        wing_plate(f"wing_{index + 1}", wing_plate_outline(index), a, u_axis, v_axis, bone, layer, curve_mid)
         length = (Vector(WING_POINTS[index + 1]) - a).length
         rib = [(0.04, 0.0), (0.056, 0.0), (0.052, length * 0.8), (0.044, length * 0.8)]
         plate(f"wing_rib_{index + 1}", rib, a, u_axis, v_axis, 0.036, "armor_dark", bone, normal_offset=layer, curve=WING_CURVE, curve_mid=curve_mid)
@@ -1203,7 +1384,8 @@ def build_wing() -> None:
             subsurf=1,
         )
     _, u_axis, v_axis, _ = wing_axes(2)
-    for index, outline in enumerate(FEATHERS):
+    for index in range(len(FEATHER_OFFSETS)):
+        outline = feather_outline(index)
         root = feather_root(index)
         # Feather coordinates start at the feather root, so shift the shared curve centre.
         local_mid = curve_mid - FEATHER_OFFSETS[index]
@@ -1236,25 +1418,34 @@ def build_lance() -> None:
     # Butt spike with a glowing ring.
     lance_loft("lance_butt_ring", [Sec(-0.38, 0.016, 0.016), Sec(-0.37, 0.019, 0.019), Sec(-0.355, 0.019, 0.019), Sec(-0.345, 0.016, 0.016)], "glow")
     lance_loft("lance_butt", [Sec(-0.36, 0.017, 0.017, p=3.0), Sec(-0.40, 0.022, 0.022, p=1.4), Sec(-0.50, 0.001, 0.001, p=1.0)], "steel", smooth=False)
-    # Emitter collar and two forward prongs framing the energy blade.
+    # Emitter collar and a short steel cradle holding the blade's forked base.
     lance_loft("lance_collar", [Sec(0.70, 0.016, 0.018, p=3.0), Sec(0.72, 0.026, 0.034, p=3.0), Sec(0.78, 0.024, 0.040, p=3.0), Sec(0.80, 0.014, 0.020, p=3.0)], "steel", smooth=False)
-    prong = [(0.012, 0.76), (0.032, 0.76), (0.058, 0.84), (0.052, 0.92), (0.020, 1.02), (0.024, 0.92), (0.032, 0.85), (0.012, 0.80)]
+    cradle = [(0.012, 0.74), (0.030, 0.74), (0.048, 0.80), (0.044, 0.87), (0.020, 0.81)]
     for index, sign in enumerate((1, -1)):
-        outline = [(x * sign, t) for x, t in prong]
-        plate(f"lance_prong_{index}", outline, grip, front, LANCE_DIRECTION, 0.014, "steel", "lance", taper=("v", 0.5))
-    flame = [(0.0, 0.78), (0.016, 0.82), (0.028, 0.90), (0.020, 0.97), (0.030, 1.02), (0.012, 1.11), (0.017, 1.15), (0.0, 1.25), (-0.017, 1.15), (-0.012, 1.11), (-0.030, 1.02), (-0.020, 0.97), (-0.028, 0.90), (-0.016, 0.82)]
-    plate("lance_blade", flame, grip, front, LANCE_DIRECTION, 0.008, "energy", "lance", bevel=0.0, samples=40)
-    halo = [(x * 1.6, 0.78 + (t - 0.78) * 1.1) for x, t in flame]
-    plate("lance_blade_halo", halo, grip, front, LANCE_DIRECTION, 0.004, "energy_halo", "lance", bevel=0.0, samples=40)
+        outline = [(x * sign, t) for x, t in cradle]
+        plate(f"lance_prong_{index}", outline, grip, front, LANCE_DIRECTION, 0.016, "steel", "lance", taper=("v", 0.5))
+    # A long crystal blade with a swallowtail base, after the early concept art: a flat
+    # energy slab, a faceted ridge down its centre and a wide halo.
+    blade = [(0.0, 0.88), (0.022, 0.79), (0.035, 0.80), (0.053, 0.90), (0.051, 1.00), (0.041, 1.14), (0.025, 1.30), (0.0, LANCE_TIP_T)]
+    blade = blade + [(-x, t) for x, t in reversed(blade[1:-1])]
+    plate("lance_blade", blade, grip, front, LANCE_DIRECTION, 0.012, "energy", "lance", bevel=0.0, samples=48)
+    lance_loft(
+        "lance_blade_ridge",
+        [Sec(0.86, 0.004, 0.004, p=1.0), Sec(0.92, 0.012, 0.016, p=1.0), Sec(1.10, 0.010, 0.014, p=1.0), Sec(1.32, 0.006, 0.008, p=1.0), Sec(LANCE_TIP_T - 0.01, 0.001, 0.001, p=1.0)],
+        "energy",
+        smooth=False,
+    )
+    halo = [(x * 1.55, 0.78 + (t - 0.78) * 1.06) for x, t in blade]
+    plate("lance_blade_halo", halo, grip, front, LANCE_DIRECTION, 0.004, "energy_halo", "lance", bevel=0.0, samples=48)
 
 
 # Effect anchors: empties that ride bones and export as glTF nodes, so real-time
 # effects (thrust streaks, shields, thrusters, glows) follow the animation exactly.
 # Names avoid dots, which three.js strips from node names.
 FX_ANCHORS: Tuple[Tuple[str, str, Callable[[], Vector]], ...] = (
-    ("fx_lance_tip", "lance", lambda: lance_grip() + LANCE_DIRECTION * 1.24),
+    ("fx_lance_tip", "lance", lambda: lance_grip() + LANCE_DIRECTION * (LANCE_TIP_T - 0.02)),
     ("fx_lance_butt", "lance", lambda: lance_grip() - LANCE_DIRECTION * 0.48),
-    ("fx_wing_tip", "wing_feather_1", lambda: feather_root(0) + wing_axes(2)[2] * 0.46),
+    ("fx_wing_tip", "wing_feather_1", lambda: feather_tip(0)),
     ("fx_wing_mid", "wing_2", lambda: Vector(WING_POINTS[1]).lerp(Vector(WING_POINTS[2]), 0.5) + wing_axes(1)[1] * 0.06),
     ("fx_wing_root", "wing_1", lambda: Vector(WING_POINTS[0])),
     ("fx_back", "chest", lambda: Vector((0.0, 0.16, 1.42))),
@@ -1324,7 +1515,7 @@ def add_pose(a: Pose, b: Pose) -> Pose:
 WING_CAPE: Pose = {"wing_1": (0.0, 0.0, 9.0), "wing_2": (0.0, 0.0, -3.0)}
 WING_TUCK: Pose = {"wing_1": (-28.0, 0.0, -2.0), "wing_2": (6.0, 0.0, 0.0), "wing_3": (6.0, 0.0, 0.0)}
 WING_GUARD: Pose = {
-    "wing_1": (115.0, 0.0, 12.0),
+    "wing_1": (115.0, 0.0, 18.0),
     "wing_2": (-120.0, 35.0, 0.0),
     "wing_3": (8.0, 0.0, 0.0),
     "wing_feather_1": (0.0, 0.0, -6.0),
@@ -1346,26 +1537,26 @@ WING_SPREAD_UP: Pose = {
     "wing_1": (-112.0, -70.0, 24.0),
     "wing_2": (0.0, 0.0, 10.0),
     "wing_3": (0.0, 0.0, 12.0),
-    "wing_feather_1": (0.0, 0.0, -6.0),
+    "wing_feather_1": (0.0, 0.0, -15.0),
     "wing_feather_2": (0.0, 0.0, 12.0),
-    "wing_feather_3": (0.0, 0.0, 30.0),
+    "wing_feather_3": (0.0, 0.0, 41.0),
 }
 # Upright spread: out, back and a little up, so it reads from the game camera and his left.
 WING_SPREAD_OPEN: Pose = {
     "wing_1": (-20.0, -60.0, 100.0),
     "wing_2": (0.0, 0.0, 8.0),
     "wing_3": (0.0, 0.0, 10.0),
-    "wing_feather_1": (0.0, 0.0, -4.0),
+    "wing_feather_1": (0.0, 0.0, -13.0),
     "wing_feather_2": (0.0, 0.0, 12.0),
-    "wing_feather_3": (0.0, 0.0, 28.0),
+    "wing_feather_3": (0.0, 0.0, 39.0),
 }
 WING_SPREAD_DOWN: Pose = {
     "wing_1": (-28.0, -70.0, 28.0),
     "wing_2": (0.0, 0.0, 14.0),
     "wing_3": (0.0, 0.0, 12.0),
-    "wing_feather_1": (0.0, 0.0, 2.0),
+    "wing_feather_1": (0.0, 0.0, -7.0),
     "wing_feather_2": (0.0, 0.0, 8.0),
-    "wing_feather_3": (0.0, 0.0, 14.0),
+    "wing_feather_3": (0.0, 0.0, 25.0),
 }
 
 FLOAT_BASE: Pose = merged(
@@ -1604,7 +1795,7 @@ DUNK_THRUST_BODY: Pose = merged(
 LAUNCH_WRIST: Vec3 = (-0.05, 0.14, -0.30)
 LAUNCH_DIRECTION = Vector((0.0, -1.0, 0.12)).normalized()
 # Out to his side and a little forward, so the wound-up body turns inside the lance line.
-DUNK_WRIST: Vec3 = (-0.24, -0.16, 0.20)
+DUNK_WRIST: Vec3 = (-0.34, -0.16, 0.20)
 DUNK_DIRECTION = Vector((0.0, -0.3, -1.0)).normalized()
 IK_REACH = 0.55
 
@@ -2550,6 +2741,10 @@ def render_stills(camera: bpy.types.Object) -> None:
         Shot("face_front", 0.0, 0.0, (0.0, -0.02, 1.76), None, 85.0, (800, 800), 1.0),
         Shot("face_three_quarter", -38.0, 4.0, (0.0, -0.02, 1.76), None, 85.0, (800, 800), 1.0),
         Shot("face_side", -90.0, 0.0, (0.0, 0.02, 1.77), None, 85.0, (800, 800), 1.0),
+        Shot("bust_front", 0.0, 4.0, (0.0, 0.0, 1.36), 0.95, size=(900, 900)),
+        Shot("bust_game", GAME_VIEW, 6.0, (0.0, 0.0, 1.36), 0.95, size=(900, 900)),
+        Shot("bust_back", 180.0, 4.0, (0.0, 0.0, 1.36), 0.95, size=(900, 900)),
+        Shot("legs_game", GAME_VIEW, 4.0, (0.0, 0.0, 0.55), 1.2, size=(900, 900)),
     ):
         place_camera(camera, shot)
         render_to(STILLS_DIR / f"{shot.name}.png")
@@ -2561,6 +2756,8 @@ def render_stills(camera: bpy.types.Object) -> None:
         for label, azimuth in (("game", GAME_VIEW), ("left", 40.0)):
             place_camera(camera, Shot(label, azimuth, 8.0, (0.0, 0.0, 1.05), 3.2, size=(800, 800)))
             render_to(STILLS_DIR / f"wing_{state}_{label}.png")
+        place_camera(camera, Shot("back", 150.0, 8.0, (0.25, 0.2, 1.05), 1.7, size=(800, 900)))
+        render_to(STILLS_DIR / f"wing_{state}_back.png")
     for state in ("float", "glide", "launch_extend", "dunk_thrust", "guard", "wall"):
         apply_pose(KEY_POSES[state])
         place_camera(camera, Shot("lineup", GAME_VIEW, 8.0, (0.0, -0.1, 0.95), 3.0, size=(360, 360)))

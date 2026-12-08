@@ -1,9 +1,9 @@
 {
   "assetId": "vanguard_model_v2",
   "blenderVersion": "5.2.0 LTS",
-  "parts": 102,
+  "parts": 145,
   "bones": 30,
-  "viewportTriangles": 64528,
+  "viewportTriangles": 80324,
   "clips": {
     "idle": {
       "frames": 48,
