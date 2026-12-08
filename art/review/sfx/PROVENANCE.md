@@ -481,3 +481,222 @@ Generation IDs refer to items on the flow above and in the ElevenLabs history. T
 | File | Length | Peak | Lead-in | Max 50 ms RMS | Centroid | L−R | Processing |
 |---|---|---|---|---|---|---|---|
 | `ui_back_1.mp3` | 0.30 s | -1.3 dBFS | 0 ms | -7.2 dBFS | 392 Hz | +0.7 dB | trim 0 ms, cut at 0.30 s, 80 ms fade, gain -0.4 dB |
+
+## Vanguard layers
+
+Generated 2026-12-08. These are character-flavour layers for Vanguard only. They play on top of the shared hit and swing sounds, about 6 dB under them, so they are meant to be short, bright and transient. There are 2 sounds and 6 kept takes. Nothing was made for the Hollow, nothing is wired into the game yet, and the reel above does not include them.
+
+| | |
+|---|---|
+| Tool | The same hosted ElevenLabs MCP server and account: `creative_create_flow`, `creative_add_flow_node`, `creative_run_flow_nodes`, `creative_get_flow_run_status`, `account_get_usage`. |
+| ElevenLabs flow | "Gravity Well SFX Vanguard layers" `SY0eGtebPtmOAM5niIkm`, 6 sfx nodes (3 prompts per sound). Every take is also in the account's generation history. |
+| Model | `eleven_text_to_sound_v3` for every take. |
+| Settings | `duration_seconds` 0.6 or 0.5 for the servo (0.5 is the model's minimum) and 0.9 or 0.8 for the metal. `prompt_influence` 0.5 for the first prompt of each sound and 0.6 for the rest. `loop` off. |
+| Takes | 24 generations, 4 per node and 12 per sound. None failed. |
+| Delivered files | As in the first pass: MP3, 44.1 kHz, 192 kbps CBR, stereo, trimmed, faded and peak-normalised to about −1 dBFS by the same processing (`hit` mode, see Processing above). No EQ, compression or limiting. |
+| Originals | The untouched downloads of the six kept takes, with their C2PA manifests, are in `_source/vanguard_servo/` and `_source/vanguard_metal/` (copied there afterwards), and in the ElevenLabs history under the IDs below. |
+
+### Credits
+
+| | Credits |
+|---|---|
+| Account before (`account_get_usage`) | 11,831 of 90,000 used |
+| Account after | 12,393 of 90,000 used |
+| **This job** (sum of ElevenLabs' per-generation prices for all 24 takes) | **57.3** |
+| The rest of the account delta | ~505, used by the music job running at the same time on the same account |
+
+- **Per sound:** `vanguard_servo` 22.7 (12 takes), `vanguard_metal` 34.7 (12 takes). The budget was 600.
+- **Price per take:** the 3.33 credits per second seen in the first pass held: 1.67 for 0.5 s, 2.0 for 0.6 s, 2.67 for 0.8 s and 3.0 for 0.9 s.
+
+### How takes were chosen
+
+The method was the first pass's measure-only approach, with no listening pass. `analyse.py` was extended to report the share of energy below 300 Hz and between 300 Hz and 4 kHz. For each candidate I also printed a 20 ms envelope, to see where the click or strike falls, and the strongest spectral peaks, to see whether a ring is one partial or several. The rules for these layers, in order:
+
+1. **Centred and mono-safe.** Within ±3 dB L/R, with clearly positive L/R correlation and side well under mid. These are tonal layers summed over another sound, so decorrelated takes were dropped even when their levels were centred. This was the most common reject: 6 of 24 takes had a correlation of 0.42 or less. Only 2 were panned more than 3 dB.
+2. **Mostly above 300 Hz.** No rumble, hum or sub thump.
+3. **Short and transient.** The servo event should be over in about 0.3–0.4 s, and the metal ring should be 40 dB down by about 0.5–0.6 s.
+
+### Picks
+
+| Sound | Kept (file ← take) | Why | Main rejects |
+|---|---|---|---|
+| vanguard_servo | 1←t11, 2←t9, 3←t2 | t11 and t9, from the 0.5 s prompt, are the most compact. Each has a whir that ends in a click at 0.10–0.16 s and is 40 dB down by 0.33–0.35 s, with correlation 0.93–0.94. t2 has a longer whir and its click comes at 0.28 s, which may suit boosts | t1: a decaying whir with no distinct click. t3, t4: the whir runs to 0.45–0.6 s. t5, t8: quiet and decorrelated (0.35, 0.42), and t8 is 4.1 dB left. t6, t7: low hum before the click or a low tail after it (6–14 % below 300 Hz). t10, t12: decorrelated (0.31, −0.12) |
+| vanguard_metal | 1←t5, 2←t8, 3←t6 | All three come from the "ting" prompt (v2). They are 95–99 % above 4 kHz with nothing below 300 Hz, and 40 dB down by 0.41–0.53 s. t5 rings on two partials (4.7 and 8.8 kHz) and is the most centred. t8 has the sharpest strike and beating partials at 5.4–6.3 kHz, a shimmer, but lower correlation (0.62). t6 is the shortest, with one partial near 10.2 kHz | t1: 4.8 dB left. t2: quiet, with 42 % below 80 Hz. t3, t7: L/R correlation about 0, and t7's side is as loud as its mid. t4: a 10 % sub thump under a good multi-partial ring (the best alternate). t9–t12 ("scrape" prompt): 19–77 % below 80 Hz |
+
+### Per-take record
+
+#### vanguard_servo
+
+12 takes, 22.7 credits.
+
+| Prompt | Node | Model | Duration / influence / loop | Takes (generation ID → use) |
+|---|---|---|---|---|
+| v1: `Crisp metallic click with a quick bright electric servo whir, mech arm snapping into position, short, dry, close-mic` | `OCyKS0rTeajgs1vYh2QQ` | `eleven_text_to_sound_v3` | 0.6 s / 0.5 / off | t1 `ORFQx9seY5HgGCzzv3z2`<br>t2 `lwl3Fjm1sYtHNKSQqyeq` → **vanguard_servo_3**<br>t3 `gng8ELHbBV7w0YkzdyGT`<br>t4 `DuADXRO2Tl9t651hIbO1` |
+| v2: `Short high-pitched robotic servo motor zip ending in a sharp metal joint click, hydraulic actuator locking, dry, no reverb` | `wiYovYSKG3fnqwPZB98d` | `eleven_text_to_sound_v3` | 0.6 s / 0.6 / off | t5 `i9wRJSy9w5IzzqQDLavM`<br>t6 `XEDOoA8TUXwKLKk1V6YM`<br>t7 `tTR6NsqzNp1HWQCrF9lz`<br>t8 `SKyDuhfN5znWtlJttBXw` |
+| v3: `Quick bright electric servo whir snapping shut on a crisp metallic click, mech joint locking into place, very short, dry, close-mic` | `kf2gnc6acXQDxi8HI5KO` | `eleven_text_to_sound_v3` | 0.5 s / 0.6 / off | t9 `JO2krZVbXLOIZaZLE2I2` → **vanguard_servo_2**<br>t10 `vIIvc37bFN4SGyQgwIow`<br>t11 `YdCe5ZzHZypl8KnAQKIc` → **vanguard_servo_1**<br>t12 `vGHKNHdXr7HzAQw2c0AC` |
+
+#### vanguard_metal
+
+12 takes, 34.7 credits.
+
+| Prompt | Node | Model | Duration / influence / loop | Takes (generation ID → use) |
+|---|---|---|---|---|
+| v1: `Bright steel blade shing, sharp metallic strike with a short shimmering ring-out, polished lance hitting, dry, close-mic` | `FkM11YxsDB86skshTGLs` | `eleven_text_to_sound_v3` | 0.9 s / 0.5 / off | t1 `tmAMsFkPMfkStlznsURh`<br>t2 `1YwYGXSCJDC9VNp9Ju6U`<br>t3 `FAZ2ylly4FZqobiWWo5l`<br>t4 `rkDhzzNlTkeKjiQQhEKn` |
+| v2: `Crisp high metallic ting of a polished steel blade striking, quick bright ring that fades fast, dry, no reverb` | `ZBoRoxlycYjFxeGANZ1H` | `eleven_text_to_sound_v3` | 0.9 s / 0.6 / off | t5 `qy6Q8X95fbvd3bxyXVj0` → **vanguard_metal_1**<br>t6 `xc4qdK9eBDoyvB4Z6oaN` → **vanguard_metal_3**<br>t7 `5CMpPnQx3fAnSc7KOobh`<br>t8 `3hzrcKmwazzpeyHuSrVG` → **vanguard_metal_2** |
+| v3: `Bright metallic blade shing, a quick steel-on-steel scrape snapping into a short shimmering ring, polished lance, dry, close-mic` | `LS6IY9d5Xlq0ac7i7kJO` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t9 `x8IAg5W36edUvgP3gd7m`<br>t10 `1XK0XQXfVWGoms5fTiu9`<br>t11 `hgP8aArKzePByW4gMfjM`<br>t12 `EDYI3ndVzkCC03XC9KmA` |
+
+#### Every take as generated
+
+The model returned 0.48 s for a 0.5 s request, 0.88 s for 0.9 s, and the exact length for 0.6 and 0.8 s.
+
+| Take | Peak | L−R | L/R corr | Centroid | < 80 Hz | < 300 Hz | > 4 kHz | Sounding until (−40 dB) |
+|---|---|---|---|---|---|---|---|---|
+| servo t1 | −12.3 dBFS | +0.5 dB | 0.77 | 3425 Hz | 0 % | 0 % | 17 % | 0.48 s |
+| servo t2 | −1.4 dBFS | +0.2 dB | 0.83 | 4860 Hz | 0 % | 0 % | 52 % | 0.55 s |
+| servo t3 | −2.9 dBFS | +0.1 dB | 0.97 | 4650 Hz | 0 % | 0 % | 48 % | 0.50 s |
+| servo t4 | −8.1 dBFS | +0.3 dB | 0.97 | 4391 Hz | 0 % | 0 % | 49 % | 0.60 s |
+| servo t5 | −30.2 dBFS | +0.0 dB | 0.35 | 4535 Hz | 3 % | 7 % | 41 % | 0.60 s |
+| servo t6 | −22.4 dBFS | +0.1 dB | 0.99 | 2921 Hz | 1 % | 14 % | 25 % | 0.60 s |
+| servo t7 | −14.6 dBFS | +0.1 dB | 0.98 | 4740 Hz | 1 % | 6 % | 43 % | 0.60 s |
+| servo t8 | −25.9 dBFS | +4.1 dB | 0.42 | 5776 Hz | 3 % | 9 % | 52 % | 0.60 s |
+| servo t9 | −4.9 dBFS | −0.0 dB | 0.93 | 4105 Hz | 1 % | 3 % | 37 % | 0.35 s |
+| servo t10 | −0.6 dBFS | +0.3 dB | 0.31 | 3396 Hz | 2 % | 3 % | 29 % | 0.37 s |
+| servo t11 | −3.2 dBFS | −0.1 dB | 0.94 | 3624 Hz | 0 % | 1 % | 33 % | 0.33 s |
+| servo t12 | −1.9 dBFS | −0.3 dB | −0.12 | 3186 Hz | 1 % | 4 % | 32 % | 0.40 s |
+| metal t1 | −15.8 dBFS | +4.8 dB | 0.56 | 6511 Hz | 8 % | 8 % | 83 % | 0.88 s |
+| metal t2 | −31.2 dBFS | +0.6 dB | 0.88 | 3531 Hz | 42 % | 44 % | 50 % | 0.88 s |
+| metal t3 | −22.4 dBFS | +2.4 dB | −0.05 | 6182 Hz | 2 % | 3 % | 86 % | 0.86 s |
+| metal t4 | −11.9 dBFS | +1.1 dB | 0.72 | 7663 Hz | 10 % | 10 % | 86 % | 0.60 s |
+| metal t5 | −16.6 dBFS | −0.2 dB | 0.94 | 7074 Hz | 0 % | 0 % | 99 % | 0.53 s |
+| metal t6 | −7.7 dBFS | +0.0 dB | 0.94 | 9813 Hz | 0 % | 0 % | 95 % | 0.41 s |
+| metal t7 | −1.2 dBFS | −1.2 dB | −0.01 | 6909 Hz | 0 % | 0 % | 97 % | 0.55 s |
+| metal t8 | −3.1 dBFS | +0.9 dB | 0.62 | 7977 Hz | 0 % | 1 % | 97 % | 0.51 s |
+| metal t9 | −6.5 dBFS | +2.2 dB | 0.73 | 2841 Hz | 62 % | 63 % | 30 % | 0.57 s |
+| metal t10 | −5.8 dBFS | +0.1 dB | 0.96 | 5910 Hz | 19 % | 19 % | 77 % | 0.53 s |
+| metal t11 | −16.8 dBFS | −0.6 dB | 0.78 | 1130 Hz | 77 % | 78 % | 22 % | 0.70 s |
+| metal t12 | −11.7 dBFS | +0.5 dB | 0.92 | 7106 Hz | 19 % | 19 % | 74 % | 0.67 s |
+
+#### Delivered files
+
+Servo files were capped at 0.42 s with a fade of up to 100 ms. All three reached the cap. For `vanguard_servo_1` and `_2` the fade only shapes content already 35–45 dB down. For `vanguard_servo_3` it shortens the click's decay, which is about 15 dB down where the fade starts. Metal files were capped at 0.62 s, and all three ended naturally.
+
+| File | Length | Peak | True peak | Lead-in | Max 50 ms RMS | Centroid | < 300 Hz | L−R | L/R corr | Processing |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `vanguard_servo_1.mp3` | 0.42 s | −1.3 dBFS | −1.2 dBFS | 1 ms | −16.0 dBFS | 3720 Hz | 1.1 % | −0.1 dB | 0.94 | trim 0 ms, cut at 0.42 s, 100 ms fade, gain +2.2 dB |
+| `vanguard_servo_2.mp3` | 0.42 s | −1.4 dBFS | −1.4 dBFS | 2 ms | −14.6 dBFS | 4110 Hz | 2.7 % | −0.0 dB | 0.93 | trim 6 ms, cut at 0.42 s, 100 ms fade, gain +3.9 dB |
+| `vanguard_servo_3.mp3` | 0.42 s | −1.7 dBFS | −1.7 dBFS | 2 ms | −19.2 dBFS | 4889 Hz | 0.1 % | +0.1 dB | 0.83 | trim 3 ms, cut at 0.42 s, 100 ms fade, gain +0.4 dB |
+| `vanguard_metal_1.mp3` | 0.62 s | −1.2 dBFS | −0.8 dBFS | 0 ms | −12.7 dBFS | 7076 Hz | 0.1 % | −0.2 dB | 0.94 | trim 0 ms, natural end, 30 ms fade, gain +15.6 dB |
+| `vanguard_metal_2.mp3` | 0.57 s | −0.9 dBFS | −0.9 dBFS | 0 ms | −17.1 dBFS | 7906 Hz | 1.2 % | +1.0 dB | 0.59 | trim 0 ms, natural end, 30 ms fade, gain +2.1 dB |
+| `vanguard_metal_3.mp3` | 0.47 s | −1.5 dBFS | −0.7 dBFS | 0 ms | −14.4 dBFS | 9818 Hz | 0.5 % | −0.0 dB | 0.94 | trim 0 ms, natural end, 30 ms fade, gain +6.7 dB |
+
+No file has a clipped sample. Decoded lengths match the intended sample counts exactly.
+
+### Notes for wiring, and for next time
+
+- **Level:** as in the first pass, the files are matched by peak, not loudness. Their maximum 50 ms RMS (−12.7 to −19.2 dBFS) is in the same range as the shared sounds they sit on, for example `launch_hit_1` at −14.1 and `launch_swing_1` at −17.0. The "about 6 dB under" has to come from the layer's route gain in the engine.
+- **Timing:** the servo click is not at the start of the file. It lands 0.10 s (`vanguard_servo_2`), 0.16 s (`_1`) and 0.28 s (`_3`) in, with the whir before it. Offset the trigger by that much if the click should land on a pose. The metal files peak within the first 10 ms, so they can fire on the hit frame.
+- **Brightness:** the metal layers have almost nothing below 4 kHz. That keeps them clear of the base hit, but they will lose level on speakers that roll off the top end. `vanguard_metal_3`, at about 10 kHz, is the most exposed. If a lower ring is wanted, metal t4 (`rkDhzzNlTkeKjiQQhEKn`) is the alternate, with partials from 4.8 to 7 kHz, but its 10 % sub thump would need a high-pass.
+- **Prompt lessons:**
+  - Asking for 0.6 s made the servo fill 0.6 s with whir, and the click came late (0.28–0.45 s). Asking for the model's 0.5 s minimum compressed the whole event into about 0.3 s. For short layers, ask for the minimum and trim.
+  - "hydraulic" (servo v2) brought low hum and tails, and 2 of its 4 takes were decorrelated or off-centre.
+  - "scrape" (metal v3) pulled in sub-bass, 19–77 % below 80 Hz, even with "bright" first. "ting … fades fast" (metal v2) gave the cleanest rings.
+- **Queue limit:** takes over the concurrency limit no longer fail. They showed "Encountered a concurrency limit. Automatically retrying generation later." and finished within about a minute. No take was re-run.
+
+## Hollow layers
+
+Generated 2026-12-08. These are character-flavour layers for the Hollow only: bone and dark ember on a skull-faced bio-mech. Like the Vanguard layers, they play on top of the shared hit and swing sounds, well under them, so they are meant to be short and transient, with no reverb tail and no rumble. `hollow_bone` plays with the Hollow's attack wind-ups. `hollow_ember` plays when its hits land and when it boosts. There are 2 sounds and 6 kept takes. Nothing is wired into the game yet, and the reel above does not include them.
+
+| | |
+|---|---|
+| Tool | The same hosted ElevenLabs MCP server and account: `creative_create_flow`, `creative_add_flow_node`, `creative_run_flow_nodes`, `creative_get_flow_run_status`, `account_get_usage`. |
+| ElevenLabs flow | "Gravity Well SFX - Hollow layers" `4Hib4loEdODfegMcclIX`, 11 sfx nodes (2 prompts for bone, 9 for ember). Every take is also in the account's generation history. |
+| Model | `eleven_text_to_sound_v3` for every take. |
+| Settings | `duration_seconds` 0.6 for bone, and 0.8 or 0.6 for ember. `prompt_influence` 0.5 for each sound's first prompt and 0.6 for the rest. `loop` off. |
+| Takes | 48 generations, 4 per node: 8 for bone and 40 for ember. The ember match prompt (v5) was run twice. None failed. Takes over the concurrency limit retried by themselves, as the Vanguard run found. |
+| Delivered files | As in the first pass: MP3, 44.1 kHz, 192 kbps CBR, stereo, trimmed, faded and peak-normalised by the same processing (`hit` mode, see Processing above). Bone is capped at 0.40 s, but no take reached the cap. Ember is capped at 0.60 s with a fade of up to 0.25 s. There are two additions to the gain step, described below. No EQ, compression or limiting was applied. |
+| Originals | The untouched downloads of the six kept takes, with their C2PA manifests, are in `_source/hollow_bone/` and `_source/hollow_ember/`, named like the delivered files. They are also in the ElevenLabs history under the IDs below. |
+
+### Credits
+
+| | Credits |
+|---|---|
+| Account before (`account_get_usage`) | 11,859 of 90,000 used |
+| Account after | 23,269 of 90,000 used |
+| **This job** (sum of ElevenLabs' per-generation prices for all 48 takes) | **117.3** |
+| The rest of the account delta | ~11,290, used by the music and Vanguard jobs running at the same time on the same account |
+
+- **Per sound:** `hollow_bone` 16.0 (8 takes at 2.0), `hollow_ember` 101.3 (40 takes at 2.67 for 0.8 s or 2.0 for 0.6 s). The budget was 600.
+- **Price per take:** the 3.33 credits per second held.
+
+### How takes were chosen
+
+The method was the same measure-only approach, with no listening pass: `analyse.py`, extended with the share of energy below 300 Hz and between 300 Hz and 4 kHz. For candidates I also printed an envelope (20 ms slices for bone, 50 ms for ember) with the share below 150 Hz in each slice. That separates an onset thump from a rumble bed. The rules, in order:
+
+1. **Centred.** Within ±3 dB L/R. Bone clicks also had to be mono-safe, with correlation well above 0 and side well under mid. Ember is fire noise, so decorrelated takes were allowed, as the first pass allowed for swings and lightning, as long as side stayed under mid.
+2. **Mostly above 300 Hz,** with no sub bed. Many quiet ember takes (peaks −30 to −38 dBFS) measured 40–67 % below 80 Hz. Normalising them would have raised that bed by about 30–37 dB.
+3. **Clean start and short tail.** The burst should start at once and be gone by about 0.6 s for ember and 0.3–0.4 s for bone.
+
+### Picks
+
+| Sound | Kept (file ← take) | Why | Main rejects |
+|---|---|---|---|
+| hollow_bone | 1←t1, 2←t4, 3←t3 | All three are from the first prompt, 0 % below 300 Hz, within ±0.6 dB L/R and correlated 0.84–0.99. In t1 a soft clatter at 0.02–0.10 s, like a claw flexing, leads to the main click at about 0.18 s. It has the most mid-range body (67 % at 300 Hz–4 kHz). t4 is brighter (48 % above 4 kHz), with a second click at 0.22 s. t3 is a tick and then a double click. These are the three longest mono-safe takes (0.24–0.28 s) | t2, t5, t8: good, but shorter (0.21–0.22 s). They are the best alternates. t6: correlation 0.45, side only 4 dB under mid. t7: quiet (−12.5 dBFS), correlation 0.02, 90 % above 4 kHz |
+| hollow_ember | 1←t5, 2←t17, 3←t25 | t5 is the only take that decays by itself: −30 dB by 0.55 s, 2 % below 300 Hz, centred. It is almost all sparks and fizz (93 % above 4 kHz) with little breath. t17 and t25 (the "match flaring" prompt) have the best mix of crackle and breathy mid-range (41–43 % at 300 Hz–4 kHz) and are within 2 dB of centre. They sustain a fizz, so they are cut at 0.60 s with a 240 ms fade, which supplies the decay | v1 t1–t4: "flare of fire" gave a low whoomph, 81–88 % below 300 Hz. v2 t6–t8: quiet, steady sizzle with no burst. v3, v4 and v6 (t9–t16, t21, t23): quiet (−30 to −38 dBFS) and 45–74 % below 300 Hz, mostly a sub-80 Hz bed. t22, t24: quiet (−34 and −31 dBFS), with a sub-heavy tail after 0.4 s. t18: a good alternate, but 22 % below 300 Hz. t29: a 0.1 s rise before the burst. t30: 33 % at 80–300 Hz. t26, t32, t34, t35: 40–83 % below 300 Hz. t33: a flat level with no burst. Off-centre by 3.1–10.3 dB: t6, t19, t20, t27, t28, t31, t36, t37, t39, t40 |
+
+### Delivered files
+
+| File | Length | Peak | True peak | Lead-in | Max 50 ms RMS | Centroid | Below 300 Hz | Below 80 Hz | L−R | L/R corr. | Processing |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `hollow_bone_1.mp3` | 0.28 s | -1.4 dBFS | -1.4 dBTP | 2 ms | -21.1 dBFS | 3615 Hz | 0 % | 0 % | -0.1 dB | 0.99 | trim 91 ms, natural end, 30 ms fade, gain +3.9 dB |
+| `hollow_bone_2.mp3` | 0.28 s | -1.4 dBFS | -0.9 dBTP | 2 ms | -18.7 dBFS | 3932 Hz | 0 % | 0 % | +0.6 dB | 0.96 | trim 207 ms, natural end, 30 ms fade, gain +5.2 dB |
+| `hollow_bone_3.mp3` | 0.24 s | -1.3 dBFS | -1.3 dBTP | 1 ms | -23.9 dBFS | 3828 Hz | 0 % | 0 % | +0.1 dB | 0.84 | trim 157 ms, natural end, 30 ms fade, gain +1.9 dB |
+| `hollow_ember_1.mp3` | 0.59 s | -2.1 dBFS | -0.9 dBTP | 0 ms | -20.9 dBFS | 9504 Hz | 2 % | 1 % | -0.5 dB | 0.47 | trim 0 ms, natural end, 30 ms fade, gain +6.2 dB (true-peak guard) |
+| `hollow_ember_2.mp3` | 0.60 s | -1.2 dBFS | -1.1 dBTP | 0 ms | -18.2 dBFS | 4863 Hz | 14 % | 13 % | -1.8 dB | 0.24 | trim 0 ms, cut at 0.60 s, 240 ms fade, gain +8.1 dB |
+| `hollow_ember_3.mp3` | 0.60 s | -0.9 dBFS | -0.5 dBTP | 0 ms | -18.8 dBFS | 5375 Hz | 9 % | 9 % | -1.1 dB | 0.06 | trim 0 ms, cut at 0.60 s, 240 ms fade, gain +13.8 dB (incl. a 0.7 dB lift) |
+
+None of the files has a clipped sample. Decoded lengths match the intended sample counts exactly.
+
+- **Two gain-step additions:**
+  - **True-peak guard.** If the decoded file's 4× true peak is above −0.5 dBTP, the gain is pulled down so the true peak lands at about −1 dBTP, then re-encoded. `hollow_ember_1` needed it: its sparks are so bright that a −1.0 dBFS sample peak decoded at +0.4 dBTP. It now reads −2.1 dBFS sample and −0.9 dBTP.
+  - **Lift.** If the codec left both the sample peak and the true peak below −1.5, the gain is raised once, bounded by the true peak. `hollow_ember_3` was raised 0.7 dB from −2.1 dBFS. The re-encode came out at −0.9 dBFS and −0.5 dBTP, which is within the guard.
+- **Bone runs short of the brief.** The kept bone takes are 40 dB down by 0.22–0.26 s, so the delivered files are 0.24–0.28 s, not 0.3–0.4 s. There was nothing above −45 dB left to keep.
+- **The ember low end is an onset thump, not a tail.** In `hollow_ember_2`, the 50–150 ms slices are 3–11 dB under the peak with about 60 % of their energy below 150 Hz: a match-strike thump. `hollow_ember_3` has a smaller one (the 100–150 ms slice is −8 dB with 71 % below 150 Hz). After 0.15 s, the share below 150 Hz falls to 2–26 % in `_2` and 0–12 % in `_3`. If they thicken the hit, a high-pass at about 200 Hz on the layer in the engine would remove the thump, or use `hollow_ember_1`.
+- **Ember stereo.** `hollow_ember_3` is centred in level (−1.1 dB) but almost fully decorrelated (0.06), with side about as loud as mid. In mono it drops about 3 dB, with no cancellation. The bone takes are mono-safe.
+
+### Per-take record
+
+#### hollow_bone
+
+8 takes, 16.0 credits.
+
+| Prompt | Node | Model | Duration / influence / loop | Takes (generation ID → use) |
+|---|---|---|---|---|
+| v1: `Crisp dry bone clatter, skeletal claws flexing with a brittle bone click, bright and short, close-mic` | `rst6Qz7rD2aO0qXdXKDz` | `eleven_text_to_sound_v3` | 0.6 s / 0.5 / off | t1 `0e4Bx7qUzmc5uAnCZBgk` → **hollow_bone_1**<br>t2 `31qXuMI9iGj4k2mC8G8c`<br>t3 `l4pEjMsn1MaHcKgJJK7t` → **hollow_bone_3**<br>t4 `dVD6gDXTr3Zup5ApHQ1X` → **hollow_bone_2** |
+| v2: `Dry brittle bone clicks, bony claws and knuckles rattling together, crisp high clatter, close-mic` | `9GQmZ7L5XP0omkjPE4kU` | `eleven_text_to_sound_v3` | 0.6 s / 0.6 / off | t5 `27Uz9pk7KIvTKYPgLJGw`<br>t6 `p3ehNKkON1XBmJq0VbCb`<br>t7 `a4X3xC7GCr2uDtpykgjT`<br>t8 `py2JMQn0AUVPXtTopkDz` |
+
+#### hollow_ember
+
+40 takes, 101.3 credits.
+
+| Prompt | Node | Model | Duration / influence / loop | Takes (generation ID → use) |
+|---|---|---|---|---|
+| v1: `Bright crackling ember burst with a short breathy flare of fire, sparks scattering, dry, close-mic` | `uSlch2WQ6rFmVoPzZTss` | `eleven_text_to_sound_v3` | 0.8 s / 0.5 / off | t1 `qTBmJUe7HtRH6iyrDtkg`<br>t2 `Oh5nR1zzzK7Vo5ntijvQ`<br>t3 `bdGgIb6z7d3Lu9ZCqOTu`<br>t4 `PusQTaX2li7Um4ZINVHO` |
+| v2: `Crisp crackling sparks and popping embers with a quick airy hiss, bright, high-pitched, dry, close-mic` | `WtEwvCwME8L1AiUzkWNV` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t5 `8Jr8oKZeTYJ0o8AsKc62` → **hollow_ember_1**<br>t6 `PtKrtHwieIm61fpQ42Nv`<br>t7 `xjMrzlAxmWyTflToCwZS`<br>t8 `mG7unyl7umM8hqn1RV7r` |
+| v3: `Bright sizzling fire crackle, hot embers snapping and scattering sparks, soft breathy hiss of flame, dry, close-mic` | `S2KapE8XxCsgjaONiEsh` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t9 `z7FTnpebiyZbRfvUkhCt`<br>t10 `0yiyV18jTpOHH8jds7rr`<br>t11 `hERES71UrKeG9l5ssCMz`<br>t12 `1Bj0rEqbKWiYFTnl2aRs` |
+| v4: `Burning log poked, quick burst of crackling embers and sparks flying up with a soft breathy hiss, crisp, close-mic` | `SqAfU8P8stB8lsAx9N4Y` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t13 `H61PwtMt9EbHwoiUwLUM`<br>t14 `i4gJYjGZPJVjppo9O6D6`<br>t15 `nzrUB9TIJe4g5Kok48S3`<br>t16 `qXMeuRV8skrIqsx8YEho` |
+| v5: `Match flaring alight, crisp fizzing crackle and a quick breathy hiss of flame, close-mic` | `D837Wn93RIFDwCvShGWo` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t17 `4yVaRSDgyWrSgUteJTRi` → **hollow_ember_2**<br>t18 `0TUTMqXDF5hgs1pX0MLm`<br>t19 `W0Km3Wn9MqKky99G0UMf`<br>t20 `8U1Sb7kvxhtkuMTfoBpS` |
+| v6: `Short crisp crackle of embers with a breathy fire hiss, sparks snapping, mid-range and bright, dry, close-mic` | `4LqDAPDMQQv5AEi8hPRP` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t21 `2GHTLk2crBVpyD8UGmk7`<br>t22 `PkDjriLIDA1HOFwqg6OO`<br>t23 `uW1LMP2BQITamV3ewDGD`<br>t24 `p0kQG6zcaI1q6WMt3QXC` |
+| v5, run again: `Match flaring alight, crisp fizzing crackle and a quick breathy hiss of flame, close-mic` | `D837Wn93RIFDwCvShGWo` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t25 `uzLArowNdJwb12Olr4L9` → **hollow_ember_3**<br>t26 `jAqSchd2VNrLvzNSG14s`<br>t27 `CwFgjMYrAFyw5Icz0StY`<br>t28 `E0JRnKVOxcI6NW1PN9VW` |
+| v7: `Match flaring alight with a crisp crackle of embers and scattering sparks, quick breathy fizz of flame, close-mic` | `WYvjC8eME68nS9mkrrbQ` | `eleven_text_to_sound_v3` | 0.8 s / 0.6 / off | t29 `zVEobIhDoADiVlli84o1`<br>t30 `3ppHBTlUtm3t8dG8JWEP`<br>t31 `e7YvIEBcOP9Lkz8wdJ1w`<br>t32 `Kpc4x9nGFyfwxnME5FFM` |
+| v8 (the v5 prompt at 0.6 s): `Match flaring alight, crisp fizzing crackle and a quick breathy hiss of flame, close-mic` | `QkJ6Govc2WTWF29wx6kV` | `eleven_text_to_sound_v3` | 0.6 s / 0.6 / off | t33 `SzqlzxCsHRGDIrSoaoEL`<br>t34 `hpstrkN6ogeCuvCshBrl`<br>t35 `QnZKZLG74Ck8HHKmacIT`<br>t36 `Ereyr3sCfSVuXJ9c9r6y` |
+| v9: `Single quick crackle of embers and a spray of sparks with a short breathy hiss, crisp, dry, close-mic` | `JbtpH5MdygzmMSTlrneh` | `eleven_text_to_sound_v3` | 0.6 s / 0.6 / off | t37 `RcjcFWz7WWOWYm76G9h0`<br>t38 `aBKxuhhKyc7kNXKuUHcd`<br>t39 `kcGB7ASx8gtj4dT3M7AT`<br>t40 `KHzmscy0t6Ep2f9iFAYG` |
+
+### What the model did with these prompts
+
+- **Bone was easy.** The first prompt gave four usable takes out of four, each with 0 % of its energy below 300 Hz. SFX v3 makes clean, bright bone clicks.
+- **"flare of fire" (ember v1) means a low whoomph** to the model: all four takes were 81–88 % below 300 Hz.
+- **"airy hiss … high-pitched" (ember v2) overshot** to pure fizz, 92–98 % above 4 kHz, and three of the four takes were quiet, steady sizzles.
+- **Quiet takes carry a sub bed.** Most takes that peaked below about −25 dBFS (v3, v4, v6) sat on a sub-80 Hz bed. Treat a quiet SFX v3 take with suspicion before normalising it.
+- **"Match flaring" (v5, v7) gave the best balance** of crackle and breathy mid-range. But the model keeps the flame burning to the end of the clip, so the decay has to come from the trim and fade. Asking for 0.6 s (v8) did not turn it into a burst: those takes were flat, sub-heavy or 10 dB off-centre.
+- **Panning:** 10 of the 40 ember takes were more than 3 dB off centre, most of them from the match and "spray of sparks" prompts.
+- **Next time:** if the ember needs both a clean decay and mid-range breath in one take, layer it, as with `well_flash`. Combine an ember_1-style spark burst with a breath layer high-passed above about 300 Hz.

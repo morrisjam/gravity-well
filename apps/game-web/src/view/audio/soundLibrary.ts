@@ -1,7 +1,8 @@
 import type { AudioRoute, AudioSampleDefinitionV1, AudioSampleLibrary, AudioSampleVariantV1 } from './types';
 import { AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION } from './types';
 
-// Gravity Well's sound: first-pass effects and the announcer, from ElevenLabs on 2026-12-08.
+// Gravity Well's sound: first-pass effects, character layers and the announcer, from
+// ElevenLabs on 2026-12-08.
 //
 // Effects (Sound Effects; prompts, takes and costs in art/review/sfx/PROVENANCE.md): each
 // sound's takes are variants, picked at random without repeating. Each take carries a trim
@@ -88,6 +89,14 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   sample('ui_select', [take('ui_select_1', 0.288), take('ui_select_2', 0.442)], 2, 'steal-oldest'),
   // Menu back.
   sample('ui_back', [take('ui_back_1', 0.162)], 2, 'steal-oldest'),
+  // Character layers, laid quietly under a fighter's swings, hits and boosts by the
+  // flavoured sound profiles (soundProfile.ts). Trimmed to -20 dBFS; the profile scales
+  // them down from there. Vanguard: servo whine and armour ring. The Hollow: bone clatter
+  // and ember flare.
+  sample('vanguard_servo', [take('vanguard_servo_1', 1.365), take('vanguard_servo_2', 1.161), take('vanguard_servo_3', 1.202)], 2, 'steal-oldest'),
+  sample('vanguard_metal', [take('vanguard_metal_1', 0.881), take('vanguard_metal_2', 1.641), take('vanguard_metal_3', 1.175)], 2, 'steal-oldest'),
+  sample('hollow_bone', [take('hollow_bone_1', 2.089), take('hollow_bone_2', 1.698), take('hollow_bone_3', 2.570)], 2, 'steal-oldest'),
+  sample('hollow_ember', [take('hollow_ember_1', 2.427), take('hollow_ember_2', 1.884), take('hollow_ember_3', 1.799)], 2, 'steal-oldest'),
     {
       id: 'announcer',
       maxConcurrent: 1,
@@ -141,4 +150,8 @@ export const SOUND_ROUTES = {
   'ui.move': sfx('ui_move'),
   'ui.select': sfx('ui_select'),
   'ui.back': sfx('ui_back'),
+  'layer.vanguard_servo': sfx('vanguard_servo'),
+  'layer.vanguard_metal': sfx('vanguard_metal'),
+  'layer.hollow_bone': sfx('hollow_bone'),
+  'layer.hollow_ember': sfx('hollow_ember'),
 } as const;
