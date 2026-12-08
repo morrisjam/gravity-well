@@ -1709,8 +1709,9 @@ describe('sim AI behaviour framework', () => {
     const state = createInitialState({ seed: 45 });
     state.players.P1.pos = { x: 0, y: 0 };
     state.players.P1.fuel = state.players.P1.maxFuel * 0.5;
-    state.players.P2.pos = { x: 28, y: 0 };
-    state.players.P2.vel = { x: 24, y: 8 };
+    // Still in flight: faster than the launch's release speed.
+    state.players.P2.pos = { x: 20, y: 0 };
+    state.players.P2.vel = { x: 80, y: 8 };
     state.players.P2.helpless = 1.2;
     state.players.P2.fuel = 0;
     const controller = createAiController({ seed: 45, profileId: 'veteran' });
@@ -1720,13 +1721,15 @@ describe('sim AI behaviour framework', () => {
     expect(chase.input.boost || chase.input.superBoost).toBe(true);
     expect(chase.input.launch).toBe(false);
 
+    // Momentum spent beside the chaser: the release stagger now covers the
+    // dunk's startup, so the finish is taken rather than a relaunch.
     state.players.P2.pos = { x: 6, y: 0 };
     state.players.P2.vel = { x: 0, y: 0 };
     const finish = tickAiController(state, 'P1', {
       ...chase.next, reactionFramesRemaining: 0, decisionLockFrames: 0,
     });
-    expect(finish.input.dunk).toBe(false);
-    expect(finish.decision.candidates.dunk.reason).toBe('no_safe_intercept');
+    expect(finish.input.dunk).toBe(true);
+    expect(finish.decision.selectedReason).toBe('zero_fuel_finish_window');
     expect(finish.input.launch).toBe(false);
     expect(finish.input.special).toBe(false);
   });
@@ -1750,6 +1753,8 @@ describe('sim AI behaviour framework', () => {
 
   test('AI rejects a stationary target that releases before authored startup', () => {
     const state = createInitialState({ seed: 454 });
+    // Without a release stagger the target regains control before the dunk.
+    state.tuning.launchReleaseStaggerSeconds = 0;
     state.players.P1.pos = { x: 0, y: 0 };
     state.players.P2.pos = { x: 14, y: 0 };
     state.players.P2.vel = { x: 0, y: 0 };
@@ -1769,10 +1774,44 @@ describe('sim AI behaviour framework', () => {
     expect(tick.input.special).toBe(false);
   });
 
+  test('AI finishes a released target during its release stagger', () => {
+    const state = createInitialState({ seed: 454 });
+    state.players.P1.pos = { x: 0, y: 0 };
+    state.players.P2.pos = { x: 14, y: 0 };
+    state.players.P2.vel = { x: 0, y: 0 };
+    state.players.P2.helpless = 2;
+    state.players.P2.fuel = 0;
+    let controller = {
+      ...createAiController({ seed: 454, profileId: 'veteran' }),
+      decisionLockFrames: 0,
+      reactionFramesRemaining: 0,
+    };
+
+    const tick = tickAiController(state, 'P1', controller);
+    expect(tick.input.dunk).toBe(true);
+    expect(tick.decision.selectedReason).toBe('zero_fuel_finish_window');
+
+    // The target counter-launches the moment its stagger ends; the dunk lands first.
+    controller = tick.next;
+    let input = tick.input;
+    for (let frame = 0; frame < 60 && !state.winner; frame += 1) {
+      const target = state.players.P2;
+      const defense = createIdleInput();
+      defense.launch = target.helpless <= 0 && target.stunned <= 0;
+      defense.moveX = -1;
+      step(state, { p1: input, p2: defense }, 1 / 60);
+      const next = tickAiController(state, 'P1', controller);
+      controller = next.next;
+      input = next.input;
+    }
+    expect(state.winner).toBe('P1');
+  });
+
   test('a legacy reach multiplier cannot override an unsafe finish forecast', () => {
     const state = createInitialState({ seed: 455 });
     state.players.P1.pos = { x: 0, y: 0 };
-    state.players.P2.pos = { x: 40, y: 0 };
+    // Out of reach even with the release stagger.
+    state.players.P2.pos = { x: 60, y: 0 };
     state.players.P2.vel = { x: 0, y: 0 };
     state.players.P2.helpless = 2;
     state.players.P2.fuel = 0;
@@ -2779,10 +2818,16 @@ describe('sim AI behaviour framework', () => {
     chaseState.players.P2.pos = { x: 20, y: 0 };
     chaseState.players.P2.helpless = 1.5;
     chaseState.players.P2.fuel = chaseState.players.P2.maxFuel * 0.5;
+    // An unplayed chase read keeps the original pursuit, which spends super
+    // boost; a played one would not chase a launch that releases at once.
     const firstStart = tickAiController(
       chaseState,
       'P1',
-      createAiController({ seed: 54, profileId: 'cadet' }),
+      {
+        ...createAiController({ seed: 54, profileId: 'cadet' }),
+        wasOpponentHelpless: true,
+        chaseSkilled: false,
+      },
     );
 
     expect(firstStart.input.superBoost).toBe(true);

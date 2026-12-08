@@ -3,6 +3,8 @@ import { canInterceptFinish, finishChaseInput } from './aiFinish';
 import {
   estimateBoostBrakeTravel,
   forecastLaunchContact,
+  planLaunchIntercept,
+  predictLaunchFlight,
   resolveAiNeutralGeometry,
   resolveNeutralPositioning,
 } from './aiNeutral';
@@ -14,7 +16,7 @@ import type { FrameInput, GameState, PlayerFrameInput, PlayerId, PlayerState } f
 
 export type AiDifficultyId = 'rookie' | 'cadet' | 'veteran' | 'ace';
 
-export const AI_POLICY_REVISION = 'flow-v27';
+export const AI_POLICY_REVISION = 'flow-v28';
 export const AI_RECOVERY_POLICY_IDS = ['legacy', 'spacing', 'evasive'] as const;
 export type AiRecoveryPolicyId = (typeof AI_RECOVERY_POLICY_IDS)[number];
 export const DEFAULT_AI_RECOVERY_POLICY: AiRecoveryPolicyId = 'legacy';
@@ -503,6 +505,9 @@ export interface AiControllerState {
   punishWindowFrames: number;
   punishAccepted: boolean;
   launchBreakAwaitsThreat: boolean;
+  wasOpponentHelpless: boolean;
+  opponentReleaseStaggered: boolean;
+  chaseSkilled: boolean;
 }
 
 /**
@@ -824,6 +829,9 @@ export function createAiController(seedOrOptions?: number | CreateAiControllerOp
     punishWindowFrames: 0,
     punishAccepted: false,
     launchBreakAwaitsThreat: false,
+    wasOpponentHelpless: false,
+    opponentReleaseStaggered: false,
+    chaseSkilled: false,
   };
 }
 
@@ -974,6 +982,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   let punishWindowFrames = Math.max(0, Math.floor(controller.punishWindowFrames ?? 0));
   let punishAccepted = controller.punishAccepted ?? false;
   let launchBreakAwaitsThreat = controller.launchBreakAwaitsThreat ?? false;
+  let wasOpponentHelpless = controller.wasOpponentHelpless ?? false;
+  let opponentReleaseStaggered = controller.opponentReleaseStaggered ?? false;
+  let chaseSkilled = controller.chaseSkilled ?? false;
   const rollNeutral = (): number => {
     const sample = nextAiRoll(neutralRngState);
     neutralRngState = sample.rngState;
@@ -1104,7 +1115,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const opponentFuelRatio = opponent.fuel / Math.max(1, opponent.maxFuel);
   // Low fuel is a reason to retreat only while behind on fuel; a level
   // low-fuel fight stays contested. The fighter with the fuel lead presses.
-  const lowFuelRetreat = lowFuel && fuelRatio <= opponentFuelRatio + 0.05;
+  const lowFuelRetreat = lowFuel && fuelRatio < opponentFuelRatio - 0.03;
   const pressLowFuelOpponent = !lowFuel
     && opponentFuelRatio < 0.3
     && fuelRatio >= opponentFuelRatio + 0.08;
@@ -1139,6 +1150,26 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const opponentParryableThreatening = opponentLaunchCommitted && distance < opponentThreatRange;
   observedOpponentLaunchCommitment = opponentLaunchCommitted;
   const neutralGeometry = resolveAiNeutralGeometry(state, playerId);
+  // A launch that runs out (not broken or dunked) leaves the opponent in a
+  // short release stagger before control returns: the window a chase plays for.
+  if (opponent.helpless > 0) {
+    if (!wasOpponentHelpless) {
+      // One read per launch of whether this chase is played for the dunk.
+      chaseSkilled = rollNeutral() < 0.35 + neutralGame.punishChance * 0.65;
+    }
+    opponentReleaseStaggered = false;
+  } else if (
+    wasOpponentHelpless
+    && opponent.stunned > 0
+    && opponent.recovering <= 0
+    && opponent.breakFlash <= 0
+  ) {
+    opponentReleaseStaggered = true;
+  }
+  if (opponent.stunned <= 0 || opponent.recovering > 0 || state.winner) {
+    opponentReleaseStaggered = false;
+  }
+  wasOpponentHelpless = opponent.helpless > 0;
   if (opponentLaunchStartedThisFrame) {
     opponentLaunchWhiffRead = rollNeutral() < neutralGame.whiffReadChance;
   } else if (!opponentLaunchCommitted) {
@@ -1723,7 +1754,49 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const boostReady = (player.boostActive && boostAlignment >= 0.94)
     || (!player.boostActive && player.cool.boost <= 0);
   const boostFuelled = playerMoves.boost.holdFuelPerSecond <= 0 || player.fuel > 0;
+  // Keep a fuel reserve before boosting, unless holding boost costs nothing.
+  const boostAffordable = (reserveRatio: number): boolean => (
+    playerMoves.boost.holdFuelPerSecond <= 0 || player.fuel > player.maxFuel * reserveRatio
+  );
   const opponentParryFrames = secondsToFrames(opponent.parry);
+
+  // Chase a launch for the dunk. Launches are short, so predict the flight
+  // (release, release stagger, and any wrap) and steer for the earliest point
+  // this fighter can reach. The chase is worth playing only if a dunk can be
+  // active there before the opponent regains control.
+  const chaseTargetOpen = !state.winner && (opponent.helpless > 0 || opponentReleaseStaggered);
+  const superBoostChaseSpeed = state.tuning.superBoostHoldSpeed
+    * playerStats.superBoostSpeedMultiplier
+    * playerMoves.superBoost.holdSpeedMultiplier;
+  const chaseFlight = chaseTargetOpen
+    ? predictLaunchFlight(state, toOpponent(playerId), 180)
+    : null;
+  const chaseDunkFrames = secondsToFrames(player.endLag) + playerMoves.dunk.startupFrames + 1;
+  const planChase = (speed: number) => chaseFlight && planLaunchIntercept(
+    state,
+    playerId,
+    chaseFlight,
+    speed,
+    playerMoves.dunk.hitRange - 0.5,
+    chaseDunkFrames,
+  );
+  // Super boost costs fuel, so it joins a chase only when boost alone cannot
+  // reach the dunk and the fighter can afford it.
+  const boostChase = planChase(ownMotion.boostSpeed);
+  const superBoostChase = boostChase && !boostChase.inTime
+    && superBoostChaseSpeed > ownMotion.boostSpeed
+    && fuelRatio > 0.12 + neutralGame.resourceAwareness * 0.1
+    ? planChase(superBoostChaseSpeed)
+    : null;
+  const chaseUsesSuperBoost = superBoostChase?.inTime ?? false;
+  const chaseIntercept = chaseUsesSuperBoost ? superBoostChase : boostChase;
+  const chaseDunkable = chaseIntercept?.inTime ?? false;
+  // Finishes are always chased this way; other launches per the chase read.
+  const interceptChase = (chaseSkilled || finishOpportunity) && chaseIntercept !== null;
+  // Relaunching a staggered opponent only restarts its flight, unless the
+  // tuning makes each launch cost fuel.
+  const relaunchIntoStagger = opponentReleaseStaggered
+    && state.tuning.launchFuelDamageFraction <= 0;
 
   // Whiff punish: an opponent in end lag or stun after a whiff, parry, or
   // blocked commitment, or still in a slow dunk startup. One skill roll per
@@ -1744,12 +1817,14 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   );
   // A parry whose window outlasts its end lag protects the whole recovery.
   // A launch break's own stun is the price of escaping, not an opening: its
-  // reset already separates the fighters, so it is left alone.
+  // reset already separates the fighters, so it is left alone. The release
+  // stagger belongs to the launch chase, which plays it for a dunk.
   const opponentPunishable = !state.winner
     && opponent.helpless <= 0
     && opponent.recovering <= 0
     && !opponentCommittedOtherThanDunkStartup
     && !(opponent.stunned > 0 && opponent.breakFlash > 0)
+    && !opponentReleaseStaggered
     && opponentLockFrames > opponentParryFrames + 1;
   if (!opponentPunishable) {
     punishWindowFrames = 0;
@@ -1990,6 +2065,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     neutralSpacingPlanActive
     && !neutralFeintBoosting
     && !opponentCommittedAttack
+    && !relaunchIntoStagger
     && profile.actionWeights.launch > 0
   ) {
     const neutralLaunchForecast = forecastLaunchContact({
@@ -2107,10 +2183,12 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.boost = incomingProjectileUrgent && player.fuel > player.maxFuel * 0.08;
   } else if (launchCarryActive) {
     // Keep a boosted launch travelling through startup so the forecast holds.
+    // A super boost carries on, since ordinary boost cannot restart at once.
     movementIntent = punishWindowFrames > 0 ? 'whiff_punish' : 'neutral_rush';
     input.moveX = dirX;
     input.moveY = dirY;
-    input.boost = boostFuelled;
+    input.superBoost = player.superBoost > 0;
+    input.boost = !input.superBoost && boostFuelled;
   } else if (postRecoveryDecisionActive) {
     movementIntent = 'post_event_spacing';
     const retreatBias = postRecoveryMode === 'retreat' ? -1 : -0.18;
@@ -2144,12 +2222,49 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     const centerBias = centerDistance > ARENA_RADIUS * 0.72 ? 0.72 : 0;
     input.moveX = clampAxis(dirX * rangeBias + tangentX * 0.94 + toCenterX * centerBias);
     input.moveY = clampAxis(dirY * rangeBias + tangentY * 0.94 + toCenterY * centerBias);
+  } else if (interceptChase && chaseIntercept && chaseFlight) {
+    if (chaseDunkable) {
+      // Steer for the predicted intercept. Ordinary boost locks onto the
+      // opponent's current position, so it is held only while that lines up
+      // with the intercept; super boost steers.
+      movementIntent = 'finish_chase';
+      const aimX = chaseIntercept.aimX - player.pos.x;
+      const aimY = chaseIntercept.aimY - player.pos.y;
+      const aimDistance = Math.hypot(aimX, aimY);
+      const aimDirX = aimDistance > 0.001 ? aimX / aimDistance : dirX;
+      const aimDirY = aimDistance > 0.001 ? aimY / aimDistance : dirY;
+      const stillClosing = aimDistance > playerMoves.dunk.hitRange - 1;
+      input.moveX = clampAxis(aimDirX);
+      input.moveY = clampAxis(aimDirY);
+      // Holding boost costs a fraction of a unit of fuel a second, so any
+      // fuel left is worth spending on a chase that can end the round.
+      input.boost = stillClosing
+        && aimDirX * dirX + aimDirY * dirY > 0.9
+        && boostFuelled;
+      input.superBoost = chaseUsesSuperBoost
+        && stillClosing
+        && aimDistance > playerMoves.dunk.hitRange + 3;
+    } else {
+      // A launch that cannot be reached is not chased: wait just outside the
+      // opponent's reach from where it will recover, ready for neutral.
+      movementIntent = 'neutral_spacing';
+      const settle = chaseFlight.path[chaseFlight.path.length - 1] ?? opponent.pos;
+      const toSettleX = settle.x - player.pos.x;
+      const toSettleY = settle.y - player.pos.y;
+      const toSettle = Math.hypot(toSettleX, toSettleY);
+      // Close in or back off along the line to it, easing over the last few units.
+      const approach = toSettle > 0.001
+        ? clampAxis((toSettle - neutralGeometry.opponentWalkLaunchReach - 2.5) / 3) / toSettle
+        : 0;
+      input.moveX = clampAxis(toSettleX * approach + toCenterX * 0.1);
+      input.moveY = clampAxis(toSettleY * approach + toCenterY * 0.1);
+    }
   } else if (opponent.helpless > 0 || finishOpportunity) {
     movementIntent = 'finish_chase';
     input.moveX = clampAxis(chaseDirX * 0.96 + toCenterX * 0.08);
     input.moveY = clampAxis(chaseDirY * 0.96 + toCenterY * 0.08);
     input.boost = distance > playerMoves.dunk.hitRange + 1.5
-      && player.fuel > player.maxFuel * (finishOpportunity ? 0.03 : 0.1);
+      && boostAffordable(finishOpportunity ? 0.03 : 0.1);
     input.superBoost = distance > playerMoves.dunk.hitRange + (finishOpportunity ? 3 : 7)
       && player.fuel > player.maxFuel * (finishOpportunity ? 0.12 : 0.34)
       && (finishOpportunity || !lowFuel);
@@ -2157,7 +2272,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     movementIntent = 'recovery_chase';
     input.moveX = clampAxis(dirX * 0.92 + toCenterX * 0.15);
     input.moveY = clampAxis(dirY * 0.92 + toCenterY * 0.15);
-    input.boost = distance > playerMoves.dunk.hitRange + 2 && player.fuel > player.maxFuel * 0.1;
+    input.boost = distance > playerMoves.dunk.hitRange + 2 && boostAffordable(0.1);
   } else if (punishActive && !experimentalCommitmentWindowActive) {
     movementIntent = 'whiff_punish';
     input.moveX = dirX;
@@ -2177,7 +2292,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     movementIntent = 'depleted_target_pressure';
     input.moveX = clampAxis(dirX * 0.9 + tangentX * 0.18 + toCenterX * 0.12);
     input.moveY = clampAxis(dirY * 0.9 + tangentY * 0.18 + toCenterY * 0.12);
-    input.boost = distance > pressureDistance * 0.78 && player.fuel > player.maxFuel * 0.04;
+    // Boosting into the opponent during own end lag only bounces off it.
+    input.boost = distance > pressureDistance * 0.78
+      && player.endLag <= 0
+      && boostAffordable(0.04);
     input.superBoost = distance > pressureDistance + 8
       && player.fuel > player.maxFuel * 0.16;
   } else if (lowFuelRetreat && distance < pressureDistance + 4.5) {
@@ -2329,9 +2447,12 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.superBoost = false;
   }
 
-  if (playerHasControl && opponent.fuel <= 0 && (
-    (finishOpportunity && movementIntent === 'finish_chase')
-    || player.dunkStartup > 0 || player.dunkActive > 0
+  // A committed dunk on a launched or staggered target keeps the steering its
+  // forecast assumed; an intercept chase steers itself until then.
+  const ownDunkCommitted = player.dunkStartup > 0 || player.dunkActive > 0;
+  if (playerHasControl && (
+    (opponent.fuel <= 0 && finishOpportunity && movementIntent === 'finish_chase' && !interceptChase)
+    || (ownDunkCommitted && (opponent.fuel <= 0 || chaseTargetOpen))
   )) {
     movementIntent = 'finish_chase';
     Object.assign(input, finishChaseInput(state, playerId,
@@ -2339,6 +2460,17 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   }
   if (dunkCommitReady && finishOpportunity) {
     dunkCommitReady = canInterceptFinish(state, playerId, input);
+  } else if (!finishOpportunity && chaseSkilled && chaseTargetOpen) {
+    // A played chase dunks when a forecast of the real simulation lands it
+    // before the opponent recovers, in flight or during the release stagger.
+    // The forecast only runs once the intercept is within a dunk's timing.
+    dunkCommitReady = canChooseTacticalAction
+      && player.cool.dunk <= 0
+      && profile.actionWeights.dunk > 0
+      && chaseDunkable
+      && (chaseIntercept?.interceptFrame ?? Number.POSITIVE_INFINITY)
+        <= playerMoves.dunk.startupFrames + playerMoves.dunk.activeFrames + 2
+      && canInterceptFinish(state, playerId, input);
   }
   const unsafePostControlDash = postControlFirstChoiceFramesRemaining > 0
     && distance <= 24
@@ -2528,9 +2660,13 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       attackerClosingSpeed: neutralGeometry.closingSpeed,
       defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
       tangentialSpeed: neutralGeometry.tangentialSpeed,
-      attacker: ownMotion,
-      attackerMode: input.boost ? 'boost' : 'walk',
-      attackerBoostAlignment: boostAlignment,
+      // Assume boost speed only for a boost that is actually running or able
+      // to start; a running super boost is carried through the launch.
+      attacker: player.superBoost > 0
+        ? { ...ownMotion, boostSpeed: superBoostChaseSpeed }
+        : ownMotion,
+      attackerMode: player.superBoost > 0 || (input.boost && boostReady) ? 'boost' : 'walk',
+      attackerBoostAlignment: player.superBoost > 0 ? 1 : boostAlignment,
       defender: neutralGeometry.opponent,
       defenderMode: 'coast',
       contactRange: neutralGeometry.contactRange - 0.5,
@@ -2560,16 +2696,19 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
           )
             && opponent.parry <= 0
             && !recoveryLaunchWhiffs
+            && !relaunchIntoStagger
       )
       && !incomingProjectileUrgent
       && !postRecoveryDefenseActive
       && (!postControlSteeringActive || opponentLaunchThreatening);
+    // Boost outpaces the dash, whose recovery would also stall a chase.
     const movementDashSuppressed = (
       postControlSteeringActive
       || unsafePostControlDash
       || postControlChaseLockActive
       || postControlCounterstepDecisionWindow
       || neutralLaunchControl
+      || chaseTargetOpen
     ) && specialMove.behaviorId === 'special.movement_dash.v1';
     specialReady = player.cool.special <= 0
       && player.fuel >= specialFuelCost
@@ -2842,7 +2981,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     superBoostStartsSinceTacticalAction = 0;
     tacticalRepositionOpportunityFramesRemaining = 0;
     exchangeRepositionOpportunityFramesRemaining = 0;
-    const boostedLaunch = input.launch && input.boost && (neutralRushBoosting || punishControl);
+    const boostedLaunch = input.launch
+      && (input.boost || player.superBoost > 0)
+      && (neutralRushBoosting || punishControl || pressureLaunchForecast);
     neutralBoostFramesRemaining = boostedLaunch
       ? ownMotion.launchStartupFrames + ownMotion.launchActiveFrames + 1
       : 0;
@@ -2943,6 +3084,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         )
           && opponent.parry <= 0
           && !recoveryLaunchWhiffs
+          && !relaunchIntoStagger
     )
     && !incomingProjectileUrgent
     && !postRecoveryDefenseActive
@@ -3284,6 +3426,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       punishWindowFrames,
       punishAccepted,
       launchBreakAwaitsThreat,
+      wasOpponentHelpless,
+      opponentReleaseStaggered,
+      chaseSkilled,
     },
   };
 }

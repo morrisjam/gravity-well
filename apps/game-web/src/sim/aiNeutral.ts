@@ -1,6 +1,6 @@
 import { resolveCharacterBalanceConfig } from './characterBalance';
-import { ARENA_RADIUS } from './constants';
-import { SIMULATION_FRAME_RATE_HZ } from './moveData';
+import { ARENA_RADIUS, ARENA_WRAP_RADIUS } from './constants';
+import { decrementSimulationTimer, SIMULATION_FRAME_RATE_HZ } from './moveData';
 import type { GameState, PlayerId, PlayerState } from './types';
 
 // Neutral-game geometry for the AI. Every helper is a pure read of authored
@@ -264,4 +264,136 @@ export function resolveNeutralPositioning(
     hazardBiasX,
     hazardBiasY,
   };
+}
+
+export interface AiFlightPoint {
+  x: number;
+  y: number;
+}
+
+export interface AiLaunchFlightPrediction {
+  /** Predicted centre position after each future frame; index 0 is one frame ahead. */
+  path: AiFlightPoint[];
+  /** Frames until the launch releases on its own, or null if it does not within the horizon. */
+  releaseFrame: number | null;
+  /** Frames until the fighter has control again (after any release stagger or stun). */
+  controlFrame: number;
+}
+
+/**
+ * Predict a launched or staggered fighter's motion with no input, mirroring
+ * updatePlayer: helpless damping, the natural release at the release speed,
+ * the release stagger, the boundary clamp, and the wrap a launched fighter
+ * takes. It stops once the fighter would have control again.
+ */
+export function predictLaunchFlight(
+  state: GameState,
+  playerId: PlayerId,
+  maxFrames: number,
+): AiLaunchFlightPrediction {
+  const player = state.players[playerId];
+  const tuning = state.tuning;
+  const balance = resolveCharacterBalanceConfig(player.characterId, state.characterBalanceOverrides);
+  const releaseSpeed = tuning.boostHoldSpeed
+    * balance.stats.boostSpeedMultiplier
+    * balance.moves.boost.holdSpeedMultiplier
+    * tuning.helplessReleaseSpeedRatio;
+  let x = player.pos.x;
+  let y = player.pos.y;
+  let vx = player.vel.x;
+  let vy = player.vel.y;
+  let helpless = player.helpless;
+  let stunned = player.stunned;
+  let releaseFrame: number | null = null;
+  const path: AiFlightPoint[] = [];
+  for (let frame = 1; frame <= maxFrames; frame += 1) {
+    stunned = decrementSimulationTimer(stunned, FRAME_SECONDS);
+    const wasHelpless = helpless > 0;
+    helpless = decrementSimulationTimer(helpless, FRAME_SECONDS);
+    if (helpless > 0 && Math.hypot(vx, vy) <= releaseSpeed) {
+      helpless = 0;
+    }
+    if (wasHelpless && helpless <= 0) {
+      releaseFrame = frame;
+      stunned = Math.max(stunned, tuning.launchReleaseStaggerSeconds);
+    }
+    if (helpless > 0 && tuning.wellHelplessPull > 0) {
+      const radius = Math.hypot(x, y);
+      if (radius > 0.001) {
+        vx -= (x / radius) * tuning.wellHelplessPull * FRAME_SECONDS;
+        vy -= (y / radius) * tuning.wellHelplessPull * FRAME_SECONDS;
+      }
+    }
+    if (player.fuel <= 0) {
+      vx *= 0.992;
+      vy *= 0.992;
+    }
+    x += vx * FRAME_SECONDS;
+    y += vy * FRAME_SECONDS;
+    const damping = helpless > 0 ? tuning.helplessVelocityDamping : tuning.playerVelocityDamping;
+    vx *= damping;
+    vy *= damping;
+    const radius = Math.hypot(x, y);
+    if (radius > ARENA_RADIUS) {
+      const dirX = x / radius;
+      const dirY = y / radius;
+      if (helpless <= 0) {
+        x = dirX * (ARENA_RADIUS - 0.01);
+        y = dirY * (ARENA_RADIUS - 0.01);
+        const outward = vx * dirX + vy * dirY;
+        if (outward > 0) {
+          vx -= dirX * outward;
+          vy -= dirY * outward;
+        }
+      } else if (radius > ARENA_WRAP_RADIUS) {
+        x = -dirX * (ARENA_RADIUS - 1);
+        y = -dirY * (ARENA_RADIUS - 1);
+      }
+    }
+    path.push({ x, y });
+    if (helpless <= 0 && stunned <= 0) {
+      return { path, releaseFrame, controlFrame: frame };
+    }
+  }
+  return { path, releaseFrame, controlFrame: maxFrames + 1 };
+}
+
+export interface AiLaunchIntercept {
+  /** Predicted target position to steer for. */
+  aimX: number;
+  aimY: number;
+  /** Frames until the chaser can be within reach of the target, or null if it cannot. */
+  interceptFrame: number | null;
+  /** Whether the chaser is in reach, and ready, before the target regains control. */
+  inTime: boolean;
+}
+
+/**
+ * Earliest point on a predicted flight the chaser can reach at its chase speed,
+ * travelling straight through the arena. Without one, aim where the flight ends.
+ * `readyFrame` is the first frame the chaser's own attack could be active.
+ */
+export function planLaunchIntercept(
+  state: GameState,
+  playerId: PlayerId,
+  flight: AiLaunchFlightPrediction,
+  chaseSpeed: number,
+  reach: number,
+  readyFrame: number,
+): AiLaunchIntercept {
+  const player = state.players[playerId];
+  for (let index = 0; index < flight.path.length; index += 1) {
+    const point = flight.path[index];
+    const gap = Math.hypot(point.x - player.pos.x, point.y - player.pos.y) - reach;
+    if (gap <= chaseSpeed * (index + 1) * FRAME_SECONDS) {
+      return {
+        aimX: point.x,
+        aimY: point.y,
+        interceptFrame: index + 1,
+        inTime: Math.max(index + 1, readyFrame) <= flight.controlFrame,
+      };
+    }
+  }
+  const last = flight.path[flight.path.length - 1] ?? player.pos;
+  return { aimX: last.x, aimY: last.y, interceptFrame: null, inTime: false };
 }

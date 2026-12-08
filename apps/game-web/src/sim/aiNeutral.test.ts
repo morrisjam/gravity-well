@@ -9,10 +9,12 @@ import {
 import {
   estimateBoostBrakeTravel,
   forecastLaunchContact,
+  planLaunchIntercept,
+  predictLaunchFlight,
   resolveAiNeutralGeometry,
   resolveNeutralPositioning,
 } from './aiNeutral';
-import { framesToSeconds } from './moveData';
+import { framesToSeconds, secondsToFrames } from './moveData';
 import { createInitialState, step } from './sim';
 import type { GameState, PlayerFrameInput } from './types';
 
@@ -292,5 +294,118 @@ describe('AI neutral game', () => {
     expect(ace.directShare).toBeLessThan(0.3);
     expect((ace.starts.feint ?? 0) + (ace.starts.probe ?? 0)).toBeGreaterThan(0);
     expect(rookie.starts.feint ?? 0).toBe(0);
+  });
+});
+
+describe('AI launch chase', () => {
+  function launchedState(): GameState {
+    const state = createInitialState({ seed: 611, loadout: { P1: 'vanguard', P2: 'vanguard' } });
+    state.players.P1.pos = { x: 40, y: 30 };
+    state.players.P2.pos = { x: -50, y: 5 };
+    state.players.P2.vel = { x: -136, y: 20 };
+    state.players.P2.helpless = state.tuning.launchHelplessSeconds;
+    return state;
+  }
+
+  test('predicts a launch flight through its wrap, release and release stagger', () => {
+    const state = launchedState();
+    const flight = predictLaunchFlight(state, 'P2', 200);
+
+    let maxError = 0;
+    let wrapped = false;
+    let simControlFrame = 0;
+    for (let frame = 0; frame < flight.path.length; frame += 1) {
+      const before = { ...state.players.P2.pos };
+      step(state, { p1: idle(), p2: idle() }, 1 / 60);
+      const actual = state.players.P2;
+      const predicted = flight.path[frame];
+      maxError = Math.max(maxError, Math.hypot(predicted.x - actual.pos.x, predicted.y - actual.pos.y));
+      wrapped ||= Math.hypot(actual.pos.x - before.x, actual.pos.y - before.y) > 40;
+      if (simControlFrame === 0 && actual.helpless <= 0 && actual.stunned <= 0) {
+        simControlFrame = frame + 1;
+      }
+    }
+
+    expect(wrapped).toBe(true);
+    expect(maxError).toBeLessThan(1e-6);
+    expect(flight.releaseFrame).not.toBeNull();
+    expect(flight.controlFrame).toBe(simControlFrame);
+    expect(flight.controlFrame - (flight.releaseFrame ?? 0))
+      .toBe(secondsToFrames(state.tuning.launchReleaseStaggerSeconds));
+  });
+
+  test('plans the earliest intercept the chaser can reach before control returns', () => {
+    const state = launchedState();
+    const flight = predictLaunchFlight(state, 'P2', 200);
+    const end = flight.path[flight.path.length - 1];
+
+    const reachable = planLaunchIntercept(state, 'P1', flight, 400, 8, 1);
+    expect(reachable.interceptFrame).not.toBeNull();
+    expect(reachable.inTime).toBe(true);
+    const point = flight.path[(reachable.interceptFrame ?? 1) - 1];
+    expect(reachable.aimX).toBe(point.x);
+    expect(reachable.aimY).toBe(point.y);
+    // A slower chaser meets the flight later on.
+    const slower = planLaunchIntercept(state, 'P1', flight, 200, 8, 1);
+    expect(slower.interceptFrame ?? 0).toBeGreaterThan(reachable.interceptFrame ?? 0);
+
+    // An attack that cannot be ready before control returns is not in time.
+    expect(planLaunchIntercept(state, 'P1', flight, 400, 8, flight.controlFrame + 1).inTime).toBe(false);
+
+    // Out of reach: aim where the flight ends.
+    const unreachable = planLaunchIntercept(state, 'P1', flight, 5, 8, 1);
+    expect(unreachable.interceptFrame).toBeNull();
+    expect(unreachable.inTime).toBe(false);
+    expect([unreachable.aimX, unreachable.aimY]).toEqual([end.x, end.y]);
+  });
+
+  test('a launch that cannot be reached is not chased', () => {
+    const state = createInitialState({ seed: 612, loadout: { P1: 'vanguard', P2: 'duelist' } });
+    state.players.P1.pos = { x: -60, y: 0 };
+    state.players.P2.pos = { x: 20, y: 0 };
+    state.players.P2.vel = { x: 0, y: 110 };
+    state.players.P2.helpless = state.tuning.launchHelplessSeconds;
+    const tick = tickAiController(state, 'P1', {
+      ...quietController('ace', 612),
+      wasOpponentHelpless: true,
+      chaseSkilled: true,
+    });
+
+    // Waits towards where the opponent recovers instead of spending fuel.
+    expect(tick.decision.movementIntent).toBe('neutral_spacing');
+    expect(tick.input.boost).toBe(false);
+    expect(tick.input.superBoost).toBe(false);
+    expect(tick.input.moveX).toBeGreaterThan(0);
+  });
+
+  test('a played chase dunks a staggered opponent instead of relaunching it', () => {
+    const staggered = (): GameState => {
+      // The Duelist's dunk startup fits inside a fresh stagger.
+      const state = placedState(10, { P1: 'duelist', P2: 'vanguard' });
+      state.players.P2.stunned = state.tuning.launchReleaseStaggerSeconds;
+      return state;
+    };
+    const chaser = (chaseSkilled: boolean): AiControllerState => ({
+      ...quietController('ace', 613),
+      decisionLockFrames: 0,
+      wasOpponentHelpless: true,
+      chaseSkilled,
+    });
+
+    const played = tickAiController(staggered(), 'P1', chaser(true));
+    expect(played.next.opponentReleaseStaggered).toBe(true);
+    expect(played.input.dunk).toBe(true);
+    expect(played.input.launch).toBe(false);
+
+    // A chase not played for the dunk still leaves the stagger alone.
+    const unplayed = tickAiController(staggered(), 'P1', chaser(false));
+    expect(unplayed.input.dunk).toBe(false);
+    expect(unplayed.input.launch).toBe(false);
+
+    // A stun that did not follow a launch (a parry or a whiff) is left to the
+    // whiff punish rather than read as a release stagger.
+    const whiff = tickAiController(staggered(), 'P1', { ...chaser(true), wasOpponentHelpless: false });
+    expect(whiff.next.opponentReleaseStaggered).toBe(false);
+    expect(whiff.decision.movementIntent).not.toBe('finish_chase');
   });
 });

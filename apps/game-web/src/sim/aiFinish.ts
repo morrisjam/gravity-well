@@ -32,7 +32,10 @@ export function finishChaseInput(
     - (center > 0.001 ? player.pos.y / center : 0) * 0.08;
   input.moveX = Math.max(-1, Math.min(1, input.moveX));
   input.moveY = Math.max(-1, Math.min(1, input.moveY));
-  input.boost = distance > moves.dunk.hitRange + 1.5 && player.fuel > player.maxFuel * 0.03;
+  // Holding boost costs a fraction of a unit of fuel a second, so any fuel left
+  // is worth spending on the chase.
+  input.boost = distance > moves.dunk.hitRange + 1.5
+    && (moves.boost.holdFuelPerSecond <= 0 || player.fuel > 0);
   input.superBoost = distance > moves.dunk.hitRange + 3 && player.fuel > player.maxFuel * 0.12
     && (player.superBoost > 0 || canStartSuperBoost);
   if (input.superBoost) input.boost = false;
