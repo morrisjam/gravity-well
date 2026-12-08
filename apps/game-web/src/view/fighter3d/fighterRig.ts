@@ -6,6 +6,8 @@ import { CLIP_FPS, type ClipFrame } from './clipMapping';
 import { mergePrimitivesByMaterial, parseFighterGlb, type FighterClipData, type FighterGlbData, type FighterTrackData, type TrackPath } from './fighterGlb';
 import vanguardModelUrl from './generated/vanguard-v2.glb?url';
 import vanguardCuesUrl from './generated/vanguard-v2.fx.json?url';
+import duelistModelUrl from './generated/duelist-v1.glb?url';
+import duelistCuesUrl from './generated/duelist-v1.fx.json?url';
 
 // A rigged fighter instance: its own node hierarchy over shared geometry, cel materials
 // with outline shells, poses sampled straight from the baked clips, and its effects.
@@ -29,6 +31,7 @@ const PATH_INDEX: Record<TrackPath, number> = { translation: 0, rotation: 1, sca
 
 const MODEL_URLS: Record<string, { model: string; cues: string }> = {
   vanguard: { model: vanguardModelUrl, cues: vanguardCuesUrl },
+  duelist: { model: duelistModelUrl, cues: duelistCuesUrl },
 };
 
 /** Characters with a rigged model, in roster order. */
