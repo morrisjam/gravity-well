@@ -90,6 +90,8 @@ describe('game tuning', () => {
     delete legacyDefaults.wellHelplessPull;
     delete legacyDefaults.launchMissingFuelPowerScale;
     delete legacyDefaults.superBoostMinDistance;
+    // The launch fuel cost ships at 0; the stagger and dunker hold ship non-zero and stay in.
+    delete legacyDefaults.launchFuelDamageFraction;
 
     expect(fingerprintGameTuning(defaults)).toBe(fingerprintDeterministicValue(legacyDefaults));
     expect(fingerprintGameTuning({
@@ -131,6 +133,18 @@ describe('game tuning', () => {
     expect(fingerprintGameTuning({
       ...defaults,
       superBoostMinDistance: 14,
+    })).not.toBe(fingerprintGameTuning(defaults));
+    expect(fingerprintGameTuning({
+      ...defaults,
+      launchFuelDamageFraction: 0.1,
+    })).not.toBe(fingerprintGameTuning(defaults));
+    expect(fingerprintGameTuning({
+      ...defaults,
+      launchReleaseStaggerSeconds: 0,
+    })).not.toBe(fingerprintGameTuning(defaults));
+    expect(fingerprintGameTuning({
+      ...defaults,
+      dunkHitHoldShare: 0,
     })).not.toBe(fingerprintGameTuning(defaults));
   });
 });

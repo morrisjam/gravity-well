@@ -167,6 +167,17 @@ export function createGameTuningFingerprintInput(tuning: GameTuning): Partial<Ga
   if (fingerprintInput.superBoostMinDistance === 0) {
     delete fingerprintInput.superBoostMinDistance;
   }
+  // Like those above, these arrived later and are optional in replays (absent means 0), so
+  // the API fingerprints them the same way (apps/api/src/replays/payload.ts).
+  if (fingerprintInput.launchReleaseStaggerSeconds === 0) {
+    delete fingerprintInput.launchReleaseStaggerSeconds;
+  }
+  if (fingerprintInput.launchFuelDamageFraction === 0) {
+    delete fingerprintInput.launchFuelDamageFraction;
+  }
+  if (fingerprintInput.dunkHitHoldShare === 0) {
+    delete fingerprintInput.dunkHitHoldShare;
+  }
   return fingerprintInput;
 }
 

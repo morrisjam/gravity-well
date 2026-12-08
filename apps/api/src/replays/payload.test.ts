@@ -18,6 +18,7 @@ const WELL_HAZARD_TUNING_KEYS = [
   'launchMissingFuelPowerScale',
 ] as const;
 const SUPER_DASH_TUNING_KEY = 'superBoostMinDistance' as const;
+const PACING_TUNING_KEYS = ['launchReleaseStaggerSeconds', 'launchFuelDamageFraction', 'dunkHitHoldShare'] as const;
 
 const TUNING = {
   chainWindowSeconds: 1,
@@ -87,6 +88,7 @@ function fingerprintTuning(tuning: Record<string, unknown>): string {
     BOOST_ACCELERATION_TUNING_KEY,
     ...WELL_HAZARD_TUNING_KEYS,
     SUPER_DASH_TUNING_KEY,
+    ...PACING_TUNING_KEYS,
   ] as const) {
     if (fingerprintInput[key] === 0) {
       delete fingerprintInput[key];
@@ -497,6 +499,26 @@ test('accepts a well hazard tuning snapshot with nonzero values', () => {
   assert.equal(validation.payload.header.balanceTuning?.wellCoreRadius, 12);
   assert.equal(validation.payload.header.balanceTuning?.launchMissingFuelPowerScale, 0.5);
   assert.equal(validation.payload.header.balanceTuning?.superBoostMinDistance, 14);
+});
+
+test('accepts a current recorder tuning snapshot with the launch and dunk pacing keys', () => {
+  const payload = canonicalOnlinePayload('current');
+  payload.header.balanceTuning!.launchReleaseStaggerSeconds = 0.35;
+  payload.header.balanceTuning!.launchFuelDamageFraction = 0.1;
+  payload.header.balanceTuning!.dunkHitHoldShare = 1;
+  payload.header.onlineMatch!.tuningFingerprint = fingerprintTuning(
+    payload.header.balanceTuning!,
+  );
+  payload.integrity!.digest = computeReplayCanonicalDigestForArchive(payload);
+
+  const validation = validateReplayPayloadForArchive(payload);
+
+  assert.equal(validation.ok, true);
+  if (!validation.ok) {
+    throw new Error(validation.errorMessage);
+  }
+  assert.equal(validation.payload.header.balanceTuning?.launchReleaseStaggerSeconds, 0.35);
+  assert.equal(validation.payload.header.balanceTuning?.dunkHitHoldShare, 1);
 });
 
 test('rejects canonical tuning shapes with any other missing or additional key', () => {

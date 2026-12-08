@@ -105,6 +105,10 @@ const ZERO_DEFAULT_TUNING_KEYS = [
   'wellHelplessPull',
   'launchMissingFuelPowerScale',
   'superBoostMinDistance',
+  // Added with the December 2026 launch and dunk pacing; absent means the earlier behaviour.
+  'launchReleaseStaggerSeconds',
+  'launchFuelDamageFraction',
+  'dunkHitHoldShare',
 ] as const;
 
 const GAME_TUNING_KEYS = [
@@ -127,6 +131,8 @@ const GAME_TUNING_KEYS = [
   'launchChainBonus',
   'launchInputInfluence',
   'launchHelplessSeconds',
+  'launchReleaseStaggerSeconds',
+  'launchFuelDamageFraction',
   'startupClashGraceSeconds',
   'postControlCounterLaunchClashGraceSeconds',
   'launchClashSeparationPadding',
@@ -141,6 +147,7 @@ const GAME_TUNING_KEYS = [
   'dunkRecoveryDurationSeconds',
   'dunkRecoveryMoveSpeed',
   'dunkRecoveryFuelFraction',
+  'dunkHitHoldShare',
   'wellCoreRadius',
   'wellCoronaRadius',
   'wellCoronaDrainPerSecond',
