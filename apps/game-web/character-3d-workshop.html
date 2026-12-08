@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Vanguard 3D / Real-time Test</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/assetWorkshop/nebulaStyles.css" />
+    <style>
+      .controls { flex-wrap: wrap; justify-content: center; gap: 12px 18px; width: min(1180px, calc(100vw - 32px)); }
+      .controls input { max-width: 110px; }
+    </style>
+  </head>
+  <body>
+    <canvas id="stage" aria-label="Real-time Vanguard model on the game stage"></canvas>
+    <header>
+      <p>GRAVITY WELL / REAL-TIME CHARACTER TEST</p>
+      <h1>Vanguard 3D</h1>
+      <p id="status" role="status">Loading model...</p>
+    </header>
+    <section class="controls" aria-label="Character test controls">
+      <label>Clip <select id="clip"></select></label>
+      <label>Speed <input id="speed" type="range" min="10" max="150" value="100" /><output id="speedValue">1.00x</output></label>
+      <label>Opponent <select id="opponent"><option value="mirror">Mirrored (wing far side)</option><option value="turn">Turned (wing near side)</option><option value="none">None</option></select></label>
+      <label>Stage <select id="stagePreset"></select></label>
+      <label>Tilt <input id="tilt" type="range" min="0" max="40" value="18" /></label>
+      <label>Distance <input id="distance" type="range" min="20" max="120" value="52" /></label>
+      <label>Orbit <input id="orbit" type="range" min="-90" max="90" value="0" /></label>
+      <label>Outline <input id="outline" type="range" min="0" max="80" value="35" /></label>
+      <button id="motion" type="button" aria-pressed="false">Pause</button>
+      <a href="/">Return to game</a>
+    </section>
+    <p class="note">Rigged model from art/source/blender/vanguard_model_v2.py, cel shaded in real time. Prototype; not wired into gameplay.</p>
+    <script type="module" src="/src/assetWorkshop/character3dMain.ts"></script>
+  </body>
+</html>

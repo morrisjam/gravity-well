@@ -70,3 +70,21 @@ The source writes:
 The generated concept image is a visual reference, not runtime content. The Python source remains the authoritative model, pose, camera, palette, and export definition. The original Vanguard SVGs remain available for content-only rollback.
 
 The Duelist source writes the corresponding files under `duelist_sprite_v1*` and `apps/game-web/public/assets/characters/duelist/duelist-alpha-*-v2.png`. It imports the checked-in deterministic render/export helpers from the Vanguard source but owns separate geometry, materials, posing, camera framing, and metrics. The original Duelist SVGs remain available for content-only rollback.
+
+## Vanguard model v2 (rigged 3D)
+
+`vanguard_model_v2.py` builds the approved v2 Vanguard (see "Design amendments v2" in `art/reference/vanguard/README.md`). A continuous, smoothly weighted bodysuit carries rigid armour plates on a 30-bone armature. The right arm can switch to IK, so lance thrusts travel in a straight line along the lance's own axis. Key poses are interpolated with monotone splines. Every bone except the hips, root and lance target then chases its pose through a damped spring, which gives follow-through and settle. The script bakes `idle`, `glide`, `launch`, `parry`, `dunk` and `wing_cycle` actions into the `.blend`. It does not touch the sprite contract.
+
+The default review look is cel shaded (`--style toon`): flat key-light bands with cool shadows, one hard highlight band on metal, a rim, and inverted-hull ink outlines. `--style plain` renders the untextured look.
+
+```bash
+blender --background --factory-startup --python art/source/blender/vanguard_model_v2.py
+blender --background --factory-startup --python art/source/blender/vanguard_model_v2.py -- --poses glide,launch_extend --no-save
+blender --background --factory-startup --python art/source/blender/vanguard_model_v2.py -- --check --clips dunk --no-save
+blender --background --factory-startup --python art/source/blender/vanguard_model_v2.py -- --export-glb --no-save
+python3 art/source/blender/vanguard_model_v2_review.py
+```
+
+The first command writes `art/source/blender/vanguard_model_v2.blend`, runs the clipping check and renders stills, key poses and clip frames under `art/review/vanguard_model_v2/`. `--check` reports frames where the wing, lance, limbs and torso interpenetrate beyond the rest pose and writes `vanguard_model_v2.clipping.json`. The review script, run with the system Python and Pillow, composes the turnaround, face, lance, wing-state, pose and game-camera lineup sheets plus one GIF per clip.
+
+`--export-glb` writes `apps/game-web/src/assetWorkshop/generated/vanguard-v2.glb`: a skinned glTF with every action baked, including the IK. It always exports the plain materials. The real-time test page `apps/game-web/character-3d-workshop.html` loads that file onto the game's own stage and camera and rebuilds the cel look in three.js: tinted toon bands, a rim, and outlines a fixed pixel width. The page is a workshop entry, built only in `asset-workshop` mode, so neither it nor the GLB ships in game builds.

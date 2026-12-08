@@ -23,3 +23,14 @@ Approved by James, 2026-08-04. This sheet is the identity source of truth for al
 - Registered as Higgsfield reference Element `vanguard-canon-v1` (f01f1dc8-bdd3-46c8-bf02-acb447f8f92e)
   — reference this element for all future Vanguard generations.
 - Derived through four iteration passes from James's original Guyver-lineage mockups.
+
+## Design amendments v2
+
+Approved by James, 2026-12-08, from the rigged Blender model in `art/source/blender/vanguard_model_v2.py` (review renders in `art/review/vanguard_model_v2/`). These override the v1 rules above where they conflict; everything else in v1 still applies, including the left-shoulder wing, right-hand lance and always-airborne rule.
+
+- Wing: a segmented, curved wing of armour plates with orange trim and three primary feathers at the tip. It drapes over the left shoulder like a half cape at rest, swings over the shoulder to wrap the left forearm when guarding, extends forward as a wall, tucks back in a dive and spreads like a bird wing in flight.
+- Face: sharper helmet with a hard centre keel, pointed chin and heavy brow. Eyes are wide, bulging, sharp-cornered amber lenses in the Guyver lineage.
+- Lance: between physical and energy. A dark haft with glowing conduits, two steel prongs and a flame-shaped energy blade between them; no medieval hand guard.
+- Build: heavy. Broad chest and shoulders, thick limbs and visibly more mass than Duelist, with a continuous bodysuit under the armour plates.
+- Accent colour: golden amber, matching the lance's energy blade (yellower than v1's orange). This applies to the wing trim, eyes and glow seams. Approved 2026-12-08.
+- Rendering style: cel-shaded 3D is being tested in real time (`apps/game-web/character-3d-workshop.html`); painterly 2D sprites versus real-time 3D is not yet decided.

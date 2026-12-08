@@ -171,6 +171,7 @@ export default defineConfig(({ mode }) => {
           assetWorkshop: fileURLToPath(new URL('asset-workshop.html', import.meta.url)),
           arenaRimWorkshop: fileURLToPath(new URL('arena-rim-workshop.html', import.meta.url)),
           nebulaWorkshop: fileURLToPath(new URL('nebula-workshop.html', import.meta.url)),
+          character3dWorkshop: fileURLToPath(new URL('character-3d-workshop.html', import.meta.url)),
         } : {}),
         webRtcSmoke: fileURLToPath(new URL('webrtc-smoke.html', import.meta.url)),
         webRtcPeerSmoke: fileURLToPath(new URL('webrtc-peer-smoke.html', import.meta.url)),

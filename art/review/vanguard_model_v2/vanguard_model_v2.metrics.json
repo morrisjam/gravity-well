@@ -1,0 +1,45 @@
+{
+  "assetId": "vanguard_model_v2",
+  "blenderVersion": "5.2.0 LTS",
+  "parts": 102,
+  "bones": 30,
+  "viewportTriangles": 64528,
+  "clips": {
+    "idle": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "hover loop, wing draped as a half cape"
+    },
+    "glide": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "soaring glide loop, wing held out flat like a bird, no flapping"
+    },
+    "parry": {
+      "frames": 40,
+      "fps": 24,
+      "loop": false,
+      "notes": "wing whips over the shoulder and wraps the left forearm, holds, returns"
+    },
+    "launch": {
+      "frames": 36,
+      "fps": 24,
+      "loop": false,
+      "notes": "draw the lance back, then a straight forward lunge along its axis, hold, recover"
+    },
+    "dunk": {
+      "frames": 48,
+      "fps": 24,
+      "loop": false,
+      "notes": "dip, wing lifts him as the lance is raised point-down, then a straight downward stab into a dive"
+    },
+    "wing_cycle": {
+      "frames": 112,
+      "fps": 24,
+      "loop": false,
+      "notes": "half cape -> spread -> guard -> wall -> half cape, seen from his left"
+    }
+  }
+}
