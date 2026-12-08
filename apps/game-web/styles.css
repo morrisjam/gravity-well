@@ -4380,8 +4380,8 @@ html, body {
 @font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url('/assets/fonts/BarlowCondensed-700.woff2') format('woff2'); }
 
 #hud {
-  /* 15% up on the first pass (2026-12-08). */
-  --gw-ring: clamp(120px, 9.9vw, 193px);
+  /* 15% up on the first pass, then 5% back down (2026-12-08). */
+  --gw-ring: clamp(114px, 9.4vw, 183px);
   --gw-display: 'Syncopate', 'Segoe UI', system-ui, sans-serif;
   --gw-numeric: 'Barlow Condensed', 'Segoe UI', system-ui, sans-serif;
 }
@@ -4506,15 +4506,15 @@ html, body {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 32px;
+  gap: 34px;
 }
 .gw-round[hidden] { display: none; }
-.gw-round-dots { display: flex; gap: 12px; }
+.gw-round-dots { display: flex; gap: 13px; }
 .gw-round-dots.p1 { --gw-side: var(--p1); }
 .gw-round-dots.p2 { --gw-side: var(--p2); }
-.gw-round-dots b { width: 19px; height: 19px; border-radius: 50%; border: 3px solid var(--gw-side); }
+.gw-round-dots b { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--gw-side); }
 .gw-round-dots b.won { background: var(--gw-side); box-shadow: 0 0 14px var(--gw-side); }
-.gw-round-label { font: 400 17px / 1 var(--gw-display); letter-spacing: 0.4em; text-transform: uppercase; color: #eedcff; text-shadow: 0 1px 4px #000; }
+.gw-round-label { font: 400 18px / 1 var(--gw-display); letter-spacing: 0.4em; text-transform: uppercase; color: #eedcff; text-shadow: 0 1px 4px #000; }
 
 .gw-callout {
   position: absolute;
