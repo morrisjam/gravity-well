@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, test } from 'vitest';
+import { beforeEach, afterEach, describe, expect, test } from 'vitest';
 import { createInitialState, getRenderSnapshot } from '../../sim/sim';
 import { createPlayerIndicatorSet } from '../scene';
 import { updatePlayerIndicators } from '../render';
 import { setFighterRendererPreference } from './preferences';
+
+// These tests exercise the 2D sprite renderer; 3D fighters are the game's default.
+beforeEach(() => setFighterRendererPreference('sprite'));
 
 describe('geometric indicators with rigged 3D fighters', () => {
   afterEach(() => setFighterRendererPreference('sprite'));

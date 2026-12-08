@@ -505,8 +505,8 @@ const seedParam = urlParams.get('seed');
 const localRecoveryUiEnabled = urlParams.get('localDebug') === '1';
 const diagnosticsQueryOverride = urlParams.get('diagnostics');
 const debugHudEnabled = urlParams.get('debugHud') === '1';
-// Experimental rigged 3D fighters. Stored locally, apart from synced account settings,
-// while the renderer is a prototype; ?fighters3d=1 or =0 overrides it for the session.
+// Rigged 3D fighters are the default; players who chose 2D sprites keep them. Stored
+// locally, apart from synced account settings; ?fighters3d=1 or =0 overrides it for the session.
 const FIGHTER_3D_STORAGE_KEY = 'gravity_well.fighter3d.v1';
 interface StoredFighter3dPreferences {
   renderer?: string;
@@ -515,7 +515,7 @@ interface StoredFighter3dPreferences {
 function loadFighter3dPreferences(): void {
   const stored = platform.persistence.readJson<StoredFighter3dPreferences>(FIGHTER_3D_STORAGE_KEY);
   if (stored.ok && stored.value) {
-    setFighterRendererPreference(stored.value.renderer === '3d' ? '3d' : 'sprite');
+    setFighterRendererPreference(stored.value.renderer === 'sprite' ? 'sprite' : '3d');
     if (typeof stored.value.palette === 'number') setFighterPalettePreference(stored.value.palette);
   }
   const override = urlParams.get('fighters3d');

@@ -2,8 +2,8 @@ import type { PlayerId } from '../../sim/types';
 import type { CharacterId } from '../../sim/characters';
 import { FIGHTER_PALETTE_COUNT } from './paletteLabels';
 
-// Experimental 3D fighter preferences. Kept apart from the synced account settings while
-// the renderer is a prototype; main.ts persists them under their own local storage key.
+// 3D fighter preferences: rigged 3D fighters by default, 2D sprites on request. Kept apart
+// from the synced account settings; main.ts persists them under their own local storage key.
 
 export type FighterRendererPreference = 'sprite' | '3d';
 
@@ -11,7 +11,7 @@ export type FighterRendererPreference = 'sprite' | '3d';
 export const RIGGED_FIGHTER_IDS: ReadonlySet<string> = new Set(['vanguard', 'duelist']);
 
 const state = {
-  renderer: 'sprite' as FighterRendererPreference,
+  renderer: '3d' as FighterRendererPreference,
   palette: 0,
 };
 

@@ -1483,7 +1483,7 @@ export class StartMenu {
   }
 
   private refreshFighterRows(): void {
-    this.settingsFighterButton.textContent = `Fighters: ${this.fighterRenderer === '3d' ? '3D (experimental)' : 'Sprites'}`;
+    this.settingsFighterButton.textContent = `Fighters: ${this.fighterRenderer === '3d' ? '3D' : 'Sprites'}`;
     this.settingsFighterPaletteButton.textContent = `3D Colours: ${fighterPaletteLabel(this.fighterPalette)}`;
     this.settingsFighterPaletteButton.disabled = this.fighterRenderer !== '3d';
   }

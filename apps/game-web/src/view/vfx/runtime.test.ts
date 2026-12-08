@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   createCombatVfxRuntime,
   disposeCombatVfxRuntime,
@@ -8,6 +8,9 @@ import {
 } from './runtime';
 import { COMBAT_VFX_PRESET_LIBRARY } from './presets';
 import { setFighterRendererPreference } from '../fighter3d/preferences';
+
+// These tests exercise the 2D sprite renderer; 3D fighters are the game's default.
+beforeEach(() => setFighterRendererPreference('sprite'));
 
 describe('combat VFX runtime', () => {
   test('uses an authored texture and advances its flipbook without mutating the library texture', () => {

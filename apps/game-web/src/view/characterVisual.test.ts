@@ -1,11 +1,15 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, afterEach, describe, expect, test, vi } from 'vitest';
+import { setFighterRendererPreference } from './fighter3d/preferences';
 import type { PlayerRenderSnapshot } from '../sim/types';
 import {
   createCharacterVisualHandle,
   disposeCharacterVisualNode,
   updateCharacterVisualHandle,
 } from './characterVisual';
+
+// These tests exercise the 2D sprite renderer; 3D fighters are the game's default.
+beforeEach(() => setFighterRendererPreference('sprite'));
 
 class ControlledImage {
   static readonly requests = new Map<string, ControlledImage>();

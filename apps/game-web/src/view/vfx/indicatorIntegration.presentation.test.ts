@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { setFighterRendererPreference } from '../fighter3d/preferences';
 import { createInitialState, getRenderSnapshot } from '../../sim/sim';
 import { createPlayerIndicatorSet } from '../scene';
 import { updatePlayerIndicators } from '../render';
 import { COMBAT_READABILITY_LEGEND, COMBAT_READABILITY_PRESETS } from './readabilityPresets';
+
+// These tests exercise the 2D sprite renderer; 3D fighters are the game's default.
+beforeEach(() => setFighterRendererPreference('sprite'));
 
 describe('live indicator integration', () => {
   test('renders a phase-local launch halo and replaces it with vulnerability brackets without stale indicators', () => {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { setFighterRendererPreference } from '../fighter3d/preferences';
 import { createInitialState, getRenderSnapshot, step } from '../../sim/sim';
 import { createCharacterBalanceConfig } from '../../sim/characterBalance';
 import type { FrameInput } from '../../sim/types';
@@ -10,6 +11,9 @@ import { COMBAT_READABILITY_PRESETS } from './readabilityPresets';
 import { createCombatReadabilityTracker } from './readabilityTracker';
 import { createCombatVfxRuntime, emitCombatVfxEvents, updateCombatVfxRuntime, disposeCombatVfxRuntime } from './runtime';
 import type { CombatReadabilityCueId, CombatVfxEvent } from './types';
+
+// These tests exercise the 2D sprite renderer; 3D fighters are the game's default.
+beforeEach(() => setFighterRendererPreference('sprite'));
 
 const DT = 1 / 60;
 const neutral = (): FrameInput => ({
