@@ -78,11 +78,13 @@ export function roundIntroSnapshot(snapshot: RenderSnapshot, elapsed: number): R
   };
 }
 
-/** Seconds from the winning dunk to the round's result (banner or match over). */
-export const ROUND_FINISH_SECONDS = 2.1;
 /** The dunk's impact holds this long before the fall. */
 const FALL_DELAY_SECONDS = 0.12;
 const FALL_SECONDS = 1.7;
+/** Seconds from the winning dunk to the loser vanishing into the throat, in a flash. */
+const LOST_AT_SECONDS = FALL_DELAY_SECONDS + FALL_SECONDS;
+/** Seconds from the winning dunk to the round's result (banner or match over), after the flash. */
+export const ROUND_FINISH_SECONDS = LOST_AT_SECONDS + 0.75;
 /** Turns (radians) the falling fighter swirls round the throat on its way in. */
 const FALL_SWIRL = 1.3;
 /** The winner's dunk lands, then follows through. */
@@ -129,5 +131,6 @@ export function roundFinishSnapshot(snapshot: RenderSnapshot, elapsed: number, w
     ...snapshot,
     gameTime: snapshot.gameTime + elapsed,
     players: winner === 'P1' ? { P1: winning, P2: lost } : { P1: lost, P2: winning },
+    ...(elapsed >= LOST_AT_SECONDS ? { wellPulseSeconds: elapsed - LOST_AT_SECONDS } : {}),
   };
 }

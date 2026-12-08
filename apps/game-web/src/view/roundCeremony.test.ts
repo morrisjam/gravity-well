@@ -52,11 +52,15 @@ describe('round intro', () => {
     const halfway = roundFinishSnapshot(dunking, 1, 'P1');
     const gone = roundFinishSnapshot(dunking, ROUND_FINISH_SECONDS, 'P1');
     expect(impact.players.P2.wellFall).toBe(0);
+    expect(impact.wellPulseSeconds).toBeUndefined();
+    expect(halfway.wellPulseSeconds).toBeUndefined();
     expect(impact.players.P2.pos.x).toBeCloseTo(snapshot.players.P2.pos.x);
     expect(impact.players.P2.presentationAction).toBe('recover');
     expect(Math.hypot(halfway.players.P2.pos.x, halfway.players.P2.pos.y))
       .toBeLessThan(Math.hypot(snapshot.players.P2.pos.x, snapshot.players.P2.pos.y));
     expect(gone.players.P2.wellFall).toBe(1);
+    // The flash starts as the loser vanishes and has played out before the result shows.
+    expect(gone.wellPulseSeconds).toBeGreaterThan(0.5);
     expect(Math.hypot(gone.players.P2.pos.x, gone.players.P2.pos.y)).toBeCloseTo(0);
     expect(gone.players.P1.presentationAction).toBe('attack_recovery');
     expect(gone.players.P1.wellFall).toBeUndefined();

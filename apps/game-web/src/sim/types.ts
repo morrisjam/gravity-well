@@ -229,4 +229,9 @@ export interface RenderSnapshot {
   statusText: string;
   players: PlayersById<PlayerRenderSnapshot>;
   projectiles: ProjectileRenderSnapshot[];
+  /**
+   * Presentation only, never set by the simulation: seconds since a fighter was lost to
+   * the well at the round's end, for the flash it leaves (src/view/wellPulse.ts).
+   */
+  wellPulseSeconds?: number;
 }

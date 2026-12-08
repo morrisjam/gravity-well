@@ -15,6 +15,7 @@ import {
 import { extractCombatVfxEvents } from './vfx/events';
 import { usesRiggedFighter } from './fighter3d/preferences';
 import { fighterLighting, fighterView } from './fighter3d/lighting';
+import { createWellPulse, type WellPulse } from './wellPulse';
 import {
   clearCombatVfxRuntime,
   disposeCombatVfxRuntime,
@@ -415,11 +416,11 @@ const shakeOffset = new THREE.Vector3();
 const shakeLookAt = new THREE.Vector3();
 
 /**
- * Rigged fighters' impacts shake the camera. The wobble is a function of game time, not
- * random, so replays and rewinds shake the same way.
+ * Rigged fighters' impacts shake the camera, as does `extra` (the well's flash, 0..1). The
+ * wobble is a function of game time, not random, so replays and rewinds shake the same way.
  */
-function applyImpactShake(context: SceneContext, gameTime: number): void {
-  const shake = Math.max(getCharacterVisualShake(context.playerVisuals.P1), getCharacterVisualShake(context.playerVisuals.P2));
+function applyImpactShake(context: SceneContext, gameTime: number, extra = 0): void {
+  const shake = Math.max(extra, getCharacterVisualShake(context.playerVisuals.P1), getCharacterVisualShake(context.playerVisuals.P2));
   if (shake <= 0) return;
   const amount = shake * shake * context.camera.position.distanceTo(context.lookAtTarget) * IMPACT_SHAKE_SCALE;
   shakeOffset.set(
@@ -452,9 +453,21 @@ export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): vo
   updateProjectileMeshes(context, snapshot);
   updateWormholeBackdrop(context, snapshot);
   updateCamera(context, snapshot, cameraDelta, resetCamera);
-  applyImpactShake(context, snapshot.gameTime);
+  const pulseShake = wellPulseFor(context).update(snapshot.wellPulseSeconds, context.camera);
+  applyImpactShake(context, snapshot.gameTime, pulseShake);
 
   context.renderer.render(context.scene, context.camera);
+}
+
+const wellPulses = new WeakMap<SceneContext, WellPulse>();
+/** The flash a fighter leaves as it is lost to the well, made on first use. */
+function wellPulseFor(context: SceneContext): WellPulse {
+  let pulse = wellPulses.get(context);
+  if (!pulse) {
+    pulse = createWellPulse(context.scene);
+    wellPulses.set(context, pulse);
+  }
+  return pulse;
 }
 
 /** Pitch and distance of the menu camera, which looks down into the well. */
@@ -524,8 +537,9 @@ export function renderMenuBackdrop(
     ...Object.values(context.playerIndicators.P1),
     ...Object.values(context.playerIndicators.P2),
     ...context.projectileMeshes.values(),
-    // Rigged fighters keep their thrusters and trails in world space beside them.
-    ...context.scene.children.filter((child) => child.name === 'fighter-fx'),
+    // Rigged fighters keep their thrusters and trails in world space beside them, and the
+    // round's end can leave the well's flash.
+    ...context.scene.children.filter((child) => child.name === 'fighter-fx' || child.name === 'well-pulse'),
   ]) {
     if (object.visible) {
       object.visible = false;
