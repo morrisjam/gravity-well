@@ -65,6 +65,8 @@ export class ParticleField {
   private readonly drag: Float32Array;
   private readonly gravity: Float32Array;
   private cursor = 0;
+  /** Scales emitted sizes, speeds and gravity together, so effects grow with the model. */
+  scale = 1;
 
   constructor(private readonly capacity = 900) {
     this.position = new Float32Array(capacity * 3);
@@ -119,14 +121,14 @@ export class ParticleField {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % this.capacity;
     this.position.set([at.x, at.y, at.z], i * 3);
-    this.velocity.set([velocity.x, velocity.y, velocity.z], i * 3);
+    this.velocity.set([velocity.x * this.scale, velocity.y * this.scale, velocity.z * this.scale], i * 3);
     this.life[i] = life;
     this.maxLife[i] = life;
-    this.baseSize[i] = size;
+    this.baseSize[i] = size * this.scale;
     this.colourA.set(from, i * 3);
     this.colourB.set(to, i * 3);
     this.drag[i] = drag;
-    this.gravity[i] = gravity;
+    this.gravity[i] = gravity * this.scale;
   }
 
   clear(): void {
@@ -166,10 +168,10 @@ export class ParticleField {
   }
 }
 
-/** View-facing additive ribbon that trails a moving point and fades with age. */
 /** World units a trail anchor may move between updates before it counts as a teleport. */
 const RIBBON_MAX_STEP = 12;
 
+/** View-facing additive ribbon that trails a moving point and fades with age. */
 export class Ribbon {
   readonly mesh: THREE.Mesh;
   private readonly points: { at: THREE.Vector3; age: number }[] = [];
@@ -423,14 +425,16 @@ export class FighterFx {
   private previousClip = '';
   private elapsed = 0;
   private emberClock = 0;
-  private readonly temp = { forward: new THREE.Vector3(), toView: new THREE.Vector3() };
+  private readonly toView = new THREE.Vector3();
 
-  constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette) {
+  /** `size` scales every effect with the model; 1 suits a 3.1 scale fighter. */
+  constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette, private readonly size = 1) {
     this.colours = fxColoursFromPalette(palette);
     const { main, hot, ember } = this.colours;
-    this.lanceTrail = new Ribbon(14, 0.5, 0.16, hot);
-    this.wingTrail = new Ribbon(30, 0.55, 0.7, main);
-    this.footTrails = [new Ribbon(18, 0.34, 0.3, ember), new Ribbon(18, 0.34, 0.3, ember)];
+    this.particles.scale = size;
+    this.lanceTrail = new Ribbon(14, 0.5 * size, 0.16, hot);
+    this.wingTrail = new Ribbon(30, 0.55 * size, 0.7, main);
+    this.footTrails = [new Ribbon(18, 0.34 * size, 0.3, ember), new Ribbon(18, 0.34 * size, 0.3, ember)];
     this.shield = energyField('disc', main);
     this.wall = energyField('diamond', main);
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
@@ -474,7 +478,7 @@ export class FighterFx {
     const wave = this.shockwaves.find((candidate) => candidate.age >= candidate.life) ?? this.shockwaves[0];
     wave.age = 0;
     wave.life = life;
-    wave.size = size;
+    wave.size = size * this.size;
     wave.mesh.position.copy(at);
     wave.mesh.lookAt(at.clone().add(normal));
     wave.mesh.visible = true;
@@ -512,11 +516,14 @@ export class FighterFx {
     this.previousClip = '';
   }
 
-  update(dt: number, clip: string, frame: number, facing: number, viewPosition: THREE.Vector3): void {
+  /**
+   * Advance one frame. `forward` and `up` are the fighter's facing and head directions in
+   * the arena plane, after mirroring and aim roll.
+   */
+  update(dt: number, clip: string, frame: number, forward: THREE.Vector3, up: THREE.Vector3, viewPosition: THREE.Vector3): void {
     this.elapsed += dt;
-    const { forward, toView } = this.temp;
+    const { toView, size } = this;
     const { main, hot, ember } = this.colours;
-    forward.set(facing, 0, 0);
     if (clip !== this.previousClip) {
       this.previousClip = clip;
       this.previousFrame = frame;
@@ -525,7 +532,7 @@ export class FighterFx {
     const strength: Record<string, number> = {};
     for (const cue of cues) {
       if (cue.frame !== undefined) {
-        if (crossed(cue.frame, this.previousFrame, frame)) this.fire(cue.type, facing);
+        if (crossed(cue.frame, this.previousFrame, frame)) this.fire(cue.type, forward, up);
       } else {
         strength[cue.type] = Math.max(strength[cue.type] ?? 0, windowStrength(cue, frame));
       }
@@ -544,14 +551,14 @@ export class FighterFx {
     const flicker = 0.85 + 0.15 * Math.sin(this.elapsed * 31) * Math.sin(this.elapsed * 17);
     const sputter = exposure > 0.05 ? 1 - exposure * (0.55 + 0.35 * Math.max(0, Math.sin(this.elapsed * 23) * Math.sin(this.elapsed * 7.3))) : 1;
     this.bladeGlow.position.copy(tip);
-    this.bladeGlow.scale.setScalar((1.2 + charge * 1.6 + thrust * 1.4 + this.flare * 0.6) * flicker * sputter);
+    this.bladeGlow.scale.setScalar((1.2 + charge * 1.6 + thrust * 1.4 + this.flare * 0.6) * flicker * sputter * size);
     this.glowPosition.copy(tip);
     this.glowIntensity = (0.35 + charge * 0.6 + thrust * 0.9 + this.rimFlash * 0.6) * flicker * sputter;
     this.anchor('fx_eye_l', this.eyeGlows[0].position);
     this.anchor('fx_eye_r', this.eyeGlows[1].position);
     const eyeLevel = (0.5 + 0.05 * Math.sin(this.elapsed * 3) + charge * 0.15) * (1 - exposure * 0.45);
     for (const eye of this.eyeGlows) {
-      eye.scale.setScalar(eyeLevel);
+      eye.scale.setScalar(eyeLevel * size);
       (eye.material as THREE.SpriteMaterial).opacity = 0.9 * (1 - exposure * 0.5 * (0.6 + 0.4 * Math.sin(this.elapsed * 13)));
     }
     this.emberClock += dt;
@@ -562,15 +569,16 @@ export class FighterFx {
       this.particles.emit(tip, new THREE.Vector3(random(-0.4, 0.4), rise, random(-0.4, 0.4)), random(0.4, 0.8), random(0.25, 0.45), main, ember, 1.5, exposure > 0.3 ? 2.5 : -0.6);
     }
     if (exposure > 0.3 && Math.random() < dt * 10 * exposure) {
-      const seam = this.anchor(Math.random() < 0.5 ? 'fx_chest' : 'fx_back', new THREE.Vector3()).add(jitter(0.5));
+      const seam = this.anchor(Math.random() < 0.5 ? 'fx_chest' : 'fx_back', new THREE.Vector3()).add(jitter(0.5 * size));
       this.particles.emit(seam, new THREE.Vector3(random(-0.6, 0.6), -random(0.5, 2), random(-0.3, 0.3)), random(0.5, 0.9), random(0.2, 0.32), ember, ember, 1.2, 3);
     }
     // Wind-up tell: light converges into the lance tip from around the fighter.
     if (charge > 0.1) {
       for (let i = 0; i < 2; i += 1) {
+        // Speeds are scaled on emit, so start the spark at the scaled offset to land on the tip.
         const offset = jitter(1).normalize().multiplyScalar(random(1.6, 2.8));
         const life = random(0.16, 0.26);
-        this.particles.emit(tip.clone().add(offset), offset.clone().multiplyScalar(-1 / life), life, random(0.3, 0.5) * charge, hot, main, 0);
+        this.particles.emit(tip.clone().addScaledVector(offset, size), offset.clone().multiplyScalar(-1 / life), life, random(0.3, 0.5) * charge, hot, main, 0);
       }
     }
 
@@ -588,11 +596,12 @@ export class FighterFx {
     const wingTip = this.anchor('fx_wing_tip', new THREE.Vector3());
     const lift = strength.lift ?? 0;
     const trail = Math.max(strength.trail ?? 0, lift, boost, tumble * 0.6);
-    const travel = forward.clone().multiplyScalar(-(boost > 0.2 ? 16 : 7));
+    const travel = forward.clone().multiplyScalar(-(boost > 0.2 ? 16 : 7) * size);
     this.wingTrail.update(dt, wingTip, trail > 0.2, viewPosition, trail, travel);
     if (lift > 0.2) {
       for (let i = 0; i < 2; i += 1) {
-        this.particles.emit(wingTip, new THREE.Vector3(random(-1.5, 1.5), random(-6, -3), random(-1, 1)), random(0.3, 0.55), random(0.3, 0.55), main, ember, 2.5);
+        const downdraft = up.clone().multiplyScalar(-random(3, 6)).add(new THREE.Vector3(random(-1.5, 1.5), 0, random(-1, 1)));
+        this.particles.emit(wingTip, downdraft, random(0.3, 0.55), random(0.3, 0.55), main, ember, 2.5);
       }
     }
     if (((strength.trail ?? 0) > 0.2 || tumble > 0.2) && Math.random() < dt * 14) {
@@ -602,7 +611,7 @@ export class FighterFx {
     // Boost: a thruster plume from the back, foot streaks and buffeting sparks.
     const back = this.anchor('fx_back', new THREE.Vector3());
     this.backGlow.position.copy(back);
-    this.backGlow.scale.setScalar(2.4 * boost * flicker * this.boostScale);
+    this.backGlow.scale.setScalar(2.4 * boost * flicker * this.boostScale * size);
     (this.backGlow.material as THREE.SpriteMaterial).opacity = 0.75 * boost;
     for (const [i, footTrail] of this.footTrails.entries()) {
       // Full strength when boosting, faint in a glide so motion still reads when the
@@ -613,7 +622,7 @@ export class FighterFx {
     if (boost > 0.2) {
       const power = this.boostScale;
       for (let i = 0; i < Math.round(5 * power); i += 1) {
-        const plume = forward.clone().multiplyScalar(-random(10, 18) * power).add(new THREE.Vector3(0, random(-1, 2), 0)).add(jitter(1.5));
+        const plume = forward.clone().multiplyScalar(-random(10, 18) * power).addScaledVector(up, random(-1, 2)).add(jitter(1.5));
         this.particles.emit(back, plume, random(0.2, 0.4), random(0.5, 0.95) * Math.sqrt(power), hot, ember, 3);
       }
     }
@@ -626,13 +635,16 @@ export class FighterFx {
     this.flare = Math.max(0, this.flare - dt * 4);
     const wingMid = this.anchor('fx_wing_mid', new THREE.Vector3());
     const fieldNormal = forward.clone().multiplyScalar(0.55).add(toView.clone().multiplyScalar(0.8)).normalize();
-    this.placeField(this.shield, this.shieldOpacity, wingMid.clone().addScaledVector(forward, 1.3).add(new THREE.Vector3(0, 0.5, 0)), fieldNormal, 2.0);
-    // The Bastion wall stands in front of the body and spans it, feet to crest.
-    const crest = Math.max(this.anchor('fx_eye_l', new THREE.Vector3()).y, this.anchor('fx_eye_r', new THREE.Vector3()).y) + 0.8;
-    const feet = Math.min(this.anchor('fx_foot_l', new THREE.Vector3()).y, this.anchor('fx_foot_r', new THREE.Vector3()).y) - 0.2;
+    const shieldCentre = wingMid.clone().addScaledVector(forward, 1.3 * size).addScaledVector(up, 0.5 * size);
+    this.placeField(this.shield, this.shieldOpacity, shieldCentre, fieldNormal, up, 2.0 * size);
+    // The Bastion wall stands in front of the body and spans it, feet to crest, measured
+    // along the body's own up so it stays aligned as the fighter rolls.
+    const along = (name: string): number => this.anchor(name, new THREE.Vector3()).dot(up);
+    const crest = Math.max(along('fx_eye_l'), along('fx_eye_r')) + 0.8 * size;
+    const feet = Math.min(along('fx_foot_l'), along('fx_foot_r')) - 0.2 * size;
     const chest = this.anchor('fx_chest', new THREE.Vector3());
-    const wallCentre = new THREE.Vector3(chest.x, (crest + feet) / 2, chest.z).addScaledVector(forward, 1.6);
-    this.placeField(this.wall, this.wallOpacity, wallCentre, fieldNormal, Math.max(2, crest - feet) / WALL_HEIGHT);
+    const wallCentre = chest.clone().addScaledVector(up, (crest + feet) / 2 - chest.dot(up)).addScaledVector(forward, 1.6 * size);
+    this.placeField(this.wall, this.wallOpacity, wallCentre, fieldNormal, up, Math.max(2 * size, crest - feet) / WALL_HEIGHT);
     for (const [field, opacity] of [[this.shield, this.shieldOpacity], [this.wall, this.wallOpacity]] as const) {
       if (opacity > 0.3 && Math.random() < dt * 20) {
         const edge = new THREE.Vector3(random(-1, 1), random(-1, 1), 0).normalize().multiplyScalar(field.scale.x * 0.95);
@@ -657,7 +669,7 @@ export class FighterFx {
     this.shake = Math.max(0, this.shake - dt * 2.5);
   }
 
-  private placeField(field: THREE.Mesh, opacity: number, at: THREE.Vector3, normal: THREE.Vector3, size: number): void {
+  private placeField(field: THREE.Mesh, opacity: number, at: THREE.Vector3, normal: THREE.Vector3, up: THREE.Vector3, size: number): void {
     field.visible = opacity > 0.01;
     if (!field.visible) return;
     const material = field.material as THREE.ShaderMaterial;
@@ -667,10 +679,11 @@ export class FighterFx {
     const pop = 0.82 + 0.18 * Math.min(1, opacity * 1.6) + this.flare * 0.08;
     field.scale.setScalar(size * pop);
     field.position.copy(at);
+    field.up.copy(up);
     field.lookAt(at.clone().add(normal));
   }
 
-  private fire(type: string, facing: number): void {
+  private fire(type: string, forward: THREE.Vector3, up: THREE.Vector3): void {
     const tip = this.anchor('fx_lance_tip', new THREE.Vector3());
     const butt = this.anchor('fx_lance_butt', new THREE.Vector3());
     const shaft = tip.clone().sub(butt).normalize();
@@ -697,23 +710,23 @@ export class FighterFx {
     } else if (type === 'shatter') {
       // Guard broken: shards burst off the chest, thrown back from the facing.
       const chest = this.anchor('fx_chest', new THREE.Vector3());
-      this.burst(chest, 40, [5, 12], new THREE.Vector3(-facing * 0.8, 0.3, 0), 8);
-      this.shockwave(chest, new THREE.Vector3(facing, 0, 0.6).normalize(), 2.6, 0.28);
+      this.burst(chest, 40, [5, 12], forward.clone().multiplyScalar(-0.8).addScaledVector(up, 0.3), 8);
+      this.shockwave(chest, forward.clone().add(new THREE.Vector3(0, 0, 0.6)).normalize(), 2.6, 0.28);
       this.rimFlash = 0.9;
       this.shake = 0.3;
     } else if (type === 'slam') {
       // Dunked: a heavy downward impact with a wide ring.
       const chest = this.anchor('fx_chest', new THREE.Vector3());
-      this.shockwave(chest, new THREE.Vector3(0, 1, 0), 4.6, 0.45);
+      this.shockwave(chest, up, 4.6, 0.45);
       this.shockwave(chest, new THREE.Vector3(0, 0, 1), 2.4, 0.3);
-      this.burst(chest, 60, [6, 18], new THREE.Vector3(0, -0.9, 0), 10);
+      this.burst(chest, 60, [6, 18], up.clone().multiplyScalar(-0.9), 10);
       this.rimFlash = 1;
       this.shake = 0.45;
     } else if (type === 'unfurl') {
       // Recover: the wing snaps open with a ring and a fan of sparks.
       const wingMid = this.anchor('fx_wing_mid', new THREE.Vector3());
       this.shockwave(wingMid, new THREE.Vector3(0, 0, 1), 3.0, 0.32);
-      this.burst(wingMid, 26, [3, 8], new THREE.Vector3(0, 0.5, 0));
+      this.burst(wingMid, 26, [3, 8], up.clone().multiplyScalar(0.5));
       this.rimFlash = Math.max(this.rimFlash, 0.5);
     }
   }

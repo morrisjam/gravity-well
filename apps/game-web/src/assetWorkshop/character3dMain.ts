@@ -4,6 +4,7 @@ import { loadStageModelAssets } from '../view/stageModelRuntime';
 import { DEFAULT_ASSET_MANIFEST } from '../view/assets/defaultManifest';
 import { cleanupRender } from '../view/render';
 import { ONLINE_ALPHA_STAGE_ATMOSPHERE_ID, STAGE_ATMOSPHERE_OPTIONS } from '../view/stageAtmosphere';
+import { FighterAim } from '../view/fighter3d/aim';
 import { FighterRig, loadFighterAsset, type FacingMode } from '../view/fighter3d/fighterRig';
 import { CLIP_FPS, type ClipFrame } from '../view/fighter3d/clipMapping';
 import { DEFAULT_OUTLINE_THICKNESS } from '../view/fighter3d/toonMaterials';
@@ -21,6 +22,7 @@ const clipSelect = document.querySelector<HTMLSelectElement>('#clip')!;
 const speed = document.querySelector<HTMLInputElement>('#speed')!;
 const speedValue = document.querySelector<HTMLOutputElement>('#speedValue')!;
 const opponentSelect = document.querySelector<HTMLSelectElement>('#opponent')!;
+const height = document.querySelector<HTMLInputElement>('#height')!;
 const effectsSelect = document.querySelector<HTMLSelectElement>('#effects')!;
 const paletteSelects = [document.querySelector<HTMLSelectElement>('#paletteP1')!, document.querySelector<HTMLSelectElement>('#paletteP2')!];
 const stagePreset = document.querySelector<HTMLSelectElement>('#stagePreset')!;
@@ -47,7 +49,9 @@ outline.value = String(Math.round(DEFAULT_OUTLINE_THICKNESS * 10000));
 
 interface WorkshopFighter {
   rig: FighterRig;
-  facing: number;
+  /** Faces the other fighter, exactly as in a match. */
+  aim: FighterAim;
+  mode: FacingMode;
   glow: THREE.Color;
   clip: string;
   time: number;
@@ -78,7 +82,7 @@ function applyPalette(index: number): void {
   if (fighters[index]) fighters[index].glow.set(palette.energy);
 }
 
-const lookAt = new THREE.Vector3(0, 2.6, 0);
+const lookAt = new THREE.Vector3(0, 3.2, 0);
 function placeCamera(shake: number): void {
   const pitch = THREE.MathUtils.degToRad(Number(tilt.value));
   const yaw = THREE.MathUtils.degToRad(Number(orbit.value));
@@ -112,6 +116,7 @@ let time = 0;
 let fpsFrames = 0;
 let fpsStart = previous;
 let summary = '';
+let firstFrame = true;
 
 function animate(now: number): void {
   const delta = Math.min(0.05, (now - previous) / 1000);
@@ -121,7 +126,10 @@ function animate(now: number): void {
   if (running) time += delta;
   const effects = effectsSelect.value === 'on';
   let shake = 0;
-  for (const fighter of fighters) {
+  // Height staggers the pair vertically so the aim (body roll and head lead) shows.
+  const rise = Number(height.value) / 2;
+  fighters.forEach((fighter, index) => fighter.rig.root.position.setY(index === 0 ? -rise : rise));
+  for (const [index, fighter] of fighters.entries()) {
     if (!fighter.rig.root.visible) {
       fighter.rig.fx.setVisible(false);
       continue;
@@ -130,12 +138,19 @@ function animate(now: number): void {
     fighter.fade = Math.min(1, fighter.fade + scaled / CROSSFADE_SECONDS);
     if (fighter.fade >= 1) fighter.previous = null;
     const current = currentFrame(fighter);
+    const self = fighter.rig.root.position;
+    const other = fighters[1 - index].rig.root.position;
+    fighter.aim.update(other.x - self.x, other.y - self.y, fighter.rig.thrustAngle(current.clip), firstFrame, scaled);
+    fighter.rig.setFacing(fighter.aim.facing, fighter.mode);
+    fighter.rig.setRoll(fighter.aim.roll);
+    fighter.rig.setHeadTurn(fighter.aim.headTurn);
     fighter.rig.pose(current, fighter.previous, fighter.fade);
     fighter.rig.fx.setVisible(effects);
-    if (effects) fighter.rig.updateEffects(scaled, current, fighter.facing, context.camera.position, fighter.glow);
+    if (effects) fighter.rig.updateEffects(scaled, current, context.camera.position, fighter.glow);
     else fighter.rig.materials.updateLighting(0, fighter.glow, fighter.rig.fx.glowPosition, fighter.glow, 0);
     shake = Math.max(shake, fighter.rig.fx.shake);
   }
+  firstFrame = false;
   context.stageBackgroundModel.root.userData.gameTime = time;
   const well = context.gravityWell.material as THREE.ShaderMaterial;
   well.uniforms.uTime.value = time * 0.5;
@@ -161,13 +176,12 @@ async function start(): Promise<void> {
     const rig = new FighterRig(asset, palette);
     rig.root.position.set(x, 0, 0);
     context.scene.add(rig.root, rig.fx.group);
-    fighters.push({ rig, facing: index === 0 ? 1 : -1, glow: new THREE.Color(palette.energy), clip: clipSelect.value, time: 0, previous: null, fade: 1 });
+    fighters.push({ rig, aim: new FighterAim(index === 0 ? 1 : -1), mode: 'mirror', glow: new THREE.Color(palette.energy), clip: clipSelect.value, time: 0, previous: null, fade: 1 });
   }
   const applyOpponent = (): void => {
-    fighters[0].rig.setFacing(1);
     const mode = opponentSelect.value;
     fighters[1].rig.root.visible = mode !== 'none';
-    if (mode !== 'none') fighters[1].rig.setFacing(-1, mode as FacingMode);
+    if (mode !== 'none') fighters[1].mode = mode as FacingMode;
   };
   const applyClip = (): void => { for (const fighter of fighters) play(fighter, clipSelect.value); };
   applyOpponent();

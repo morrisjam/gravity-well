@@ -10,9 +10,16 @@ import vanguardCuesUrl from './generated/vanguard-v2.fx.json?url';
 // A rigged fighter instance: its own node hierarchy over shared geometry, cel materials
 // with outline shells, poses sampled straight from the baked clips, and its effects.
 
-/** The Blender model is 1.9 m tall; sprite fighters read about 6 world units tall. */
-export const FIGHTER_MODEL_SCALE = 3.1;
+/** The Blender model is 1.9 m tall, so about 7 world units: a fifth up on the sprites' 6. */
+export const FIGHTER_MODEL_SCALE = 3.72;
+/** Effects were sized for a 3.1 scale model; they grow with it. */
+const FX_SIZE = FIGHTER_MODEL_SCALE / 3.1;
 const FEET_OFFSET_Y = -0.3;
+/** Fighters roll about their middle (in model metres above the feet), not their feet. */
+const AIM_PIVOT_METRES = 1.0;
+/** Head turns split between the neck and head, and stop where a neck would. */
+const LOOK_BONES: ReadonlyArray<readonly [string, number]> = [['neck', 0.4], ['head', 0.6]];
+export const HEAD_TURN_LIMIT = THREE.MathUtils.degToRad(50);
 /** Same three-quarter turn the sprites were drawn in: facing right, chest toward camera. */
 const FACING_DEGREES = 62;
 const FLASH_COLOUR = new THREE.Color('#ffb020');
@@ -90,12 +97,23 @@ export class FighterRig {
   readonly root = new THREE.Group();
   readonly materials: FighterMaterials;
   readonly fx: FighterFx;
+  /** Arena-plane unit vectors of the fighter's facing and head after mirroring and roll. */
+  readonly forward = new THREE.Vector3(1, 0, 0);
+  readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly aimGroup = new THREE.Group();
   private readonly facingGroup = new THREE.Group();
   private readonly model = new THREE.Group();
   private readonly nodes: THREE.Object3D[];
   private readonly boneMatrices: THREE.Matrix4[];
   private readonly skinSpace: THREE.Object3D;
   private readonly temp = new THREE.Matrix4();
+  /** Per attack clip: the lance's angle at impact, measured from the facing direction. */
+  private readonly thrustAngles = new Map<string, number>();
+  private facingSign = 1;
+  private roll = 0;
+  private headTurn = 0;
+  private readonly lookBones: { node: THREE.Object3D; rest: THREE.Quaternion; share: number }[];
+  private readonly lookAxis = { relative: new THREE.Matrix4(), rotation: new THREE.Quaternion(), axis: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3(), position: new THREE.Vector3() };
 
   constructor(private readonly asset: FighterAsset, palette: FighterPalette) {
     const { data } = asset;
@@ -112,6 +130,10 @@ export class FighterRig {
     });
     data.nodes.forEach((node, index) => (node.parent >= 0 ? this.nodes[node.parent] : this.model).add(this.nodes[index]));
     this.boneMatrices = data.joints.map(() => new THREE.Matrix4());
+    this.lookBones = LOOK_BONES.flatMap(([name, share]) => {
+      const index = data.nodes.findIndex((node) => node.name === name);
+      return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), share }];
+    });
     this.materials = new FighterMaterials(palette, this.boneMatrices);
     // Skinned primitives sit on sibling nodes under the armature with no transform of
     // their own, so one skinning palette, in that space, serves them all.
@@ -129,9 +151,37 @@ export class FighterRig {
         this.nodes[primitive.node].add(shell);
       }
     }
+    const pivot = AIM_PIVOT_METRES * FIGHTER_MODEL_SCALE + FEET_OFFSET_Y;
     this.facingGroup.add(this.model);
-    this.root.add(this.facingGroup);
-    this.fx = new FighterFx(this.model, asset.timeline, palette);
+    this.facingGroup.position.y = -pivot;
+    this.aimGroup.position.y = pivot;
+    this.aimGroup.add(this.facingGroup);
+    this.root.add(this.aimGroup);
+    this.fx = new FighterFx(this.model, asset.timeline, palette, FX_SIZE);
+    this.setFacing(1);
+    this.measureThrusts();
+  }
+
+  /** Pose each attack at its impact cue, unmirrored and unrolled, and record the lance angle. */
+  private measureThrusts(): void {
+    const tip = this.model.getObjectByName('fx_lance_tip');
+    const butt = this.model.getObjectByName('fx_lance_butt');
+    if (!tip || !butt) return;
+    const tipAt = new THREE.Vector3();
+    const buttAt = new THREE.Vector3();
+    for (const [clip, cues] of Object.entries(this.asset.timeline.clips)) {
+      const impact = cues.find((cue) => cue.type === 'impact')?.frame;
+      if (impact === undefined || !cues.some((cue) => cue.type === 'thrust') || !this.asset.data.clips.has(clip)) continue;
+      this.pose({ clip, frame: impact });
+      this.root.worldToLocal(tip.getWorldPosition(tipAt));
+      this.root.worldToLocal(butt.getWorldPosition(buttAt));
+      this.thrustAngles.set(clip, Math.atan2(tipAt.y - buttAt.y, tipAt.x - buttAt.x));
+    }
+  }
+
+  /** The lance's thrust angle for an attack clip, or undefined for any other clip. */
+  thrustAngle(clip: string): number | undefined {
+    return this.thrustAngles.get(clip);
   }
 
   get clipNames(): string[] {
@@ -149,6 +199,30 @@ export class FighterRig {
     const left = facing < 0;
     this.model.rotation.y = THREE.MathUtils.degToRad(left && mode === 'turn' ? -FACING_DEGREES : FACING_DEGREES);
     this.facingGroup.scale.set(left && mode === 'mirror' ? -1 : 1, 1, 1);
+    this.facingSign = left ? -1 : 1;
+    this.updateAim();
+  }
+
+  /** Roll the whole fighter about its middle, in the arena plane (see aim.ts). */
+  setRoll(roll: number): void {
+    this.roll = roll;
+    this.aimGroup.rotation.z = roll;
+    this.updateAim();
+  }
+
+  /**
+   * Turn the head and neck about the view axis by `angle` on top of the clip, so the head
+   * can lead the body round toward the opponent. Clamped to HEAD_TURN_LIMIT.
+   */
+  setHeadTurn(angle: number): void {
+    this.headTurn = THREE.MathUtils.clamp(angle, -HEAD_TURN_LIMIT, HEAD_TURN_LIMIT);
+  }
+
+  private updateAim(): void {
+    const cos = Math.cos(this.roll);
+    const sin = Math.sin(this.roll);
+    this.forward.set(this.facingSign * cos, this.facingSign * sin, 0);
+    this.up.set(-sin, cos, 0);
   }
 
   private clipTime(clip: FighterClipData, frame: number): number {
@@ -167,6 +241,9 @@ export class FighterRig {
     const { v, q } = sampled;
     const fromVector = new THREE.Vector3();
     const fromQuaternion = new THREE.Quaternion();
+    // The head turn is layered on each frame, so start these bones from rest in case a
+    // clip has no track of its own for them.
+    for (const bone of this.lookBones) bone.node.quaternion.copy(bone.rest);
     for (const track of clip.tracks) {
       const node = this.nodes[track.node];
       sampleTrack(track, time, v, q);
@@ -177,6 +254,7 @@ export class FighterRig {
       else node.scale.copy(other ? fromVector.lerp(v, blend) : v);
     }
     this.root.updateMatrixWorld(true);
+    if (this.headTurn !== 0) this.turnHead();
     // Skinning palette in the skinned meshes' space: joint world * inverse bind.
     const toSkinSpace = this.temp.copy(this.skinSpace.matrixWorld).invert();
     const { joints, inverseBind } = this.asset.data;
@@ -185,9 +263,25 @@ export class FighterRig {
     }
   }
 
+  /** Rotate the look bones about the view axis, given in each bone's parent space. */
+  private turnHead(): void {
+    const { relative, rotation, axis, turn, scale, position } = this.lookAxis;
+    // Under the mirror the same screen turn is the opposite rotation in model space.
+    const angle = this.headTurn * Math.sign(this.facingGroup.scale.x);
+    const toFacing = this.temp.copy(this.facingGroup.matrixWorld).invert();
+    for (const bone of this.lookBones) {
+      // The axis is unchanged by turns about itself, so the neck's turn needs no matrix
+      // update before the head's axis is found.
+      relative.multiplyMatrices(toFacing, bone.node.parent!.matrixWorld).decompose(position, rotation, scale);
+      axis.set(0, 0, 1).applyQuaternion(rotation.invert());
+      bone.node.quaternion.premultiply(turn.setFromAxisAngle(axis, angle * bone.share));
+    }
+    this.lookBones[0]?.node.updateMatrixWorld(true);
+  }
+
   /** Effects and lighting after posing. Effects live in `fx.group`, in world space. */
-  updateEffects(dt: number, current: ClipFrame, facing: number, viewPosition: THREE.Vector3, glowColour: THREE.Color): void {
-    this.fx.update(dt, current.clip, current.frame, facing, viewPosition);
+  updateEffects(dt: number, current: ClipFrame, viewPosition: THREE.Vector3, glowColour: THREE.Color): void {
+    this.fx.update(dt, current.clip, current.frame, this.forward, this.up, viewPosition);
     this.materials.updateLighting(this.fx.rimFlash, FLASH_COLOUR, this.fx.glowPosition, glowColour, this.fx.glowIntensity, this.fx.exposure);
   }
 
