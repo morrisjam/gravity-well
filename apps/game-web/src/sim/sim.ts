@@ -195,6 +195,78 @@ function resetChain(player: PlayerState): void {
   player.chainTimer = 0;
 }
 
+/** cos of an angle in degrees, from basic arithmetic only so every engine agrees exactly. */
+function cosDegrees(degrees: number): number {
+  const clamped = Math.min(180, Math.max(0, degrees));
+  const flip = clamped > 90;
+  const x = ((flip ? 180 - clamped : clamped) * Math.PI) / 180;
+  const x2 = x * x;
+  // Taylor series to x^10, within 1e-6 on [0, pi/2].
+  const c = 1 - (x2 / 2) * (1 - (x2 / 12) * (1 - (x2 / 30) * (1 - (x2 / 56) * (1 - x2 / 90))));
+  return flip ? -c : c;
+}
+
+function guardUp(player: PlayerState): boolean {
+  return player.parry > 0 && !!player.guardDir && (player.guardDir.x !== 0 || player.guardDir.y !== 0);
+}
+
+function dropGuard(player: PlayerState): void {
+  if (player.guardDir && (player.guardDir.x !== 0 || player.guardDir.y !== 0)) {
+    player.guardDir = { x: 0, y: 0 };
+  }
+}
+
+/**
+ * Whether the defender's parry or guard turns an attack from the attacker aside. A parry
+ * covers every side; a block special's guard only the front it faced as it rose, so an
+ * attacker who gets round it lands (the guard then breaks).
+ */
+function defenceHolds(state: GameState, defender: PlayerState, attacker: PlayerState): boolean {
+  if (defender.parry <= 0) return false;
+  if (!guardUp(defender)) return true;
+  const arc = getCharacterMoves(state, defender).special.block?.arcDegrees ?? 180;
+  if (arc >= 180) return true;
+  const dir = defender.guardDir!;
+  const to = normalise(attacker.pos.x - defender.pos.x, attacker.pos.y - defender.pos.y);
+  if (to.x * dir.x + to.y * dir.y >= cosDegrees(arc)) return true;
+  defender.parry = 0;
+  dropGuard(defender);
+  return false;
+}
+
+/**
+ * The defender turned an attack aside: the attacker is stunned. A guard with a counter
+ * answers with a quick launch, holding the attacker where it stands; otherwise both are
+ * pushed apart.
+ */
+function resolveDefence(state: GameState, defender: PlayerState, attacker: PlayerState): void {
+  const defenderMoves = getCharacterMoves(state, defender);
+  setStunned(state, attacker, framesToSeconds(defenderMoves.parry.counterStunFrames));
+  const counterFrames = guardUp(defender) ? defenderMoves.special.block?.counterLaunchStartupFrames ?? 0 : 0;
+  defender.parry = 0;
+  dropGuard(defender);
+  if (counterFrames > 0) {
+    startCounterLaunch(state, defender, counterFrames);
+    return;
+  }
+  applyDefensiveReset(state, defender, attacker);
+}
+
+/** A launch thrown straight out of a guard, past its recovery and the launch cooldown. */
+function startCounterLaunch(state: GameState, player: PlayerState, startupFrames: number): void {
+  const launchFrameData = getCharacterMoves(state, player).launch;
+  clearSpecialAttempt(player);
+  player.endLag = 0;
+  player.launchStartup = framesToSeconds(startupFrames);
+  player.launchActive = 0;
+  player.launchDidConnect = false;
+  player.postControlCounterLaunchEligible = false;
+  if (state.tuning.postControlCounterLaunchClashGraceSeconds > 0) {
+    player.launchAttemptSerial += 1;
+  }
+  player.cool.launch = Math.max(player.cool.launch, framesToSeconds(startupFrames + launchFrameData.activeFrames));
+}
+
 function setStunned(state: GameState, player: PlayerState, duration: number): void {
   finishSuperBoost(state, player);
   player.stunned = duration;
@@ -263,6 +335,7 @@ function createPlayer(
     specialActive: 0,
     specialDidResolve: false,
     specialDir: { x: 0, y: 0 },
+    guardDir: { x: 0, y: 0 },
     cool: {
       special: 0,
       launch: 0,
@@ -387,6 +460,7 @@ function clonePlayerState(player: PlayerState): PlayerState {
     specialActive: player.specialActive,
     specialDidResolve: player.specialDidResolve,
     specialDir: player.specialDir ? cloneVec2(player.specialDir) : { x: 0, y: 0 },
+    guardDir: player.guardDir ? cloneVec2(player.guardDir) : { x: 0, y: 0 },
     cool: cloneCooldowns(player.cool),
   };
 }
@@ -563,10 +637,8 @@ function resolveLaunchConnection(
   const deltaX = target.pos.x - attacker.pos.x;
   const deltaY = target.pos.y - attacker.pos.y;
 
-  if (target.parry > 0) {
-    setStunned(state, attacker, framesToSeconds(targetMoves.parry.counterStunFrames));
-    target.parry = 0;
-    applyDefensiveReset(state, target, attacker);
+  if (defenceHolds(state, target, attacker)) {
+    resolveDefence(state, target, attacker);
     return false;
   }
 
@@ -954,11 +1026,9 @@ function advanceDunkAttempt(
   }
 
   const inRange = distanceVec2(attacker.pos, target.pos) <= dunkFrameData.hitRange;
-  if (inRange && target.parry > 0) {
+  if (inRange && defenceHolds(state, target, attacker)) {
     // A parry or guard turns a dunk aside as it does a launch (James, 2026-12-08).
-    setStunned(state, attacker, framesToSeconds(getCharacterMoves(state, target).parry.counterStunFrames));
-    target.parry = 0;
-    applyDefensiveReset(state, target, attacker);
+    resolveDefence(state, target, attacker);
     clearDunkAttempt(attacker);
     return;
   }
@@ -1045,6 +1115,7 @@ function executeSpecial(
         return false;
       }
       attacker.parry = Math.max(attacker.parry, framesToSeconds(specialMove.block.guardFrames));
+      attacker.guardDir = normalise(target.pos.x - attacker.pos.x, target.pos.y - attacker.pos.y);
       return true;
     }
     default:
@@ -1489,10 +1560,17 @@ function movement(
     recordAcceptedActionStart(state, playerId, 'dunk', observer);
     armCombatBoostLock(state, player, combatBoostStepState);
   }
+  // A block special's guard roots him while it rises and holds (Guard Bastion): movement
+  // slows and boosting is held off, so an opponent can boost round it.
+  const blockMove = playerMoves.special.block;
+  const guardRooted = blockMove !== undefined
+    && blockMove.moveMultiplier < 1
+    && (guardUp(player) || (playerMoves.special.behaviorId === 'special.block_guard.v1' && player.specialStartup > 0));
+  const guardMoveMultiplier = guardRooted ? blockMove.moveMultiplier : 1;
   const actionRecoveryControlMultiplier = player.endLag > 0
     ? tuning.actionRecoveryControlMultiplier
     : 1;
-  const boostHeld = playerInput.boost && player.superBoost <= 0 && (
+  const boostHeld = playerInput.boost && !guardRooted && player.superBoost <= 0 && (
     playerMoves.boost.holdFuelPerSecond <= 0 || player.fuel > 0
   ) && actionRecoveryControlMultiplier > 0 && (
     tuning.combatBoostReacquireDelaySeconds <= 0
@@ -1519,7 +1597,7 @@ function movement(
       player.fuel = Math.max(0, player.fuel - dt * playerMoves.boost.holdFuelPerSecond);
     }
   }
-  if (playerInput.superBoost) {
+  if (playerInput.superBoost && !guardRooted) {
     finishCommittedBoost(player, true);
     if (player.superBoost <= 0) {
       if (startSuperBoost(state, player, playerInput)) {
@@ -1541,9 +1619,9 @@ function movement(
   if (moveInputLengthSq > 0 && !boostHeld) {
     const moveDir = normalise(playerInput.moveX, playerInput.moveY);
     player.vel.x += moveDir.x * tuning.playerMoveAccel * playerStats.moveAccelMultiplier
-      * actionRecoveryControlMultiplier * dt;
+      * actionRecoveryControlMultiplier * guardMoveMultiplier * dt;
     player.vel.y += moveDir.y * tuning.playerMoveAccel * playerStats.moveAccelMultiplier
-      * actionRecoveryControlMultiplier * dt;
+      * actionRecoveryControlMultiplier * guardMoveMultiplier * dt;
     player.fuel = Math.max(0, player.fuel - dt * playerMoves.movement.fuelPerSecond);
   } else if (!boostHeld && player.superBoost <= 0) {
     // Extra controllable braking reduces slide when movement input is released.
@@ -1691,6 +1769,7 @@ function updatePlayer(state: GameState, playerId: PlayerId, dt: number): PlayerI
   const helplessBeforeRelease = player.helpless;
   player.helpless = decrementSimulationTimer(player.helpless, dt);
   player.parry = decrementSimulationTimer(player.parry, dt);
+  if (player.parry <= 0) dropGuard(player);
   player.parryFlash = Math.max(0, player.parryFlash - dt);
   player.launchFlash = Math.max(0, player.launchFlash - dt);
   player.specialFlash = Math.max(0, player.specialFlash - dt);
@@ -2150,6 +2229,10 @@ function getPlayerPresentation(state: GameState, player: PlayerState) {
     : { ...presentation, presentationElapsedSeconds: Math.max(0, elapsed) };
 }
 
+function guardPresentation(player: PlayerState): { guardDir?: Vec2 } {
+  return guardUp(player) ? { guardDir: cloneVec2(player.guardDir!) } : {};
+}
+
 export function getRenderSnapshot(state: GameState): RenderSnapshot {
   const p1RecoveryProgress = state.players.P1.recovering > 0 && state.players.P1.recoveryDuration > 0
     ? 1 - (state.players.P1.recovering / state.players.P1.recoveryDuration)
@@ -2182,6 +2265,7 @@ export function getRenderSnapshot(state: GameState): RenderSnapshot {
         recovering: state.players.P1.recovering,
         recoveryProgress: p1RecoveryProgress,
         ...getPlayerPresentation(state, state.players.P1),
+        ...guardPresentation(state.players.P1),
       },
       P2: {
         id: 'P2',
@@ -2202,6 +2286,7 @@ export function getRenderSnapshot(state: GameState): RenderSnapshot {
         recovering: state.players.P2.recovering,
         recoveryProgress: p2RecoveryProgress,
         ...getPlayerPresentation(state, state.players.P2),
+        ...guardPresentation(state.players.P2),
       },
     },
     projectiles: state.projectiles.map((projectile) => ({

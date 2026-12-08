@@ -102,6 +102,12 @@ export interface SpecialMovementData {
 
 export interface SpecialBlockData {
   guardFrames: number;
+  /** Half-angle (degrees) of the front the guard covers, fixed as it rises; 180 covers every side. */
+  arcDegrees: number;
+  /** Movement while the guard rises and holds (1 = free); below 1, boosting is held off too. */
+  moveMultiplier: number;
+  /** A block answers with a launch of this startup instead of the push apart; 0 = no counter. */
+  counterLaunchStartupFrames: number;
 }
 
 export interface SpecialMoveData {

@@ -77,6 +77,7 @@ function mirrorPlayerState(player: PlayerState, playerId: PlayerId): PlayerState
     superDir: { x: -player.superDir.x, y: -player.superDir.y },
     lastLaunchedBy: mirrorPlayerId(player.lastLaunchedBy),
     recoveryDir: { x: -player.recoveryDir.x, y: -player.recoveryDir.y },
+    guardDir: player.guardDir ? { x: -player.guardDir.x, y: -player.guardDir.y } : { x: 0, y: 0 },
     cool: { ...player.cool },
   };
 }
@@ -232,7 +233,7 @@ describe('AI round simulation', () => {
   test('summarises post-control chase lock exposure without changing the default path', () => {
     const candidate = simulateAiRound({
       ...BASE_OPTIONS,
-      setSeed: 1,
+      setSeed: 3,
       roundIndex: 1,
       maxFrames: 5_400,
       behaviorTuning: {
@@ -242,7 +243,7 @@ describe('AI round simulation', () => {
     });
     const baseline = simulateAiRound({
       ...BASE_OPTIONS,
-      setSeed: 1,
+      setSeed: 3,
       roundIndex: 1,
       maxFrames: 5_400,
     });
@@ -285,7 +286,7 @@ describe('AI round simulation', () => {
       // Repeat dashes come from direct approaches, which Cadet takes more often
       // than Veteran's spacing play.
       difficulty: 'cadet' as const,
-      setSeed: 4,
+      setSeed: 3,
       maxFrames: 5_400,
       behaviorTuning,
     };

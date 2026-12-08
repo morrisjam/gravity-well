@@ -103,6 +103,7 @@ function mirrorPlayerState(player: PlayerState, playerId: PlayerId): PlayerState
     vel: { x: -player.vel.x, y: -player.vel.y },
     boostDir: { x: -player.boostDir.x, y: -player.boostDir.y },
     specialDir: { x: -player.specialDir.x, y: -player.specialDir.y },
+    guardDir: player.guardDir ? { x: -player.guardDir.x, y: -player.guardDir.y } : { x: 0, y: 0 },
     superDir: { x: -player.superDir.x, y: -player.superDir.y },
     lastLaunchedBy: swapPlayerId(player.lastLaunchedBy),
     recoveryDir: { x: -player.recoveryDir.x, y: -player.recoveryDir.y },
@@ -176,7 +177,7 @@ function symmetryScriptedInputForFrame(frame: number): FrameInput {
   input.p2.special = phase === 138;
   input.p1.launch = phase === 66 || phase === 156;
   input.p2.launch = phase === 66 || phase === 84;
-  input.p1.parry = phase === 82;
+  input.p1.parry = phase === 86;
   input.p2.parry = phase === 154;
   input.p1.dunk = phase === 112;
   input.p2.dunk = phase === 22;
@@ -368,6 +369,69 @@ describe('chain reset rules', () => {
       expect(fromP1.vanguard[key]).toBe(fromP2.vanguard[key]);
     }
     expect(fromP1.duelist.cool.launch).toBe(fromP2.duelist.cool.launch);
+  });
+
+  test('Guard Bastion holds only the front it faced, and answers a block with a counter launch', () => {
+    const block = createCharacterBalanceConfig('vanguard').moves.special.block!;
+    expect(block.arcDegrees).toBeLessThan(180);
+    expect(block.counterLaunchStartupFrames).toBeGreaterThan(0);
+    const guardedAgainst = (attackerX: number) => {
+      const state = createInitialState({ seed: 11, loadout: { P1: 'vanguard', P2: 'duelist' } });
+      state.players.P1.pos = { x: 0, y: 0 };
+      state.players.P2.pos = { x: attackerX, y: 0 };
+      state.players.P1.parry = framesToSeconds(block.guardFrames);
+      state.players.P1.guardDir = { x: 1, y: 0 };
+      state.players.P2.launchActive = framesToSeconds(3);
+      step(state, neutralInput(), FIXED_DT);
+      return state;
+    };
+
+    const raised = createInitialState({ seed: 11, loadout: { P1: 'vanguard', P2: 'duelist' } });
+    raised.players.P1.parry = 0.3;
+    raised.players.P1.guardDir = { x: 1, y: 0 };
+    // The renderer turns him to the way the guard faces, not to the opponent.
+    expect(getRenderSnapshot(raised).players.P1.guardDir).toEqual({ x: 1, y: 0 });
+    expect(getRenderSnapshot(raised).players.P2.guardDir).toBeUndefined();
+
+    const front = guardedAgainst(6);
+    expect(front.players.P2.stunned).toBeGreaterThan(0);
+    expect(front.players.P1.helpless).toBe(0);
+    // No push apart: the attacker is held where the counter can reach it.
+    expect(front.players.P2.pos.x - front.players.P1.pos.x).toBeLessThan(7);
+    expect(front.players.P1.launchStartup).toBeGreaterThan(0);
+    expect(front.players.P1.guardDir).toEqual({ x: 0, y: 0 });
+    runSteps(front, neutralInput(), block.counterLaunchStartupFrames + 2);
+    expect(front.players.P2.helpless).toBeGreaterThan(0);
+
+    const behind = guardedAgainst(-6);
+    expect(behind.players.P1.helpless).toBeGreaterThan(0);
+    expect(behind.players.P1.parry).toBe(0);
+    expect(behind.players.P2.stunned).toBe(0);
+  });
+
+  test('Guard Bastion roots him while it rises and holds: slow, and no boosting', () => {
+    const rooted = (guard: boolean) => {
+      const state = createInitialState({ seed: 12, loadout: { P1: 'vanguard', P2: 'duelist' } });
+      state.players.P1.pos = { x: 0, y: 0 };
+      state.players.P2.pos = { x: 30, y: 0 };
+      if (guard) {
+        state.players.P1.parry = 0.5;
+        state.players.P1.guardDir = { x: 1, y: 0 };
+      }
+      const input = neutralInput();
+      input.p1.moveY = 1;
+      step(state, input, FIXED_DT);
+      const moved = state.players.P1.vel.y;
+      const boosting = neutralInput();
+      boosting.p1.boost = true;
+      step(state, boosting, FIXED_DT);
+      return { moved, boosting: state.players.P1.boostActive };
+    };
+    const free = rooted(false);
+    const guarding = rooted(true);
+    expect(guarding.boosting).toBe(false);
+    expect(free.boosting).toBe(true);
+    expect(guarding.moved).toBeLessThan(free.moved * 0.6);
   });
 
   test('launch whiff applies vulnerable recovery end lag', () => {
@@ -595,7 +659,7 @@ describe('special move rules', () => {
       ...originalSpecial,
       behaviorId: 'special.projectile.v1',
       kind: 'block',
-      block: { guardFrames: 30 },
+      block: { guardFrames: 30, arcDegrees: 180, moveMultiplier: 1, counterLaunchStartupFrames: 0 },
       projectile: CHARACTER_BY_ID.ace.moves.special.projectile,
     };
 

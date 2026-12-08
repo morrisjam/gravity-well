@@ -116,6 +116,7 @@ function resetPlayerForScenario(player: PlayerState): void {
   player.specialStartup = 0;
   player.specialActive = 0;
   player.specialDidResolve = false;
+  player.guardDir = { x: 0, y: 0 };
   player.cool = {
     special: 0,
     launch: 0,

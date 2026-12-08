@@ -2899,8 +2899,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     parryReady = player.parry <= 0
       && (opponentLaunchNeedsAnswer || incomingProjectileUrgent);
     if (anticipateRush && !parryReady) {
-      // Answer the read rush now; a feint leaves this answer to whiff.
-      if (guardAnswerReady) {
+      // Answer the read rush now; a feint leaves this answer to whiff. A guard
+      // that roots him is kept for what is surely coming; the parry reads.
+      if (guardAnswerReady && (specialMove.block?.moveMultiplier ?? 1) >= 1) {
         input.special = true;
       } else if (player.parry <= 0 && profile.actionWeights.parry > 0) {
         input.parry = true;
@@ -2958,10 +2959,20 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
           case 'special.block_guard.v1':
             if (opponent.helpless <= 0 && !opponentNearDepleted) {
               // Spacing play reads an approach once, when it starts, instead
-              // of guarding every frame the opponent stands in range.
-              const guardReadMultiplier = opponentLaunchNeedsAnswer || incomingProjectileClose
+              // of guarding every frame the opponent stands in range. A guard
+              // that roots him is never a guess: a wasted one leaves him planted
+              // while the opponent waits it out. Nor does it answer a launch it
+              // cannot rise in time for; the parry takes that.
+              const guardRoots = (specialMove.block?.moveMultiplier ?? 1) < 1;
+              const opponentLaunchFramesLeft = opponent.launchStartup > 0
+                ? secondsToFrames(opponent.launchStartup)
+                : opponent.launchActive > 0 ? 0 : Number.POSITIVE_INFINITY;
+              const guardInTime = !opponentLaunchCommitted
+                || opponentLaunchFramesLeft > specialMove.timing.startupFrames + 2;
+              const guardReadMultiplier = (opponentLaunchNeedsAnswer && guardInTime) || incomingProjectileClose
                 ? 1.28
-                : !commitmentPressActive
+                : !guardRoots
+                  && !commitmentPressActive
                   && !neutralLaunchControl
                   && !opponentPunishable
                   && opponent.recovering <= 0

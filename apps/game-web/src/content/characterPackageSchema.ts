@@ -542,6 +542,9 @@ function validateMoves(
     block: specialBlock
       ? {
         guardFrames: readNumber(specialBlock, 'guardFrames', 'moves.special.block.guardFrames', issues, { min: 0, max: 1200 }),
+        arcDegrees: readOptionalNumber(specialBlock, 'arcDegrees', 'moves.special.block.arcDegrees', issues, 180, { min: 0, max: 180 }),
+        moveMultiplier: readOptionalNumber(specialBlock, 'moveMultiplier', 'moves.special.block.moveMultiplier', issues, 1, { min: 0, max: 1 }),
+        counterLaunchStartupFrames: readOptionalNumber(specialBlock, 'counterLaunchStartupFrames', 'moves.special.block.counterLaunchStartupFrames', issues, 0, { min: 0, max: 600 }),
       }
       : undefined,
   };

@@ -494,6 +494,9 @@ const CHARACTER_TUNING_FIELDS: CharacterTuningField[] = [
   { id: 'command-grab-stun', section: 'Special', label: 'Command Grab Stun Frames', step: 1, min: 0, max: 1200, path: ['moves', 'special', 'commandGrab', 'stunFrames'] },
   { id: 'special-dash-speed', section: 'Special', label: 'Special Dash Speed', step: 0.5, min: 0.1, max: 500, path: ['moves', 'special', 'movement', 'dashSpeed'] },
   { id: 'special-guard-frames', section: 'Special', label: 'Special Guard Frames', step: 1, min: 1, max: 1200, path: ['moves', 'special', 'block', 'guardFrames'] },
+  { id: 'special-guard-arc', section: 'Special', label: 'Special Guard Arc (half, degrees)', step: 5, min: 0, max: 180, path: ['moves', 'special', 'block', 'arcDegrees'] },
+  { id: 'special-guard-move', section: 'Special', label: 'Special Guard Movement', step: 0.05, min: 0, max: 1, path: ['moves', 'special', 'block', 'moveMultiplier'] },
+  { id: 'special-guard-counter', section: 'Special', label: 'Special Guard Counter Startup', step: 1, min: 0, max: 600, path: ['moves', 'special', 'block', 'counterLaunchStartupFrames'] },
 ];
 
 export const CHARACTER_TUNING_FIELD_IDS: readonly string[] = CHARACTER_TUNING_FIELDS.map(

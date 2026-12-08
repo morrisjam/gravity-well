@@ -57,6 +57,11 @@ export function computeStateChecksum(state: GameState): number {
       hash = addHashNumber(hash, quantise(player.specialDir.x));
       hash = addHashNumber(hash, quantise(player.specialDir.y));
     }
+    if (player.guardDir && (player.guardDir.x !== 0 || player.guardDir.y !== 0)) {
+      hash = addHashNumber(hash, 0x47524453);
+      hash = addHashNumber(hash, quantise(player.guardDir.x));
+      hash = addHashNumber(hash, quantise(player.guardDir.y));
+    }
     if (
       player.launchAttemptSerial !== 0
       || player.postControlCounterPending

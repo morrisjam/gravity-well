@@ -145,6 +145,11 @@ export interface PlayerState {
   specialActive: number;
   specialDidResolve: boolean;
   specialDir: Vec2;
+  /**
+   * The way a block special's guard (Guard Bastion) faces, fixed as it rises; zero when no
+   * such guard is up. Older saved states may lack it.
+   */
+  guardDir?: Vec2;
   cool: Cooldowns;
 }
 
@@ -219,6 +224,8 @@ export interface PlayerRenderSnapshot {
    * round's countdown), so a rig with a rest pose holds it instead of its fighting stance.
    */
   atRest?: boolean;
+  /** Where a block special's guard faces while it is up (Guard Bastion); absent otherwise. */
+  guardDir?: Vec2;
 }
 
 export interface ProjectileRenderSnapshot {

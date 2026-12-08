@@ -142,7 +142,10 @@ class MatchFighter implements RiggedFighterRuntime {
     const { aim, rig, sway, velocity } = this;
     sway.update(velocity.x, velocity.y, free, dt, snap);
     // Face the opponent wherever they are; attacks aim the lance's thrust at them.
-    aim.update(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y, rig.thrustAngle(blend.current.clip), snap, dt, sway.intent.x, sway.intent.y);
+    // A raised Bastion holds the way it faced as it rose, so an opponent can be seen to get round it.
+    const aimX = own.guardDir ? own.guardDir.x : opponent.pos.x - own.pos.x;
+    const aimY = own.guardDir ? own.guardDir.y : opponent.pos.y - own.pos.y;
+    aim.update(aimX, aimY, rig.thrustAngle(blend.current.clip), snap, dt, sway.intent.x, sway.intent.y);
     const shown = aim.shown;
     // Dunked: driven down into the well back first, turned to the camera, tipped toward
     // its fall and spinning over backward, then righting itself to climb back out.

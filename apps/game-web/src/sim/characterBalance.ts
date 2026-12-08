@@ -192,6 +192,9 @@ export function sanitiseCharacterBalanceConfig(
   }
   if (config.moves.special.block && base.moves.special.block) {
     config.moves.special.block.guardFrames = readNumber(specialBlock.guardFrames, base.moves.special.block.guardFrames, 0, 1200, true);
+    config.moves.special.block.arcDegrees = readNumber(specialBlock.arcDegrees, base.moves.special.block.arcDegrees, 0, 180, false);
+    config.moves.special.block.moveMultiplier = readNumber(specialBlock.moveMultiplier, base.moves.special.block.moveMultiplier, 0, 1, false);
+    config.moves.special.block.counterLaunchStartupFrames = readNumber(specialBlock.counterLaunchStartupFrames, base.moves.special.block.counterLaunchStartupFrames, 0, 600, true);
   }
   config.moves.boost.holdSpeedMultiplier = readNumber(boost.holdSpeedMultiplier, base.moves.boost.holdSpeedMultiplier, 0.1, 5);
   config.moves.boost.holdFuelPerSecond = readNumber(boost.holdFuelPerSecond, base.moves.boost.holdFuelPerSecond, 0, 100);

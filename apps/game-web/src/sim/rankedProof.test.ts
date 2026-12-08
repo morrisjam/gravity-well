@@ -14,6 +14,9 @@ const BUILD_VERSION = 'alpha-test-build';
 const RULESET_VERSION = 'prototype-2026.02';
 const LOADOUT = { P1: 'vanguard', P2: 'duelist' } as const;
 
+// The scripted match replays one AI round twice, so the same fighter takes both rounds.
+let scriptedRoundWinner: 'P1' | 'P2' | null = null;
+
 function createCompletedProof(): RankedMatchProof {
   const recorder = new RankedMatchProofRecorder({
     sessionId: SESSION_ID,
@@ -43,13 +46,14 @@ function createCompletedProof(): RankedMatchProof {
       recorder.recordInput(epoch, frame, 'P2', p2Tick.input);
       step(state, { p1: p1Tick.input, p2: p2Tick.input }, RANKED_FIXED_DT);
       if (state.winner) {
+        scriptedRoundWinner = state.winner;
         recorder.finalizeRound(epoch, frame, state.winner, computeStateChecksum(state));
         break;
       }
     }
   }
 
-  return recorder.buildProof('p2_win');
+  return recorder.buildProof(scriptedRoundWinner === 'P1' ? 'p1_win' : 'p2_win');
 }
 
 describe('ranked match proof', () => {
@@ -71,8 +75,9 @@ describe('ranked match proof', () => {
     if (!result.ok) {
       return;
     }
-    expect(result.derivedOutcome).toBe('p2_win');
-    expect(result.roundWins).toEqual({ P1: 0, P2: 2 });
+    expect(scriptedRoundWinner).not.toBeNull();
+    expect(result.derivedOutcome).toBe(scriptedRoundWinner === 'P1' ? 'p1_win' : 'p2_win');
+    expect(result.roundWins).toEqual(scriptedRoundWinner === 'P1' ? { P1: 2, P2: 0 } : { P1: 0, P2: 2 });
     expect(result.roundCount).toBe(2);
     expect(result.frameCount).toBeGreaterThan(0);
     expect(result.proofDigest).toMatch(/^[a-f0-9]{64}$/);

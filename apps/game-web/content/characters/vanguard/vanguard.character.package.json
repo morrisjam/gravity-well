@@ -6,7 +6,7 @@
   "mechanicsTag": "defensive anchor",
   "metadata": {
     "author": "Gravity Well Team",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "tags": ["alpha", "defense", "anchor"]
   },
   "ai": {
@@ -79,7 +79,7 @@
       "kind": "block",
       "fuelCost": 6,
       "timing": {
-        "startupFrames": 3,
+        "startupFrames": 7,
         "activeFrames": 10,
         "recoveryFrames": 18,
         "cooldownFrames": 30
@@ -91,7 +91,10 @@
         "length": 2.4
       },
       "block": {
-        "guardFrames": 30
+        "guardFrames": 30,
+        "arcDegrees": 80,
+        "moveMultiplier": 0.4,
+        "counterLaunchStartupFrames": 3
       }
     },
     "boost": {

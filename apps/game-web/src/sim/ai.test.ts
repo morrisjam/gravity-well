@@ -2272,7 +2272,9 @@ describe('sim AI behaviour framework', () => {
     });
     state.players.P1.pos = { x: 0, y: 0 };
     state.players.P2.pos = { x: 8, y: 0 };
-    state.players.P2.launchStartup = framesToSeconds(5);
+    // Enough startup left for the guard to rise in time.
+    const guardStartupFrames = createCharacterBalanceConfig('vanguard').moves.special.timing.startupFrames;
+    state.players.P2.launchStartup = framesToSeconds(guardStartupFrames + 1);
     const behaviorTuning = {
       ...createDefaultAiBehaviorTuning(),
       errorRateScale: 0,
