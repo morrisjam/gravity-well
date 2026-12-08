@@ -297,8 +297,8 @@ function sanitiseMenuThemeOptions(raw: StartMenuThemeOption[] | undefined): Star
   if (!raw || raw.length === 0) {
     return [{
       id: 'default',
-      label: 'Default',
-      description: 'Baseline Gravity Well visual skin.',
+      label: 'Event Horizon',
+      description: 'The Gravity Well look: glass over the well, violet and core pink.',
     }];
   }
   const deduped: StartMenuThemeOption[] = [];
@@ -318,8 +318,8 @@ function sanitiseMenuThemeOptions(raw: StartMenuThemeOption[] | undefined): Star
   if (deduped.length === 0) {
     return [{
       id: 'default',
-      label: 'Default',
-      description: 'Baseline Gravity Well visual skin.',
+      label: 'Event Horizon',
+      description: 'The Gravity Well look: glass over the well, violet and core pink.',
     }];
   }
   return deduped;
@@ -589,14 +589,14 @@ export class StartMenu {
       return;
     }
     if (event.key === 'ArrowLeft') {
-      if (this.currentScreen === 'local' || this.currentScreen === 'settings') {
+      if (this.hasHorizontalNavigation()) {
         event.preventDefault();
         this.applyHorizontalNavigation(-1);
       }
       return;
     }
     if (event.key === 'ArrowRight') {
-      if (this.currentScreen === 'local' || this.currentScreen === 'settings') {
+      if (this.hasHorizontalNavigation()) {
         event.preventDefault();
         this.applyHorizontalNavigation(1);
       }
@@ -645,6 +645,7 @@ export class StartMenu {
     }
     this.titleSubtitle = titleSubtitle;
     this.loginPanel = this.createPanel('Login', 'Sign in, sign up, or continue as guest.');
+    this.loginPanel.classList.add('start-login-panel');
     this.mainPanel = this.createPanel('Main Menu', 'Choose a category.');
     this.mainPanel.classList.add('start-nav-panel');
     this.onlinePanel = this.createPanel('Online', 'Matchmaking and custom rooms.');
@@ -675,7 +676,6 @@ export class StartMenu {
     this.loginAccountSummaryLabel.className = 'start-row-label';
     this.loginAccountSummaryLabel.textContent = this.accountSummary;
     loginSessionRow.appendChild(this.loginAccountSummaryLabel);
-    this.loginPanel.appendChild(loginSessionRow);
 
     const authFields = document.createElement('div');
     authFields.className = 'start-auth-fields';
@@ -717,12 +717,10 @@ export class StartMenu {
     upgradeRow.append(this.authUpgradeGuestInput, upgradeText);
 
     authFields.append(emailLabel, passwordLabel, displayNameLabel, upgradeRow);
-    this.loginPanel.appendChild(authFields);
 
     this.authStatusLabel = document.createElement('p');
     this.authStatusLabel.className = 'start-auth-status';
     this.authStatusLabel.textContent = '';
-    this.loginPanel.appendChild(this.authStatusLabel);
 
     const signInRow = this.createActionRow('Sign In', async () => {
       await this.handleAuthAction('signin');
@@ -738,16 +736,32 @@ export class StartMenu {
     this.signOutButton = signOutRow.button;
     const guestRow = this.createActionRow('Continue as Guest', () => {
       this.setScreen('main');
-    });
+    }, true);
     this.continueButton = guestRow.button;
     const loginBackRow = this.createActionRow('Back', () => {
       this.setScreen('title');
     });
-    const loginRows: HTMLElement[] = [];
+    // Two columns: playing straight away as a guest, and signing in to an account. Guest
+    // comes first, so it is what Enter picks when the login screen opens.
+    const loginLayout = document.createElement('div');
+    loginLayout.className = 'start-login-layout';
+    const loginPlayColumn = document.createElement('div');
+    loginPlayColumn.className = 'start-login-play';
+    const loginAccountColumn = document.createElement('div');
+    loginAccountColumn.className = 'start-login-account';
+    const loginAuthActions = document.createElement('div');
+    loginAuthActions.className = 'start-login-auth-actions';
+    loginPlayColumn.append(loginSessionRow, guestRow.row, loginBackRow.row);
+    loginLayout.append(loginPlayColumn, loginAccountColumn);
+    this.loginPanel.appendChild(loginLayout);
+    const loginRows: HTMLElement[] = [guestRow.row];
     if (this.options.onOpenWebAuth) {
-      this.loginPanel.append(signInRow.row, signUpRow.row, signOutRow.row);
+      loginAuthActions.append(signInRow.row, signUpRow.row, signOutRow.row);
+      loginAccountColumn.append(authFields, this.authStatusLabel, loginAuthActions);
       loginRows.push(signInRow.row, signUpRow.row, signOutRow.row);
     } else {
+      loginPlayColumn.append(this.authStatusLabel);
+      loginAccountColumn.hidden = true;
       authFields.hidden = true;
       signInRow.row.hidden = true;
       signUpRow.row.hidden = true;
@@ -758,8 +772,7 @@ export class StartMenu {
       this.authStatusLabel.textContent = 'Steam sign-in is automatic in Steam builds. Retry launch from Steam if sign-in fails.';
       this.authStatusLabel.classList.remove('error');
     }
-    this.loginPanel.append(guestRow.row, loginBackRow.row);
-    loginRows.push(guestRow.row, loginBackRow.row);
+    loginRows.push(loginBackRow.row);
     this.registerRows('login', loginRows);
 
     const mainAccountRow = document.createElement('div');
@@ -813,6 +826,9 @@ export class StartMenu {
     );
     this.mainPanel.append(...mainRows);
     this.registerRows('main', mainRows);
+    for (const panel of [this.mainPanel, this.onlinePanel]) {
+      panel.querySelector('.start-panel-header')?.prepend(createLogo('start-nav-logo'));
+    }
 
     const onlineRankedRow = this.createActionRow('Ranked', () => {
       this.setScreen('online_ranked');
@@ -908,7 +924,7 @@ export class StartMenu {
     });
     this.localModeButton = localModeRow.button;
     this.localModeOptionsLabel = document.createElement('div');
-    this.localModeOptionsLabel.className = 'start-mode-options';
+    this.localModeOptionsLabel.className = 'start-mode-options start-option-list';
 
     const localDifficultyRow = this.createActionRow('', () => {
       this.currentAiDifficulty = getNextAiDifficulty(this.currentAiDifficulty, 1);
@@ -916,7 +932,7 @@ export class StartMenu {
     });
     this.localDifficultyButton = localDifficultyRow.button;
     this.localDifficultyOptionsLabel = document.createElement('div');
-    this.localDifficultyOptionsLabel.className = 'start-mode-options';
+    this.localDifficultyOptionsLabel.className = 'start-mode-options start-option-list';
 
     const localArcadeContinuesRow = this.createActionRow('', () => {
       this.currentArcadeSettings.continues = getNextArcadeContinues(this.currentArcadeSettings.continues, 1);
@@ -924,7 +940,7 @@ export class StartMenu {
     });
     this.localArcadeContinuesButton = localArcadeContinuesRow.button;
     this.localArcadeContinuesOptionsLabel = document.createElement('div');
-    this.localArcadeContinuesOptionsLabel.className = 'start-mode-options';
+    this.localArcadeContinuesOptionsLabel.className = 'start-mode-options start-option-list';
 
     const localArcadeRetryRow = this.createActionRow('', () => {
       this.currentArcadeSettings.retryEnabled = !this.currentArcadeSettings.retryEnabled;
@@ -941,6 +957,9 @@ export class StartMenu {
       this.shiftCharacter('P2', 1);
     });
     this.p2CharacterButton = localP2Row.button;
+    for (const row of [localModeRow, localDifficultyRow, localArcadeContinuesRow, localArcadeRetryRow, localP1Row, localP2Row]) {
+      row.row.classList.add('start-selector-row');
+    }
 
     this.localCharacterList = document.createElement('div');
     this.localCharacterList.className = 'start-character-list';
@@ -993,13 +1012,14 @@ export class StartMenu {
       this.localArcadeContinuesOptionsLabel,
       localArcadeRetryRow.row,
       localArcadeLadderPanel.root,
-      localArcadeHistoryPanel.root,
     );
+    // Arcade history sits under the roster, which has room, so arcade mode fits without scrolling.
     localRosterColumn.append(
       localRosterHeading,
       localP1Row.row,
       localP2Row.row,
       this.localCharacterList,
+      localArcadeHistoryPanel.root,
     );
     localLayout.append(localRulesColumn, localRosterColumn);
     localActions.append(localStartRow.row, localBackRow.row);
@@ -1166,7 +1186,7 @@ export class StartMenu {
     const settingsThemeInfoRow = document.createElement('div');
     settingsThemeInfoRow.className = 'start-menu-row';
     this.settingsThemeOptionsLabel = document.createElement('div');
-    this.settingsThemeOptionsLabel.className = 'start-mode-options';
+    this.settingsThemeOptionsLabel.className = 'start-mode-options start-option-list';
     this.settingsThemeDescriptionLabel = document.createElement('div');
     this.settingsThemeDescriptionLabel.className = 'start-mode-options';
     settingsThemeInfoRow.append(this.settingsThemeOptionsLabel, this.settingsThemeDescriptionLabel);
@@ -1177,7 +1197,7 @@ export class StartMenu {
     const settingsStageAtmosphereInfoRow = document.createElement('div');
     settingsStageAtmosphereInfoRow.className = 'start-menu-row';
     this.settingsStageAtmosphereOptionsLabel = document.createElement('div');
-    this.settingsStageAtmosphereOptionsLabel.className = 'start-mode-options';
+    this.settingsStageAtmosphereOptionsLabel.className = 'start-mode-options start-option-list';
     this.settingsStageAtmosphereDescriptionLabel = document.createElement('div');
     this.settingsStageAtmosphereDescriptionLabel.className = 'start-mode-options';
     settingsStageAtmosphereInfoRow.append(this.settingsStageAtmosphereOptionsLabel, this.settingsStageAtmosphereDescriptionLabel);
@@ -1198,6 +1218,9 @@ export class StartMenu {
       this.options.onOpenControls?.();
     });
     settingsControlsRow.button.disabled = !this.options.onOpenControls;
+    for (const row of [settingsThemeRow, settingsStageAtmosphereRow, settingsFighterRow, settingsFighterPaletteRow]) {
+      row.row.classList.add('start-selector-row');
+    }
     const settingsBackRow = this.createActionRow('Back', () => {
       this.setScreen('main');
     });
@@ -1225,10 +1248,10 @@ export class StartMenu {
     );
     settingsPresentationColumn.append(
       settingsPresentationHeading,
-      settingsThemeInfoRow,
       settingsThemeRow.row,
-      settingsStageAtmosphereInfoRow,
+      settingsThemeInfoRow,
       settingsStageAtmosphereRow.row,
+      settingsStageAtmosphereInfoRow,
       settingsFighterRow.row,
       settingsFighterPaletteRow.row,
       settingsControlsRow.row,
@@ -1250,7 +1273,14 @@ export class StartMenu {
 
     const padHint = document.createElement('p');
     padHint.className = 'start-pad-hint';
-    padHint.textContent = 'Controls: Up/Down to navigate, Left/Right to adjust local selectors, A/Enter confirm, B/Esc back.';
+    // A one-line key legend: arrows or stick move and change values, A or Enter selects, B or Esc goes back.
+    for (const [keys, action] of [['↑↓', 'Move'], ['←→', 'Change'], ['A / Enter', 'Select'], ['B / Esc', 'Back']]) {
+      const item = document.createElement('span');
+      const key = document.createElement('kbd');
+      key.textContent = keys;
+      item.append(key, ` ${action}`);
+      padHint.appendChild(item);
+    }
     this.mainPanel.appendChild(padHint.cloneNode(true));
     this.onlinePanel.appendChild(padHint.cloneNode(true));
     this.onlineRankedPanel.appendChild(padHint.cloneNode(true));
@@ -1262,7 +1292,7 @@ export class StartMenu {
     this.loginPanel.appendChild(padHint.cloneNode(true));
 
     this.matchOverPanel = document.createElement('div');
-    this.matchOverPanel.className = 'start-panel';
+    this.matchOverPanel.className = 'start-panel start-match-panel';
     this.matchOverPanel.hidden = true;
     this.root.appendChild(this.matchOverPanel);
 
@@ -1508,12 +1538,17 @@ export class StartMenu {
     this.localArcadeLadderHint.textContent = hint;
   }
 
-  /** Where the point of the title logo's cone is on screen, while the title is showing. */
+  /**
+   * Where the point of the logo's cone is on screen, on the screens that show the logo (the
+   * title, main and online menus), so the stage's well can sit under it.
+   */
   public getTitleFocus(): DOMRect | null {
-    if (this.root.hidden || this.titlePanel.hidden || !this.titleLogoCore) {
+    if (this.root.hidden) {
       return null;
     }
-    return this.titleLogoCore.getBoundingClientRect();
+    const panel = this.getPanelForScreen(this.currentScreen);
+    const core = panel === this.titlePanel ? this.titleLogoCore : panel.querySelector('.gw-mark-core');
+    return panel.hidden || !core ? null : core.getBoundingClientRect();
   }
 
   public setEntitlementGate(canAccessGameplay: boolean, message: string | null): void {
@@ -1646,7 +1681,7 @@ export class StartMenu {
 
   private createActionRow(label: string, onActivate: () => void | Promise<void>, primary = false): { row: HTMLDivElement; button: HTMLButtonElement } {
     const row = document.createElement('div');
-    row.className = 'start-menu-row start-action-row';
+    row.className = label === 'Back' ? 'start-menu-row start-action-row start-back-row' : 'start-menu-row start-action-row';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = primary ? 'start-action primary' : 'start-action';
@@ -2452,7 +2487,17 @@ export class StartMenu {
     }
   }
 
+  private hasHorizontalNavigation(): boolean {
+    return this.currentScreen === 'local' || this.currentScreen === 'settings'
+      || this.currentScreen === 'main' || this.currentScreen === 'online';
+  }
+
   private applyHorizontalNavigation(direction: 1 | -1): void {
+    // The main and online menus are laid out in a row, so left and right walk along it.
+    if (this.currentScreen === 'main' || this.currentScreen === 'online') {
+      this.moveSelection(direction);
+      return;
+    }
     if (this.currentScreen === 'local') {
       this.applyLocalHorizontal(direction);
       return;

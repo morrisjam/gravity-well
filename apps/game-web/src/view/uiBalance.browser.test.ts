@@ -300,8 +300,9 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
       await page.getByRole('button', { name: 'Enter', exact: true }).click();
       await page.getByRole('button', { name: 'Continue as Guest', exact: true }).click();
       await page.getByRole('button', { name: 'Local', exact: true }).click();
-      const arcadeControls = page.locator('[data-arcade-only]');
-      expect(await arcadeControls.count()).toBe(5);
+      // Option lists stay hidden in every mode; the selectors show their value with chevrons.
+      const arcadeControls = page.locator('[data-arcade-only]:not(.start-option-list)');
+      expect(await arcadeControls.count()).toBe(4);
       for (const element of await arcadeControls.all()) {
         expect(await element.isVisible()).toBe(mode === 'arcade');
       }

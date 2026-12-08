@@ -1,18 +1,18 @@
 :root {
   color-scheme: dark;
-  --bg: #040816;
-  --panel: rgba(7, 12, 30, 0.78);
-  --text: #e7f0ff;
+  --bg: #07020f;
+  --panel: rgba(16, 6, 32, 0.78);
+  --text: #f3e8ff;
   --p1: #58b6ff;
   --p2: #ff74b8;
   --warn: #ffcb61;
-  --ui-muted-text: #a6b9dd;
-  --ui-font-family: "Aptos", "Segoe UI Variable", "Trebuchet MS", "Segoe UI", sans-serif;
+  --ui-muted-text: #cdb8ee;
+  --ui-font-family: "Barlow Condensed", "Segoe UI", system-ui, sans-serif;
   --ui-menu-backdrop-start: rgba(28, 44, 95, 0.52);
   --ui-menu-backdrop-end: rgba(2, 5, 16, 0.96);
-  --ui-panel-border: rgba(146, 178, 246, 0.3);
-  --ui-panel-glow: rgba(73, 119, 212, 0.18);
-  --ui-panel-topline: rgba(217, 231, 255, 0.26);
+  --ui-panel-border: rgba(217, 140, 255, 0.3);
+  --ui-panel-glow: rgba(90, 36, 168, 0.28);
+  --ui-panel-topline: rgba(255, 184, 236, 0.5);
   --ui-button-bg: linear-gradient(180deg, rgba(21, 34, 74, 0.94), rgba(11, 18, 42, 0.94));
   --ui-button-border: rgba(155, 187, 255, 0.24);
   --ui-button-active-bg: linear-gradient(180deg, rgba(47, 92, 191, 0.96), rgba(25, 49, 107, 0.98));
@@ -4572,6 +4572,513 @@ html, body {
   background: none;
   border: none;
   opacity: 0.45;
+}
+
+/* ===================================================================================
+   Event Horizon menus: every start-menu screen, match over, the pause menu and the
+   round banner. Glass panels over the live stage, Syncopate labels, Barlow Condensed
+   text and pill actions ringed in core pink when selected. Sized so each screen fits
+   a 1280×650 window without scrolling. The title's own rules follow in Brand below.
+   =================================================================================== */
+.start-menu,
+.pause-menu {
+  --eh-pink: #ffb8ec;
+  --eh-orchid: #d98cff;
+  --eh-violet: #5a24a8;
+  --eh-label: rgba(255, 184, 236, 0.78);
+  --eh-line: rgba(217, 140, 255, 0.28);
+  --eh-gap: clamp(6px, 1.1vh, 12px);
+  --eh-row-h: clamp(34px, 4.8vh, 44px);
+  --eh-ring: 0 0 18px rgba(255, 184, 236, 0.45), inset 0 0 12px rgba(255, 184, 236, 0.15);
+  font-family: var(--ui-font-family);
+}
+.start-menu {
+  background: radial-gradient(ellipse at 50% 45%, rgba(7, 2, 15, 0.2) 25%, rgba(7, 2, 15, 0.75) 100%);
+  /* A safety net for very small windows only; every screen is laid out to fit. */
+  scrollbar-gutter: auto;
+}
+.start-menu::before,
+.start-menu::after { display: none; }
+
+/* Panels: smoked glass with a violet edge and a pink highlight along the top. */
+.start-panel {
+  background: linear-gradient(180deg, rgba(30, 11, 56, 0.74), rgba(9, 3, 19, 0.86));
+  border: 1px solid var(--eh-line);
+  border-radius: 24px;
+  padding: clamp(14px, 2.2vh, 24px) clamp(16px, 1.8vw, 28px);
+  gap: var(--eh-gap);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.5),
+    0 0 70px rgba(90, 36, 168, 0.28),
+    inset 0 1px 0 rgba(255, 214, 245, 0.08);
+  backdrop-filter: blur(14px) saturate(1.15);
+}
+.start-panel::before {
+  inset: 0 12% auto;
+  background: linear-gradient(90deg, transparent, rgba(255, 184, 236, 0.6), transparent);
+}
+.start-panel-header { gap: 3px; margin-bottom: 2px; }
+.start-panel-kicker,
+.start-nav-panel .start-panel-kicker {
+  font: 400 9px / 1.4 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.46em;
+  color: var(--eh-label);
+}
+.start-panel-title,
+.start-match-panel h2 {
+  margin: 0;
+  font: 700 clamp(20px, 2.3vw, 30px) / 1.15 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #ffd6f5, #ffffff 50%, #d6b3ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 0.3em rgba(200, 120, 255, 0.5));
+}
+.start-panel-subtitle,
+.start-panel p {
+  font-size: 16px;
+  line-height: 1.3;
+  letter-spacing: 0.03em;
+  color: var(--ui-muted-text);
+}
+.start-section-heading {
+  margin: 2px 4px 0;
+  font: 400 9px / 1.4 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.42em;
+  color: var(--eh-label);
+}
+.start-row-label {
+  font: 400 9px / 1.5 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.36em;
+  color: var(--eh-label);
+}
+
+/* Rows are bare; the action inside is the pill. */
+.start-menu-row,
+.start-menu-row.active {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  gap: 4px;
+  background: none;
+  box-shadow: none;
+}
+.start-action-row { padding: 0; }
+.start-action {
+  min-height: var(--eh-row-h);
+  padding: 0.55em 1.6em;
+  border: 1px solid var(--eh-line);
+  border-radius: 999px;
+  background: rgba(22, 8, 42, 0.6);
+  color: #f3e8ff;
+  font: 700 11px / 1.25 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  text-transform: uppercase;
+  text-align: center;
+  box-shadow: none;
+}
+.start-action:hover:not(:disabled) {
+  transform: none;
+  border-color: rgba(255, 184, 236, 0.6);
+  box-shadow: 0 0 10px rgba(255, 184, 236, 0.22);
+}
+.start-menu-row.active .start-action,
+.start-action.active,
+.start-action:focus-visible {
+  transform: none;
+  outline: none;
+  border-color: var(--eh-pink);
+  background: rgba(72, 26, 112, 0.62);
+  box-shadow: var(--eh-ring);
+}
+.start-action.primary {
+  border-color: rgba(255, 214, 245, 0.7);
+  background: linear-gradient(90deg, #5a24a8, #a347cf 55%, #f07ccc);
+  color: #fff;
+  box-shadow: 0 0 22px rgba(217, 140, 255, 0.35);
+}
+.start-menu-row.active .start-action.primary,
+.start-action.primary:focus-visible {
+  border-color: #fff;
+  background: linear-gradient(90deg, #6b2bc4, #b456e0 55%, #ff8ad6);
+  box-shadow: 0 0 26px rgba(255, 184, 236, 0.65), inset 0 0 12px rgba(255, 255, 255, 0.2);
+}
+.start-action:disabled { opacity: 0.36; }
+.start-back-row .start-action { color: #cdb8ee; }
+
+/* Selectors cycle a value: Barlow Condensed in sentence case, with chevrons either side. */
+.start-selector-row .start-action {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.3em 1.1em;
+  font: 500 17px / 1.15 'Barlow Condensed', 'Segoe UI', sans-serif;
+  letter-spacing: 0.04em;
+  text-indent: 0;
+  text-transform: none;
+  text-align: left;
+}
+/* Drawn with borders, not text, so they stay out of the button's accessible name. */
+.start-selector-row .start-action::before,
+.start-selector-row .start-action::after {
+  content: '';
+  flex: none;
+  width: 0.38em;
+  height: 0.38em;
+  border-left: 2px solid var(--eh-orchid);
+  border-bottom: 2px solid var(--eh-orchid);
+}
+.start-selector-row .start-action::before { transform: rotate(45deg); margin-right: 0.2em; }
+.start-selector-row .start-action::after { transform: rotate(-135deg); margin-left: auto; }
+.start-option-list { display: none; }
+.start-mode-options {
+  padding: 0 1.2em;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--ui-muted-text);
+}
+
+/* Status cards. */
+.start-status-panel {
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid rgba(217, 140, 255, 0.16);
+  border-radius: 16px;
+  background: rgba(10, 3, 20, 0.5);
+}
+.start-status-headline { font-size: 19px; font-weight: 700; line-height: 1.2; color: #f3e8ff; }
+.start-status-detail { font-size: 15px; line-height: 1.35; }
+.start-status-hint { font-size: 14px; line-height: 1.35; border-top-color: rgba(217, 140, 255, 0.14); padding-top: 6px; }
+
+/* Fields. */
+.start-auth-fields {
+  border: none;
+  background: none;
+  padding: 0;
+  gap: var(--eh-gap) 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.start-auth-fields > :first-child,
+.start-auth-fields > .start-auth-check { grid-column: 1 / -1; }
+.start-auth-field {
+  gap: 5px;
+  font: 400 9px / 1.4 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.34em;
+  color: var(--eh-label);
+}
+.start-auth-field input {
+  min-height: var(--eh-row-h);
+  padding: 0 1.1em;
+  border: 1px solid var(--eh-line);
+  border-radius: 999px;
+  background: rgba(10, 3, 20, 0.7);
+  color: #f3e8ff;
+  font: 500 17px / 1 'Barlow Condensed', 'Segoe UI', sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+.start-auth-field input::placeholder { color: rgba(205, 184, 238, 0.5); }
+.start-auth-field input:focus-visible {
+  border-color: var(--eh-pink);
+  box-shadow: var(--eh-ring);
+}
+.start-auth-check { font-size: 15px; }
+.start-auth-check input { accent-color: var(--eh-orchid); }
+.start-auth-status { min-height: 0; font-size: 15px; }
+
+/* The key legend under each screen. */
+.start-pad-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+  margin: 2px 0 0;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--ui-muted-text);
+  opacity: 0.75;
+}
+.start-pad-hint kbd {
+  margin-right: 4px;
+  padding: 1px 7px;
+  border: 1px solid rgba(217, 140, 255, 0.35);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  font: 700 12px / 1.4 'Barlow Condensed', sans-serif;
+  color: #f3e8ff;
+}
+
+/* Main and online: the logo over a row of items, as in the Event Horizon board. */
+.start-nav-panel {
+  width: min(1180px, 100%);
+  flex-flow: row wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: clamp(4px, 1vw, 16px);
+  row-gap: clamp(10px, 2.2vh, 22px);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  text-align: center;
+}
+.start-nav-panel::before { display: none; }
+.start-nav-panel > * { flex: 1 0 100%; }
+.start-nav-panel > .start-panel-header { justify-items: center; }
+.start-nav-logo { font-size: clamp(22px, 2.6vw, 44px); margin-bottom: 0.35em; }
+.start-nav-panel .start-panel-kicker,
+.start-nav-panel .start-panel-subtitle { display: none; }
+.start-nav-panel .start-panel-title {
+  font: 400 11px / 1.4 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.6em;
+  text-indent: 0.6em;
+  background: none;
+  color: var(--eh-label);
+  filter: none;
+}
+.start-nav-panel > .start-action-row { flex: 0 0 auto; }
+.start-nav-panel .start-action {
+  background: none;
+  border-color: transparent;
+  padding: 0.55em 1.5em;
+  font-size: clamp(11px, 0.9vw, 13px);
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  color: #e6d6ff;
+}
+.start-nav-panel .start-menu-row.active .start-action {
+  background: rgba(40, 12, 70, 0.45);
+  color: #fff;
+}
+.start-nav-panel > .start-back-row { flex: 1 0 100%; display: flex; justify-content: center; }
+.start-nav-panel > .start-back-row .start-action { font-size: 10px; color: #cdb8ee; }
+
+/* Login: play now on the left, an account on the right. */
+.start-login-panel { width: min(900px, 100%); }
+.start-login-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: clamp(14px, 2vw, 30px);
+  align-items: stretch;
+}
+.start-login-layout:has(> .start-login-account[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.start-login-play,
+.start-login-account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--eh-gap);
+}
+.start-login-play {
+  justify-content: center;
+  padding-right: clamp(14px, 2vw, 30px);
+  border-right: 1px solid rgba(217, 140, 255, 0.16);
+}
+.start-login-play .start-action.primary { min-height: calc(var(--eh-row-h) * 1.35); font-size: 12px; }
+.start-login-auth-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.start-login-auth-actions .start-action { padding-inline: 0.6em; letter-spacing: 0.14em; text-indent: 0.14em; }
+
+/* The wider screens share one compact rhythm. */
+.start-utility-panel,
+.start-local-panel,
+.start-settings-panel {
+  max-height: calc(100dvh - 24px);
+}
+.start-utility-layout,
+.start-settings-layout,
+.start-local-layout { gap: clamp(12px, 1.8vw, 24px); }
+.start-utility-info,
+.start-utility-actions,
+.start-settings-column,
+.start-local-column { gap: var(--eh-gap); }
+.start-utility-actions .start-action-row { min-height: 0; }
+.start-utility-actions .start-action { min-height: var(--eh-row-h); }
+.start-local-actions,
+.start-settings-actions { gap: 10px; }
+.start-settings-actions { grid-template-columns: minmax(0, 360px); justify-content: center; }
+
+/* Local: the roster as compact cards, P1 blue and P2 pink. */
+.start-character-list { gap: 8px; }
+.start-character-item {
+  padding: 8px 12px;
+  border: 1px solid rgba(217, 140, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(10, 3, 20, 0.5);
+}
+.start-character-item.selected-p1 { border-color: #8db4ff; box-shadow: inset 0 0 0 1px rgba(141, 180, 255, 0.35), 0 0 14px rgba(141, 180, 255, 0.25); }
+.start-character-item.selected-p2 { border-color: #ff9ad5; box-shadow: inset 0 0 0 1px rgba(255, 154, 213, 0.35), 0 0 14px rgba(255, 154, 213, 0.25); }
+.start-character-item.selected-p1.selected-p2 { border-color: #ffffff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), 0 0 14px rgba(255, 184, 236, 0.35); }
+.start-character-item-name {
+  font: 700 11px / 1.4 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #f3e8ff;
+}
+.start-character-item-blurb { margin-top: 2px; font-size: 14px; line-height: 1.25; }
+
+/* Match over. */
+.start-match-panel { width: min(560px, 100%); text-align: center; align-items: stretch; }
+.start-match-subtitle { font-size: 17px; }
+
+/* Round banner: a glass pill at the top of the match. */
+.round-banner {
+  top: clamp(56px, 9vh, 90px);
+  padding: 10px 28px;
+  border: 1px solid var(--ui-panel-border);
+  border-radius: 999px;
+  background: rgba(12, 4, 24, 0.78);
+  box-shadow: 0 0 30px rgba(90, 36, 168, 0.35);
+  backdrop-filter: blur(10px);
+}
+.round-banner-title {
+  font: 700 15px / 1.3 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.round-banner-subtitle {
+  font: 500 15px / 1.3 'Barlow Condensed', 'Segoe UI', sans-serif;
+  letter-spacing: 0.06em;
+}
+
+/* Pause: the same glass over a dimmed match; tabs are a row of pills. */
+.pause-menu {
+  background: radial-gradient(ellipse at 50% 50%, rgba(7, 2, 15, 0.45), rgba(7, 2, 15, 0.85));
+  backdrop-filter: blur(4px);
+}
+.pause-panel {
+  width: min(980px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(14px, 2.2vh, 24px) clamp(16px, 1.8vw, 28px);
+  border: 1px solid var(--eh-line);
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(30, 11, 56, 0.86), rgba(9, 3, 19, 0.94));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 70px rgba(90, 36, 168, 0.3);
+}
+.pause-header h2 {
+  font: 700 clamp(20px, 2.2vw, 28px) / 1.15 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #ffd6f5, #ffffff 50%, #d6b3ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.pause-header span { font-size: 15px; letter-spacing: 0.04em; color: var(--ui-muted-text); }
+.pause-tabs { gap: 6px; margin-top: var(--eh-gap); }
+.pause-tab-btn {
+  padding: 0.6em 1.3em;
+  border: 1px solid var(--eh-line);
+  border-radius: 999px;
+  background: rgba(22, 8, 42, 0.6);
+  color: #e6d6ff;
+  font: 700 10px / 1.2 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+.pause-tab-btn.active {
+  border-color: var(--eh-pink);
+  background: rgba(72, 26, 112, 0.62);
+  color: #fff;
+  box-shadow: var(--eh-ring);
+}
+.pause-tab-panel { gap: var(--eh-gap); margin-top: var(--eh-gap); }
+.pause-action {
+  min-height: var(--eh-row-h);
+  padding: 0.55em 1.6em;
+  border: 1px solid var(--eh-line);
+  border-radius: 999px;
+  background: rgba(22, 8, 42, 0.6);
+  color: #f3e8ff;
+  font: 700 11px / 1.25 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.pause-action:hover:not(:disabled) { border-color: rgba(255, 184, 236, 0.6); }
+.pause-action:focus-visible,
+.pause-action:focus,
+.pause-tab-btn:focus-visible {
+  outline: none;
+  border-color: var(--eh-pink);
+  box-shadow: var(--eh-ring);
+}
+.pause-return-menu > summary { list-style: none; }
+.pause-return-menu > summary::-webkit-details-marker { display: none; }
+
+/* Pause tabs: audio sliders and the controls grid in the same palette. */
+.pause-panel h3 {
+  margin: 0;
+  font: 400 10px / 1.4 'Syncopate', 'Segoe UI', sans-serif;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: var(--eh-label);
+}
+.pause-panel .tuning-row,
+.controls-binding-row {
+  border: 1px solid rgba(217, 140, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(10, 3, 20, 0.5);
+}
+.pause-panel .tuning-row span,
+.controls-binding-label { font-size: 16px; font-weight: 500; letter-spacing: 0.03em; color: #f3e8ff; }
+.pause-panel input[type='range'] { width: 140px; accent-color: var(--eh-orchid); border: none; background: none; padding: 0; }
+.pause-panel select {
+  padding: 4px 12px;
+  border: 1px solid var(--eh-line);
+  border-radius: 999px;
+  background: rgba(10, 3, 20, 0.8);
+  color: #f3e8ff;
+  font: 500 15px / 1.2 'Barlow Condensed', sans-serif;
+}
+.pause-panel .binding-row { font-size: 16px; color: #e6d6ff; }
+.pause-panel input[type='checkbox'] { accent-color: var(--eh-orchid); }
+.controls-intro,
+.controls-device-note { font-size: 15px; color: var(--ui-muted-text); }
+.controls-device-note { border-left-color: var(--eh-orchid); background: rgba(40, 12, 70, 0.4); }
+.controls-selector,
+.controls-binding-button,
+.controls-clear-button {
+  border: 1px solid var(--eh-line);
+  border-radius: 999px;
+  background: rgba(22, 8, 42, 0.6);
+  color: #f3e8ff;
+  font: 500 15px / 1.2 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.04em;
+}
+.controls-selector.active {
+  border-color: var(--eh-pink);
+  background: rgba(72, 26, 112, 0.62);
+  box-shadow: var(--eh-ring);
+}
+.controls-binding-button { font-weight: 700; font-size: 16px; color: #fff; }
+.controls-clear-button { font-size: 13px; color: #cdb8ee; }
+.controls-selector:focus-visible,
+.controls-binding-button:focus-visible,
+.controls-clear-button:focus-visible {
+  outline: none;
+  border-color: var(--eh-pink);
+  box-shadow: var(--eh-ring);
+}
+.controls-status { font-size: 15px; color: var(--ui-success-text); }
+.controls-binding-list { gap: 6px; }
+.controls-binding-row { min-height: 0; padding: 3px 6px 3px 14px; gap: 6px; }
+.controls-binding-button,
+.controls-clear-button,
+.controls-selector { padding: 3px 12px; }
+.controls-actions .pause-action { min-height: 0; }
+
+@media (max-width: 780px) {
+  .start-login-layout { grid-template-columns: minmax(0, 1fr); }
+  .start-login-play { padding-right: 0; border-right: none; }
+  .start-login-auth-actions { grid-template-columns: minmax(0, 1fr); }
+  .start-nav-panel > .start-action-row { flex: 1 0 100%; }
 }
 
 /* ===================================================================================
