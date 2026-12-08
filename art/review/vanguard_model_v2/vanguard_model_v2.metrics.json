@@ -23,6 +23,30 @@
       "loop": true,
       "notes": "powered dash loop, wing swept back tight, buffeting at speed"
     },
+    "move_forward": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "moving toward the opponent: leaning in, wing swept back"
+    },
+    "move_back": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "pulling away: leaning back, soles toward the enemy, lance levelled, wing beating between raised and swept back"
+    },
+    "move_up": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "climbing: stretched, legs trailing straight, wing tight"
+    },
+    "move_down": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "sinking: knees up, wing raised and spread to drag"
+    },
     "parry": {
       "frames": 40,
       "fps": 24,

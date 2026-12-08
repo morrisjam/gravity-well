@@ -155,6 +155,8 @@ export class FighterRig {
   /** Movement intent along the facing and up the body, from setSway. */
   private swayAlong = 0;
   private swayRise = 0;
+  /** Directional movement loops blended over the clip, from setMoveLayers. */
+  private readonly moveLayers: { clip: FighterClipData; time: number; weight: number }[] = [];
   private readonly lookAxis = { relative: new THREE.Matrix4(), rotation: new THREE.Quaternion(), axis: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3(), position: new THREE.Vector3() };
 
   constructor(private readonly asset: FighterAsset, palette: FighterPalette) {
@@ -270,6 +272,18 @@ export class FighterRig {
   }
 
   /**
+   * Directional movement loops to blend over the clip on the next pose (clipMapping.ts
+   * moveLayers); their weights sum to at most 1, the clip keeping the rest.
+   */
+  setMoveLayers(layers: ReadonlyArray<{ clip: string; frame: number; weight: number }>): void {
+    this.moveLayers.length = 0;
+    for (const layer of layers) {
+      const clip = this.asset.data.clips.get(layer.clip);
+      if (clip && layer.weight > 0) this.moveLayers.push({ clip, time: this.clipTime(clip, layer.frame), weight: layer.weight });
+    }
+  }
+
+  /**
    * Secondary motion on top of the clip: `along` is movement intent along the facing
    * (positive forward), `rise` up the body; 1 is a full-speed walk (see sway.ts).
    */
@@ -342,6 +356,19 @@ export class FighterRig {
       if (track.path === 'rotation') node.quaternion.copy(other ? fromQuaternion.slerp(q, blend) : q);
       else if (track.path === 'translation') node.position.copy(other ? fromVector.lerp(v, blend) : v);
       else node.scale.copy(other ? fromVector.lerp(v, blend) : v);
+    }
+    // Movement loops: a weighted average with the clip, built up one blend at a time.
+    let total = Math.max(0, 1 - this.moveLayers.reduce((sum, layer) => sum + layer.weight, 0));
+    for (const layer of this.moveLayers) {
+      total += layer.weight;
+      const share = layer.weight / Math.max(total, 1e-6);
+      for (const track of layer.clip.tracks) {
+        const node = this.nodes[track.node];
+        sampleTrack(track, layer.time, v, q);
+        if (track.path === 'rotation') node.quaternion.slerp(q, share);
+        else if (track.path === 'translation') node.position.lerp(v, share);
+        else node.scale.lerp(v, share);
+      }
     }
     this.root.updateMatrixWorld(true);
     if (this.headTurn !== 0 || this.swayAlong !== 0 || this.swayRise !== 0) this.turnInView();

@@ -1095,6 +1095,109 @@ BOOST: Pose = {
     "wing_feather_2": (0.0, 0.0, 6.0),
     "wing_feather_3": (0.0, 0.0, 14.0),
 }
+# Directional movement, blended in game by the direction he is moving relative to his
+# facing (src/view/fighter3d/riggedFighter.ts), so every heading reads at a glance and the
+# thrusters fire from where they would push him: the back thruster forward and diving,
+# the soles of his feet retreating and climbing.
+#   forward: leaning in, legs trailing, wing swept back;
+#   back:    pulling away, torso back but eyes on the opponent, legs swung forward with
+#            the soles toward the enemy, lance levelled to keep distance, the wing raised
+#            and beating back to its full span;
+#   up:      stretched and rising, legs trailing straight beneath, wing swept tight;
+#   down:    sinking, knees drawn up, wing raised and spread to drag.
+MOVE_FORWARD: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (30.0, 0.0, 0.0),
+        "spine": (4.0, 0.0, 0.0),
+        "chest": (0.0, -4.0, 0.0),
+        "neck": (-14.0, 0.0, 0.0),
+        "head": (-16.0, 4.0, 0.0),
+        "upper_arm.L": (-12.0, 0.0, 10.0),
+        "forearm.L": (30.0, 0.0, 0.0),
+        "thigh.L": (-8.0, 0.0, 3.0),
+        "shin.L": (-28.0, 0.0, 0.0),
+        "foot.L": (-50.0, 0.0, 0.0),
+        "thigh.R": (-16.0, 0.0, -3.0),
+        "shin.R": (-20.0, 0.0, 0.0),
+        "foot.R": (-52.0, 0.0, 0.0),
+        "wing_1": (-16.0, 0.0, 20.0),
+        "wing_2": (0.0, 0.0, 4.0),
+        "wing_3": (0.0, 0.0, 6.0),
+    },
+)
+MOVE_BACK: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (-18.0, 0.0, 0.0),
+        "spine": (-8.0, 0.0, 0.0),
+        "chest": (-6.0, -4.0, 0.0),
+        "neck": (14.0, 0.0, 0.0),
+        "head": (12.0, 4.0, 0.0),
+        "upper_arm.L": (48.0, 0.0, 6.0),
+        "forearm.L": (62.0, 0.0, 0.0),
+        "upper_arm.R": (40.0, 0.0, 4.0),
+        "forearm.R": (28.0, 0.0, 0.0),
+        "lance": (-10.0, 0.0, 0.0),
+        "thigh.L": (58.0, 0.0, 6.0),
+        "shin.L": (-34.0, 0.0, 0.0),
+        "foot.L": (12.0, 0.0, 0.0),
+        "thigh.R": (44.0, 0.0, -6.0),
+        "shin.R": (-46.0, 0.0, 0.0),
+        "foot.R": (8.0, 0.0, 0.0),
+        "wing_1": (-20.0, -60.0, 100.0),
+        "wing_2": (0.0, 0.0, 12.0),
+        "wing_3": (0.0, 0.0, 12.0),
+        "wing_feather_1": (0.0, 0.0, -13.0),
+        "wing_feather_2": (0.0, 0.0, 12.0),
+        "wing_feather_3": (0.0, 0.0, 39.0),
+    },
+)
+# The beat's other end: the wing swept back to its full span. On the far side of the
+# body it only shows from the game camera raised or swept back; held forward it hides
+# behind him, or wraps in front and reads as his guard.
+MOVE_BACK_STROKE: Pose = merged(add_pose(MOVE_BACK, {"hips": (-3.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.02)}), WING_SPREAD_UP)
+MOVE_UP: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (-2.0, 0.0, 0.0),
+        "spine": (-4.0, 0.0, 0.0),
+        "chest": (-4.0, 0.0, 0.0),
+        "neck": (-4.0, 0.0, 0.0),
+        "head": (-6.0, 4.0, 0.0),
+        "upper_arm.L": (-14.0, 0.0, 8.0),
+        "forearm.L": (16.0, 0.0, 0.0),
+        "thigh.L": (2.0, 0.0, 2.0),
+        "shin.L": (-8.0, 0.0, 0.0),
+        "foot.L": (-58.0, 0.0, 0.0),
+        "thigh.R": (-4.0, 0.0, -2.0),
+        "shin.R": (-6.0, 0.0, 0.0),
+        "foot.R": (-60.0, 0.0, 0.0),
+        **WING_TUCK,
+        "_loc": (0.0, 0.0, 0.03),
+    },
+)
+MOVE_DOWN: Pose = merged(
+    FLOAT_BASE,
+    {
+        "hips": (16.0, 0.0, 0.0),
+        "spine": (8.0, 0.0, 0.0),
+        "chest": (6.0, 0.0, 0.0),
+        "neck": (-6.0, 0.0, 0.0),
+        "head": (-10.0, 4.0, 0.0),
+        "upper_arm.L": (30.0, 0.0, 24.0),
+        "forearm.L": (40.0, 0.0, 0.0),
+        "thigh.L": (64.0, 0.0, 4.0),
+        "shin.L": (-80.0, 0.0, 0.0),
+        "foot.L": (-30.0, 0.0, 0.0),
+        "thigh.R": (52.0, 0.0, -4.0),
+        "shin.R": (-70.0, 0.0, 0.0),
+        "foot.R": (-30.0, 0.0, 0.0),
+        **WING_SPREAD_OPEN,
+        "_loc": (0.0, 0.0, -0.03),
+    },
+)
+
 # Buffeting at speed: small, fast, uneven shakes rather than a smooth cycle.
 BOOST_SHAKE_A: Pose = add_pose(BOOST, {"hips": (2.0, 0.0, 1.5), "wing_1": (3.0, 0.0, -3.0), "wing_feather_3": (0.0, 0.0, 4.0), "shin.L": (5.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.02)})
 BOOST_SHAKE_B: Pose = add_pose(BOOST, {"hips": (-1.5, 0.0, -1.0), "wing_1": (-2.0, 0.0, 2.0), "wing_feather_2": (0.0, 0.0, -3.0), "shin.R": (4.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.015)})
@@ -1700,6 +1803,12 @@ def build_clips() -> None:
             hover=0.0,
             notes="powered dash loop, wing swept back tight, buffeting at speed",
         ),
+        # Directional movement loops (see MOVE_FORWARD): each breathes a little so a held
+        # heading stays alive; the retreat beats its wing.
+        Clip("move_forward", 24, (Key(1, MOVE_FORWARD), Key(13, add_pose(MOVE_FORWARD, {"hips": (2.0, 0.0, 0.0), "wing_1": (-3.0, 0.0, 3.0), "_loc": (0.0, 0.0, 0.015)})), Key(25, MOVE_FORWARD)), loop=True, hover=0.0, notes="moving toward the opponent: leaning in, wing swept back"),
+        Clip("move_back", 24, (Key(1, MOVE_BACK), Key(13, MOVE_BACK_STROKE), Key(25, MOVE_BACK)), loop=True, hover=0.0, notes="pulling away: leaning back, soles toward the enemy, lance levelled, wing beating between raised and swept back"),
+        Clip("move_up", 24, (Key(1, MOVE_UP), Key(13, add_pose(MOVE_UP, {"_loc": (0.0, 0.0, 0.02), "shin.L": (-4.0, 0.0, 0.0), "shin.R": (4.0, 0.0, 0.0)})), Key(25, MOVE_UP)), loop=True, hover=0.0, notes="climbing: stretched, legs trailing straight, wing tight"),
+        Clip("move_down", 24, (Key(1, MOVE_DOWN), Key(13, add_pose(MOVE_DOWN, {"wing_1": (6.0, 0.0, -6.0), "_loc": (0.0, 0.0, -0.015)})), Key(25, MOVE_DOWN)), loop=True, hover=0.0, notes="sinking: knees up, wing raised and spread to drag"),
         Clip(
             "parry",
             40,
@@ -1849,6 +1958,10 @@ FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
     "idle": [],
     "glide": [{"type": "trail", "start": 1, "end": 48}],
     "boost": [{"type": "boost", "start": 1, "end": 24}],
+    "move_forward": [],
+    "move_back": [],
+    "move_up": [],
+    "move_down": [],
     "launch": [
         {"type": "charge", "start": 3, "end": 10},
         {"type": "thrust", "start": 10, "end": 16},

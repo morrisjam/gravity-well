@@ -3,7 +3,7 @@ import type { PlayerId, PlayerRenderSnapshot } from '../../sim/types';
 import type { CharacterId } from '../../sim/characters';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import { FighterAim } from './aim';
-import { CLIP_SEGMENTS, VANGUARD_SEGMENTS, advanceClipMemory, createClipMemory, phaseTimingsFromMoves, type ClipFrame, type ClipSegments, type PhaseTimings } from './clipMapping';
+import { CLIP_SEGMENTS, VANGUARD_SEGMENTS, advanceClipMemory, createClipMemory, moveLayers, phaseTimingsFromMoves, type ClipFrame, type ClipSegments, type PhaseTimings } from './clipMapping';
 import { FIGHTER_CENTRE_HEIGHT, FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
 import { dunkDrive, dunkedClimb, dunkedDepth, dunkedFall } from './dunkMotion';
 import { fighterView, fighterWell } from './lighting';
@@ -52,6 +52,8 @@ const DUNKED_TURN = 0.55;
 const DUNKED_TILT = THREE.MathUtils.degToRad(35);
 const DUNKED_SPIN = THREE.MathUtils.degToRad(45);
 const DUNK_DRIVE_TILT = THREE.MathUtils.degToRad(30);
+/** The authored movement loops carry the heading; the procedural sway adds this much give. */
+const SWAY_SHARE = 0.5;
 
 export interface RiggedFighterRuntime {
   readonly node: THREE.Object3D;
@@ -156,13 +158,17 @@ class MatchFighter implements RiggedFighterRuntime {
       if (toward.lengthSq() > 1e-6) toward.normalize();
       rig.setTilt(this.tiltAxis.set(-toward.y, toward.x, 0), DUNK_DRIVE_TILT * lean);
     }
+    // Movement in the body's frame picks the directional loops (forward, back, up, down).
     const { intent } = sway;
-    rig.setSway((intent.x * rig.forward.x + intent.y * rig.forward.y) * shown.steady, (intent.x * rig.up.x + intent.y * rig.up.y) * shown.steady);
+    const along = (intent.x * rig.forward.x + intent.y * rig.forward.y) * shown.steady;
+    const rise = (intent.x * rig.up.x + intent.y * rig.up.y) * shown.steady;
+    rig.setMoveLayers(moveLayers(this.segments, along, rise, own.boostActive || own.superBoost > 0, gameTime, this.memory.seatOffset));
+    rig.setSway(along * SWAY_SHARE, rise * SWAY_SHARE);
     this.poseWithHitStop(blend, gameTime);
     const { drive } = rig.fx;
     drive.lift = dunkedClimb(recovery);
-    // Climbing out of the well, the thrusters fire down into it.
-    if (drive.lift > 0) drive.direction.set(travel.x * 0.7, travel.y * 0.7, 0.7);
+    // Climbing out of the well, the thrusters fire from the feet, down into it.
+    if (drive.lift > 0) drive.direction.set(rig.up.x * 0.6, rig.up.y * 0.6, 0.8);
     else drive.direction.set(velocity.x, velocity.y, 0);
     drive.move = free ? Math.min(1, velocity.length() / WALK_SPEED) : 0;
     drive.boost = own.boostActive;

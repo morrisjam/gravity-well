@@ -1089,6 +1089,10 @@ FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
     "idle": [],
     "glide": [{"type": "trail", "start": 1, "end": 48}],
     "boost": [{"type": "boost", "start": 1, "end": 24}],
+    "move_forward": [],
+    "move_back": [],
+    "move_up": [],
+    "move_down": [],
     "launch": [
         {"type": "charge", "start": 3, "end": 8},
         {"type": "thrust", "start": 8, "end": 13},
@@ -1319,6 +1323,41 @@ CLIMB = body(HUNCH_BODY, {
     "thigh.R": (-12.0, 0.0, -4.0), "shin.R": (-10.0, 0.0, 0.0), "foot.R": (-54.0, 0.0, 0.0),
     "_loc": (0.0, 0.0, 0.05),
 })
+# Directional movement, blended in game by the direction it is moving relative to its
+# facing (src/view/fighter3d/riggedFighter.ts), so every heading reads at a glance:
+#   forward: hunched low into a dart, legs trailing, wings half open behind;
+#   back:    leaning away with the skull still level on the enemy, claws raised in a
+#            raking guard, legs swung forward, wings beating forward to shove it back;
+#   up:      stretched, legs trailing straight, wings flapping down hard to climb;
+#   down:    knees tucked, wings held high as it drops.
+MOVE_FORWARD = body(HUNCH_BODY, {
+    "hips": (40.0, 0.0, 0.0), "neck": (40.0, 0.0, 0.0), "head": (-86.0, 0.0, 0.0),
+    **both({"upper_arm": (-8.0, 0.0, 12.0), "forearm": (40.0, 0.0, 0.0)}),
+    "thigh.L": (-50.0, 0.0, 4.0), "shin.L": (-34.0, 0.0, 0.0), "foot.L": (-44.0, 0.0, 0.0),
+    "thigh.R": (-58.0, 0.0, -3.0), "shin.R": (-26.0, 0.0, 0.0), "foot.R": (-46.0, 0.0, 0.0),
+})
+MOVE_BACK = body(HUNCH_BODY, {
+    "hips": (-12.0, 0.0, 0.0), "spine": (-6.0, 0.0, 0.0), "chest": (0.0, 0.0, 0.0), "neck": (44.0, 0.0, 0.0), "head": (-50.0, 0.0, 0.0), "jaw": (-10.0, 0.0, 0.0),
+    "upper_arm.L": (72.0, 0.0, 16.0), "forearm.L": (46.0, 0.0, 0.0), "upper_arm.R": (64.0, 0.0, -12.0), "forearm.R": (52.0, 0.0, 0.0),
+    **claws("L", 24.0, 10.0), **claws("R", 24.0, 10.0),
+    "thigh.L": (52.0, 0.0, 6.0), "shin.L": (-50.0, 0.0, 0.0), "foot.L": (6.0, 0.0, 0.0),
+    "thigh.R": (42.0, 0.0, -6.0), "shin.R": (-58.0, 0.0, 0.0), "foot.R": (2.0, 0.0, 0.0),
+})
+MOVE_UP = body(HUNCH_BODY, {
+    "hips": (12.0, 0.0, 0.0), "spine": (2.0, 0.0, 0.0), "neck": (30.0, 0.0, 0.0), "head": (-62.0, 0.0, 0.0),
+    **both({"upper_arm": (8.0, 0.0, 28.0), "forearm": (30.0, 0.0, 0.0)}),
+    "thigh.L": (-10.0, 0.0, 3.0), "shin.L": (-16.0, 0.0, 0.0), "foot.L": (-52.0, 0.0, 0.0),
+    "thigh.R": (-16.0, 0.0, -3.0), "shin.R": (-12.0, 0.0, 0.0), "foot.R": (-54.0, 0.0, 0.0),
+    "_loc": (0.0, 0.0, 0.03),
+})
+MOVE_DOWN = body(HUNCH_BODY, {
+    "hips": (30.0, 0.0, 0.0), "spine": (22.0, 0.0, 0.0), "neck": (30.0, 0.0, 0.0), "head": (-80.0, 0.0, 0.0),
+    **both({"upper_arm": (30.0, 0.0, 24.0), "forearm": (50.0, 0.0, 0.0)}),
+    "thigh.L": (30.0, 0.0, 4.0), "shin.L": (-90.0, 0.0, 0.0), "foot.L": (-30.0, 0.0, 0.0),
+    "thigh.R": (20.0, 0.0, -4.0), "shin.R": (-84.0, 0.0, 0.0), "foot.R": (-30.0, 0.0, 0.0),
+    "_loc": (0.0, 0.0, -0.03),
+})
+
 # Wings thrown forward and up by the fall, and a second set out of step for the flail.
 WING_FLUNG_AIMS: Dict[str, Vec3] = {
     "wing_arm": (0.60, 0.25, 0.76),
@@ -1497,6 +1536,11 @@ def build_clips() -> None:
             snap=1.4,
             notes="heat blows out of every crack, a flat spin with the wings flared, then a stagger",
         ),
+        # Directional movement loops (see MOVE_FORWARD).
+        Clip("move_forward", 24, (Key(1, wings(MOVE_FORWARD, half)), Key(13, wings(add_pose(MOVE_FORWARD, {"hips": (2.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.015)}), half)), Key(25, wings(MOVE_FORWARD, half))), loop=True, hover=0.0, notes="moving toward the opponent: a low dart, wings half open behind"),
+        Clip("move_back", 24, (Key(1, wings(MOVE_BACK, flare)), Key(13, wings(add_pose(MOVE_BACK, {"_loc": (0.0, 0.0, 0.02)}), WING_FLUNG_AIMS)), Key(25, wings(MOVE_BACK, flare))), loop=True, hover=0.0, notes="pulling away: leaning back, claws raised, wings beating forward to shove it back"),
+        Clip("move_up", 24, (Key(1, wings(MOVE_UP, WING_UPSTROKE_AIMS)), Key(13, wings(add_pose(MOVE_UP, {"_loc": (0.0, 0.0, 0.03)}), WING_DOWNSTROKE_AIMS)), Key(25, wings(MOVE_UP, WING_UPSTROKE_AIMS))), loop=True, hover=0.0, notes="climbing: stretched, wings flapping down hard"),
+        Clip("move_down", 24, (Key(1, wings(MOVE_DOWN, WING_UPSTROKE_AIMS)), Key(13, wings(add_pose(MOVE_DOWN, {"_loc": (0.0, 0.0, -0.015)}), flare)), Key(25, wings(MOVE_DOWN, WING_UPSTROKE_AIMS))), loop=True, hover=0.0, notes="dropping: knees tucked, wings held high"),
         Clip("helpless", 48, tuple(Key(1 + 12 * i, pose, "linear") for i, pose in enumerate(tumble)), loop=True, hover=0.0, notes="launched and tumbling end over end, wings trailing like torn rags"),
         # The dunk plays these at their own pace: dunked over the plunge, recover over the
         # climb (0.675 s each of the game's 1.35 s recovery). Reviewed from the dunk view,

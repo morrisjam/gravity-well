@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import type { PlayerRenderSnapshot } from '../../sim/types';
-import { advanceClipMemory, createClipMemory, DUELIST_SEGMENTS, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
+import { advanceClipMemory, createClipMemory, DUELIST_SEGMENTS, moveLayers, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
 
 const timings = phaseTimingsFromMoves(CHARACTER_BY_ID.vanguard.moves);
 
@@ -80,5 +80,32 @@ describe('rigged fighter clip mapping', () => {
     expect(parry.current.clip).toBe('DU_parry');
     const dash = advanceClipMemory(createClipMemory(), snapshot('special', 'startup', duelist.specialStartup), 4, duelist, DUELIST_SEGMENTS);
     expect(dash.current).toEqual({ clip: 'DU_dash', frame: DUELIST_SEGMENTS.special.startup[1] });
+  });
+});
+
+describe('directional movement layers', () => {
+  const weightOf = (layers: ReturnType<typeof moveLayers>, clip: string) => layers.find((layer) => layer.clip === clip)?.weight ?? 0;
+
+  it('leans into the loop for the heading, keeping a little of the hover', () => {
+    const forward = moveLayers(VANGUARD_SEGMENTS, 1, 0, false, 0);
+    expect(weightOf(forward, 'VG_move_forward')).toBeCloseTo(0.9);
+    expect(forward).toHaveLength(1);
+    const back = moveLayers(DUELIST_SEGMENTS, -0.5, 0, false, 0);
+    expect(weightOf(back, 'DU_move_back')).toBeCloseTo(0.45);
+  });
+
+  it('blends diagonals and never takes more than the whole pose', () => {
+    const diagonal = moveLayers(VANGUARD_SEGMENTS, -1, 1, false, 0);
+    expect(weightOf(diagonal, 'VG_move_back')).toBeCloseTo(weightOf(diagonal, 'VG_move_up'));
+    expect(diagonal.reduce((sum, layer) => sum + layer.weight, 0)).toBeLessThanOrEqual(0.9 + 1e-9);
+  });
+
+  it('keeps the boost dash for a forward boost but turns other boosts fully', () => {
+    expect(weightOf(moveLayers(VANGUARD_SEGMENTS, 1.5, 0, true, 0), 'VG_move_forward')).toBe(0);
+    expect(weightOf(moveLayers(VANGUARD_SEGMENTS, -1.5, 0, true, 0), 'VG_move_back')).toBeCloseTo(1);
+  });
+
+  it('is still at rest', () => {
+    expect(moveLayers(VANGUARD_SEGMENTS, 0, 0, false, 0)).toHaveLength(0);
   });
 });

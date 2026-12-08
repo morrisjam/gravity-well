@@ -14,6 +14,10 @@
       "maxTriangles": 43
     }
   },
+  "move_forward": {},
+  "move_back": {},
+  "move_up": {},
+  "move_down": {},
   "parry": {
     "wing x arm.L": {
       "frames": "3-37",

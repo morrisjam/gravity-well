@@ -32,6 +32,8 @@ export interface ClipSegments {
   break: { clip: string; active: Range };
   dunked: { clip: string; range: Range };
   recover: { clip: string; range: Range };
+  /** Directional movement loops, blended by the heading relative to the facing. */
+  move: { forward: string; back: string; up: string; down: string; frames: number };
 }
 
 /** Frame ranges for Vanguard's rig (art/source/blender/vanguard_model_v2.py). */
@@ -46,6 +48,7 @@ export const VANGUARD_SEGMENTS: ClipSegments = {
   break: { clip: 'VG_break', active: [1, 14] },
   dunked: { clip: 'VG_dunked', range: [1, 17] },
   recover: { clip: 'VG_recover', range: [1, 18] },
+  move: { forward: 'VG_move_forward', back: 'VG_move_back', up: 'VG_move_up', down: 'VG_move_down', frames: 24 },
 };
 
 /** Frame ranges for Duelist's rig, the Hollow (art/source/blender/duelist_model_v1.py). */
@@ -60,6 +63,7 @@ export const DUELIST_SEGMENTS: ClipSegments = {
   break: { clip: 'DU_break', active: [1, 14] },
   dunked: { clip: 'DU_dunked', range: [1, 17] },
   recover: { clip: 'DU_recover', range: [1, 18] },
+  move: { forward: 'DU_move_forward', back: 'DU_move_back', up: 'DU_move_up', down: 'DU_move_down', frames: 24 },
 };
 
 /** Clip segments for each character with a rigged model. */
@@ -215,6 +219,35 @@ function attackOf(key: string): ClipMemory['lastAttack'] | undefined {
   if (key.startsWith('special.')) return 'special';
   if (key.startsWith('parry.') || key.startsWith('attack_recovery.')) return undefined; // keep the attack that led here
   return null;
+}
+
+/** A directional movement loop blended over the clip at `weight`. */
+export interface MoveLayer extends ClipFrame {
+  weight: number;
+}
+
+/** The most a held heading takes over the hover, so a little of its life shows through. */
+const MOVE_WEIGHT = 0.9;
+
+/**
+ * Directional movement layers for a fighter moving under its own power. `along` and
+ * `rise` are its movement intent along its facing and up its body (1 at a full-speed
+ * walk; see sway.ts). Boosting forward keeps the boost clip's own dash; every other
+ * heading, walking or boosting, blends toward its loop. Weights sum to at most 1.
+ */
+export function moveLayers(segments: ClipSegments, along: number, rise: number, boosting: boolean, gameTime: number, seatOffset = 0): MoveLayer[] {
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  const { move } = segments;
+  const weights: Array<[string, number]> = [
+    [move.forward, boosting ? 0 : clamp(along)],
+    [move.back, clamp(-along)],
+    [move.up, clamp(rise)],
+    [move.down, clamp(-rise)],
+  ];
+  const total = weights.reduce((sum, [, weight]) => sum + weight, 0);
+  const scale = (boosting ? 1 : MOVE_WEIGHT) / Math.max(1, total);
+  const frame = loopFrame(gameTime + seatOffset, move.frames);
+  return weights.filter(([, weight]) => weight > 0.01).map(([clip, weight]) => ({ clip, frame, weight: weight * scale }));
 }
 
 /** Advance the memory to this snapshot and return the pose blend to apply. */

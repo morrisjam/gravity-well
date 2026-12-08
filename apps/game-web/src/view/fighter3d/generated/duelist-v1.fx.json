@@ -16,6 +16,10 @@
         "end": 24
       }
     ],
+    "DU_move_forward": [],
+    "DU_move_back": [],
+    "DU_move_up": [],
+    "DU_move_down": [],
     "DU_launch": [
       {
         "type": "charge",

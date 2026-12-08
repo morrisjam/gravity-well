@@ -100,6 +100,21 @@
       "maxTriangles": 58
     }
   },
+  "move_forward": {
+    "wing.L x leg.L": {
+      "frames": "1-23",
+      "sampledFrames": 12,
+      "maxTriangles": 116
+    },
+    "wing.R x leg.R": {
+      "frames": "1-23",
+      "sampledFrames": 12,
+      "maxTriangles": 58
+    }
+  },
+  "move_back": {},
+  "move_up": {},
+  "move_down": {},
   "helpless": {
     "wing.R x leg.R": {
       "frames": "1-27",

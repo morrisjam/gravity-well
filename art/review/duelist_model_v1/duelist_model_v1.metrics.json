@@ -53,6 +53,30 @@
       "loop": false,
       "notes": "heat blows out of every crack, a flat spin with the wings flared, then a stagger"
     },
+    "move_forward": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "moving toward the opponent: a low dart, wings half open behind"
+    },
+    "move_back": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "pulling away: leaning back, claws raised, wings beating forward to shove it back"
+    },
+    "move_up": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "climbing: stretched, wings flapping down hard"
+    },
+    "move_down": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "dropping: knees tucked, wings held high"
+    },
     "helpless": {
       "frames": 48,
       "fps": 24,

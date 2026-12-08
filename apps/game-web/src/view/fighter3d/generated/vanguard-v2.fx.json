@@ -16,6 +16,10 @@
         "end": 24
       }
     ],
+    "VG_move_forward": [],
+    "VG_move_back": [],
+    "VG_move_up": [],
+    "VG_move_down": [],
     "VG_launch": [
       {
         "type": "charge",

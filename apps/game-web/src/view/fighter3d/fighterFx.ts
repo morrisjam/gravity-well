@@ -579,8 +579,11 @@ export class FighterFx {
   private readonly bladeGlow = glowSprite(0.85);
   private readonly backGlow = glowSprite(0);
   private readonly jet: Jet;
+  private readonly footJets: Jet[];
   /** Eased jet strength (0 off, about 0.3 walking, 1 boosting) and last frame's boost state. */
   private jetLevel = 0;
+  /** How much of the thrust comes from the feet rather than the back (eased). */
+  private feetShare = 0;
   private boosting = false;
   /** Wind streaks left in the air while boosting, which the fighter rushes past. */
   private readonly speedLines: { jet: Jet; at: THREE.Vector3; direction: THREE.Vector3; age: number; life: number; length: number }[] = [];
@@ -620,6 +623,7 @@ export class FighterFx {
     this.footTrails = [new Ribbon(18, 0.34 * size, 0.3, ember), new Ribbon(18, 0.34 * size, 0.3, ember)];
     this.comet = new Ribbon(26, 1.2 * size, 0.5, hot);
     this.jet = new Jet(main);
+    this.footJets = [new Jet(main), new Jet(main)];
     for (let i = 0; i < 8; i += 1) this.speedLines.push({ jet: new Jet(hot), at: new THREE.Vector3(), direction: new THREE.Vector3(), age: 1, life: 1, length: 1 });
     this.shield = energyField(style.guard === 'ember' ? 'ring' : 'disc', main);
     this.ash = style.ash ? new ParticleField(600, 'normal') : null;
@@ -628,7 +632,7 @@ export class FighterFx {
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
     this.group.name = 'fighter-fx';
     for (const sprite of [...this.eyeGlows, this.bladeGlow, this.backGlow]) this.group.add(sprite);
-    this.group.add(this.jet.mesh, ...this.speedLines.map((line) => line.jet.mesh), this.particles.points, this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.comet.mesh, this.shield, this.wall);
+    this.group.add(this.jet.mesh, ...this.footJets.map((jet) => jet.mesh), ...this.speedLines.map((line) => line.jet.mesh), this.particles.points, this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.comet.mesh, this.shield, this.wall);
     for (let i = 0; i < 3; i += 1) {
       const sprite = glowSprite(0);
       sprite.visible = false;
@@ -664,6 +668,7 @@ export class FighterFx {
     for (const trail of this.footTrails) trail.setColour(ember);
     this.comet.setColour(hot);
     this.jet.setColour(main);
+    for (const jet of this.footJets) jet.setColour(main);
     for (const line of this.speedLines) line.jet.setColour(hot);
     for (const flash of this.flashes) (flash.sprite.material as THREE.SpriteMaterial).color.copy(css(hot));
     for (const field of [this.shield, this.wall]) ((field.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Vector3).set(...main);
@@ -853,6 +858,7 @@ export class FighterFx {
     this.comet.clear();
     this.cometTime = 0;
     this.jetLevel = 0;
+    this.feetShare = 0;
     this.boosting = false;
     for (const line of this.speedLines) line.age = line.life;
     for (const flash of this.flashes) flash.age = flash.life;
@@ -943,14 +949,22 @@ export class FighterFx {
       if (Math.random() < 0.6) this.puffAsh(tip, shaft.clone().multiplyScalar(-random(1, 3)).add(jitter(0.6)), random(0.4, 0.7), random(0.5, 0.8));
     }
 
-    // Thrusters: a flame from the body's edge, pointing away from the travel, like a vernier
-    // firing on that side. It idles low while walking and burns long while boosting,
-    // white-hot on a super boost; a boost kicks off with a flash, a ring and a burst, and
-    // leaves wind streaks in the air.
+    // Thrusters fire from where they would push the fighter: the back thruster driving it
+    // forward or down, twin jets from the soles of its feet (swung forward in the retreat
+    // pose, trailing beneath in the climb) pushing it back or up. They idle low while
+    // walking and burn long while boosting, white-hot on a super boost; a boost kicks off
+    // with a flash, a ring and a burst, and leaves wind streaks in the air.
     const { drive } = this;
     const boosting = drive.boost || drive.superBoost;
     const exhaust = drive.direction.lengthSq() > 1e-6 ? drive.direction.clone().normalize().negate() : forward.clone().negate();
-    const back = this.anchor('fx_chest', new THREE.Vector3()).addScaledVector(exhaust, 0.8 * size);
+    const heading = forward.dot(exhaust) * -1;
+    const climb = up.dot(exhaust) * -1;
+    const feetShare = (Math.max(0, -heading) + Math.max(0, climb)) / Math.max(1e-6, Math.abs(heading) + Math.abs(climb));
+    this.feetShare += (feetShare - this.feetShare) * Math.min(1, dt * 12);
+    const soles = [this.anchor('fx_foot_l', new THREE.Vector3()), this.anchor('fx_foot_r', new THREE.Vector3())];
+    const backNozzle = this.anchor('fx_back', new THREE.Vector3());
+    // Kicks, sparks and the glow come from whichever nozzle is doing most of the work.
+    const back = this.feetShare > 0.5 ? soles[0].clone().lerp(soles[1], 0.5) : backNozzle;
     const jetTarget = Math.max(boosting ? 1 : 0.45 * Math.min(1, drive.move), boost, drive.lift);
     this.jetLevel += (jetTarget - this.jetLevel) * Math.min(1, dt * (jetTarget > this.jetLevel ? 30 : 8));
     const power = drive.superBoost ? this.boostScale : 1;
@@ -972,8 +986,14 @@ export class FighterFx {
     this.boosting = boosting;
     const level = this.jetLevel;
     const roar = 0.86 + 0.14 * Math.sin(this.elapsed * 53) * Math.sin(this.elapsed * 29);
-    this.jet.place(back, exhaust, (0.9 + 4.4 * level) * power * roar * size, (0.6 + 0.6 * level) * Math.sqrt(power) * size,
-      0.5 + 0.8 * level, drive.superBoost ? 1 : level * 0.5, this.elapsed, viewPosition);
+    const heat = drive.superBoost ? 1 : level * 0.5;
+    const backShare = 1 - this.feetShare;
+    this.jet.place(backNozzle, exhaust, (0.9 + 4.4 * level) * power * roar * size * backShare, (0.6 + 0.6 * level) * Math.sqrt(power) * size,
+      (0.5 + 0.8 * level) * Math.min(1, backShare * 2), heat, this.elapsed, viewPosition);
+    for (const [i, jet] of this.footJets.entries()) {
+      jet.place(soles[i], exhaust, (0.7 + 3.2 * level) * power * roar * size * this.feetShare, (0.4 + 0.4 * level) * Math.sqrt(power) * size,
+        (0.5 + 0.8 * level) * Math.min(1, this.feetShare * 2), heat, this.elapsed + i * 0.37, viewPosition);
+    }
     if (level > 0.05 && Math.random() < dt * 60 * Math.min(1, level * 1.5)) {
       for (let i = 0; i < Math.max(1, Math.round(level * 4 * power)); i += 1) {
         const plume = exhaust.clone().multiplyScalar(random(8, 16) * (0.5 + level) * power).add(jitter(1.5));
