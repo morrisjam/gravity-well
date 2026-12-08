@@ -3,16 +3,24 @@ import type { StageAtmosphereTokens } from '../stageAtmosphere';
 
 // Lighting shared by every rigged fighter. Fighters use their own cel shader rather than
 // the scene's lights, so the stage steers them through these values: the key light comes
-// from the stage's key direction (kept in front so faces stay lit) and the rim takes the
-// stage's accent colour.
+// from the stage's key direction (kept in front so faces stay lit), the rim takes the
+// stage's accent colour, and the Well light backlights each fighter from the well's core
+// in the core's colour, so fighters stand out against the stage on the side facing it.
 
 const DEFAULT_RIM = new THREE.Color().setRGB(0.10, 0.15, 0.28, THREE.LinearSRGBColorSpace);
+/** The well's core on stages without the vortex: the gravity well disc at the arena centre. */
+const FLAT_WELL_POSITION = new THREE.Vector3(0, 0, -16);
+const VORTEX_WELL_STRENGTH = 1.0;
+const FLAT_WELL_STRENGTH = 0.5;
 
 export const fighterLighting = {
   /** World-space direction toward the key light. */
   keyDirection: new THREE.Vector3(2, 6, 7).normalize(),
   keyColor: new THREE.Color(0xffffff),
   rimColor: DEFAULT_RIM.clone(),
+  /** World-space position of the well's core; the vortex stage moves it to its throat. */
+  wellPosition: FLAT_WELL_POSITION.clone(),
+  wellColor: new THREE.Color(0, 0, 0),
 };
 
 /**
@@ -30,4 +38,8 @@ export function applyStageFighterLighting(tokens: StageAtmosphereTokens): void {
   fighterLighting.keyDirection.copy(key.normalize());
   const accent = new THREE.Color(tokens.ringColor).lerp(new THREE.Color(tokens.backgroundEffectTint), 0.5);
   fighterLighting.rimColor.copy(DEFAULT_RIM).lerp(accent.multiplyScalar(0.45), 0.6);
+  const vortex = tokens.backgroundEffectId === 'vortex_v1';
+  fighterLighting.wellPosition.copy(FLAT_WELL_POSITION);
+  fighterLighting.wellColor.set(tokens.gravityWellEmissive).lerp(new THREE.Color(0xffffff), 0.15)
+    .multiplyScalar(vortex ? VORTEX_WELL_STRENGTH : FLAT_WELL_STRENGTH);
 }

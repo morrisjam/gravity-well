@@ -18,9 +18,11 @@ const UNOUTLINED_ROLES: ReadonlySet<Role> = new Set(['glow', 'energy', 'energy_h
 // Flat emissive strengths, capped where the Blender emission would clip.
 const FLAT_STRENGTH: Partial<Record<Role, number>> = { trim: 1.0, glow: 2.2, eye: 1.8, energy: 2.2, energy_halo: 2.0 };
 // Shadow, mid and lit bands as N.L multipliers; shadows lean cool like the painted sheets.
-const BANDS: ReadonlyArray<readonly [number, number, number]> = [[0.50, 0.56, 0.82], [0.78, 0.82, 0.95], [1, 1, 1]];
+const BANDS: ReadonlyArray<readonly [number, number, number]> = [[0.56, 0.62, 0.86], [0.80, 0.84, 0.96], [1, 1, 1]];
 const BAND_EDGES = [0.125, 0.5];
-const BASE_BRIGHTEN = 1.18;
+const BASE_BRIGHTEN = 1.3;
+// Hard key-light glints, so metal reads as metal at match zoom.
+const SPECULAR: Partial<Record<Role, number>> = { armor: 0.3, armor_dark: 0.22, steel: 0.6, steel_dark: 0.3 };
 export const DEFAULT_OUTLINE_THICKNESS = 0.0035;
 const OUTLINE_COLOR = new THREE.Color('#0a0e1c');
 const EXPOSED_RIM = new THREE.Color().setRGB(0.16, 0.16, 0.18, THREE.LinearSRGBColorSpace);
@@ -123,6 +125,9 @@ const TOON_FRAGMENT = /* glsl */ `
   uniform vec3 uKeyDirection;
   uniform vec3 uKeyColor;
   uniform vec3 uRimColor;
+  uniform vec3 uWellPosition;
+  uniform vec3 uWellColor;
+  uniform float uSpecular;
   uniform vec3 uGlowPosition;
   uniform vec3 uGlowColor;
   uniform float uGlowRange;
@@ -131,8 +136,10 @@ const TOON_FRAGMENT = /* glsl */ `
   varying vec3 vWorldPosition;
   void main() {
     vec3 n = normalize(vWorldNormal);
+    vec3 v = normalize(cameraPosition - vWorldPosition);
     float nDotL = dot(n, uKeyDirection);
     vec3 colour = uColor * uKeyColor * texture2D(uBands, vec2(nDotL * 0.5 + 0.5, 0.5)).rgb;
+    colour += uKeyColor * uSpecular * step(0.95, dot(n, normalize(uKeyDirection + v)));
     // A hard warm band from the energy blade on surfaces facing it.
     vec3 toGlow = uGlowPosition - vWorldPosition;
     float distanceToGlow = length(toGlow);
@@ -141,8 +148,15 @@ const TOON_FRAGMENT = /* glsl */ `
     // Exposed (punishable): the body drains toward a cold grey that reads at any distance.
     float luma = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = mix(colour, vec3(luma) * vec3(0.72, 0.76, 0.86), uExposure * 0.7);
-    float grazing = 1.0 - abs(dot(n, normalize(cameraPosition - vWorldPosition)));
-    colour += uRimColor * step(0.82, grazing);
+    float grazing = 1.0 - abs(dot(n, v));
+    // The Well's backlight, on the side of the silhouette that faces its core on screen.
+    // In front of the core the light rings the whole silhouette, like an eclipse.
+    vec3 toWell = normalize(uWellPosition - vWorldPosition);
+    vec3 across = toWell - dot(toWell, v) * v;
+    float lean = length(across);
+    float facing = mix(1.0, dot(n, across / max(lean, 1e-4)), smoothstep(0.04, 0.25, lean));
+    colour += uWellColor * (1.0 - uExposure * 0.5) * step(0.35, grazing) * step(0.3, facing);
+    colour += uRimColor * step(0.7, grazing);
     gl_FragColor = vec4(colour, 1.0);
     #include <colorspace_fragment>
   }
@@ -180,6 +194,8 @@ export class FighterMaterials {
     uKeyDirection: { value: fighterLighting.keyDirection.clone() },
     uKeyColor: { value: fighterLighting.keyColor.clone() },
     uRimColor: { value: fighterLighting.rimColor.clone() },
+    uWellPosition: { value: fighterLighting.wellPosition.clone() },
+    uWellColor: { value: fighterLighting.wellColor.clone() },
     uGlowPosition: { value: new THREE.Vector3() },
     uGlowColor: { value: new THREE.Color(0, 0, 0) },
     uGlowRange: { value: 3.2 },
@@ -211,7 +227,7 @@ export class FighterMaterials {
       material = new THREE.ShaderMaterial({
         name: materialName,
         defines: this.defines,
-        uniforms: { ...this.shared, uBones: this.bones, uColor: { value: new THREE.Color() } },
+        uniforms: { ...this.shared, uBones: this.bones, uColor: { value: new THREE.Color() }, uSpecular: { value: SPECULAR[role] ?? 0 } },
         vertexShader: TOON_VERTEX,
         fragmentShader: TOON_FRAGMENT,
       });
@@ -244,13 +260,15 @@ export class FighterMaterials {
   }
 
   /**
-   * Per-frame lighting: stage key and rim, a rim flash, the blade's warm light, and
+   * Per-frame lighting: stage key, rim and Well light, a rim flash, the blade's warm light, and
    * `exposure`, which drains the body and rim to a cold grey while the fighter is vulnerable.
    */
   updateLighting(rimFlash: number, flashColour: THREE.Color, glowPosition: THREE.Vector3, glowColour: THREE.Color, glowIntensity: number, exposure = 0): void {
     this.shared.uKeyDirection.value.copy(fighterLighting.keyDirection);
     this.shared.uKeyColor.value.copy(fighterLighting.keyColor);
     this.shared.uRimColor.value.copy(fighterLighting.rimColor).lerp(EXPOSED_RIM, exposure * 0.8).lerp(flashColour, rimFlash * 0.55);
+    this.shared.uWellPosition.value.copy(fighterLighting.wellPosition);
+    this.shared.uWellColor.value.copy(fighterLighting.wellColor);
     this.shared.uGlowPosition.value.copy(glowPosition);
     this.shared.uGlowColor.value.copy(glowColour).multiplyScalar(glowIntensity);
     this.shared.uExposure.value = exposure;

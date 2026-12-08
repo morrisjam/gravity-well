@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RenderSnapshot } from '../sim/types';
 import { ARENA_RADIUS, ARENA_WRAP_RADIUS } from '../sim/constants';
+import { fighterLighting } from './fighter3d/lighting';
 import type { SceneContext, StageVortexRuntime } from './scene';
 import type { StageAtmosphereTokens } from './stageAtmosphere';
 
@@ -480,6 +481,8 @@ class StageVortex implements StageVortexRuntime {
     this.speed = Math.max(0, tokens.backgroundEffectSpeed);
     const funnel = (this.funnel.material as THREE.ShaderMaterial).uniforms;
     funnel.uDepth.value = this.depth;
+    // Fighters are backlit from the white-hot throat.
+    fighterLighting.wellPosition.set(0, 0, funnelZ(R_THROAT, this.depth));
     funnel.uOpacity.value = THREE.MathUtils.clamp(tokens.backgroundEffectOpacity, 0, 2);
     funnel.uCore.value = THREE.MathUtils.clamp(tokens.backgroundEffectCoreOpacity, 0, 2);
     funnel.uSpace.value.set(tokens.sceneBackgroundColor);
