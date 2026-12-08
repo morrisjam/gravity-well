@@ -25,6 +25,19 @@ describe('rigged fighter clip mapping', () => {
     expect(activeEnd.frame).toBe(VANGUARD_SEGMENTS.dunk.active[1]);
   });
 
+  it('holds the rest hover when at rest, and settles into the stance from it slowly', () => {
+    const memory = createClipMemory();
+    const resting = advanceClipMemory(memory, snapshot('idle', 'none', undefined, { atRest: true }), 1, timings);
+    expect(resting.current.clip).toBe('VG_rest');
+    const engaging = advanceClipMemory(memory, snapshot('idle', 'none'), 1.02, timings);
+    expect(engaging.current.clip).toBe('VG_idle');
+    expect(engaging.previous?.clip).toBe('VG_rest');
+    expect(engaging.weight).toBeLessThan(0.1);
+    // A rig without a rest pose keeps its idle.
+    const hollow = poseForState(snapshot('idle', 'none', undefined, { atRest: true }), 0, 1, createClipMemory(), timings, DUELIST_SEGMENTS);
+    expect(hollow.clip).toBe('DU_idle');
+  });
+
   it('continues the attack that led into attack recovery', () => {
     const memory = createClipMemory();
     advanceClipMemory(memory, snapshot('dunk', 'active', 0.01), 1, timings);

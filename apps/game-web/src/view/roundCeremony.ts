@@ -69,6 +69,8 @@ export function roundIntroSnapshot(snapshot: RenderSnapshot, elapsed: number): R
       ...player,
       pos: { x: player.pos.x * (1 + out), y: player.pos.y * (1 + out) },
       boostActive: player.boostActive || share > 0.08,
+      // Upright through the countdown, dropping into the fighting stance at "Engage".
+      atRest: elapsed < ROUND_INTRO_SECONDS,
     };
   };
   return {

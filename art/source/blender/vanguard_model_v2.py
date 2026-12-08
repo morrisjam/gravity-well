@@ -969,7 +969,9 @@ WING_SPREAD_DOWN: Pose = {
     "wing_feather_3": (0.0, 0.0, 25.0),
 }
 
-FLOAT_BASE: Pose = merged(
+# The upright hover he keeps only when completely at rest (James, 2026-12-08: the upright
+# stance made him look wrong in a fight).
+REST_FLOAT: Pose = merged(
     {
         # Hips and chest counter-rotate and the head tilts, so he never stands square.
         "hips": (6.0, 3.0, -1.5),
@@ -990,6 +992,34 @@ FLOAT_BASE: Pose = merged(
         "thigh.R": (8.0, 0.0, -3.0),
         "shin.R": (-26.0, 0.0, 0.0),
         "foot.R": (-42.0, 0.0, 0.0),
+    },
+    WING_CAPE,
+)
+
+# His fighting hover: a floating squat. Knees bent, spread and turned out, the near one
+# tucked higher, hips rolled under him and the chest leaning in over them, guard arm up,
+# lance ready.
+FLOAT_BASE: Pose = merged(
+    {
+        "hips": (14.0, 4.0, -2.0),
+        "spine": (6.0, 0.0, 1.0),
+        "chest": (7.0, -6.0, 1.5),
+        "neck": (-8.0, 3.0, 0.0),
+        "head": (-12.0, 8.0, -3.0),
+        "upper_arm.L": (22.0, 0.0, -12.0),
+        "forearm.L": (55.0, 0.0, 0.0),
+        "hand.L": (5.0, 0.0, 0.0),
+        "upper_arm.R": (14.0, 0.0, 4.0),
+        "forearm.R": (38.0, 0.0, 0.0),
+        "hand.R": (-8.0, 0.0, 0.0),
+        "lance": (-22.0, 0.0, 0.0),
+        "thigh.L": (64.0, 18.0, 30.0),
+        "shin.L": (-98.0, 0.0, 0.0),
+        "foot.L": (-18.0, 0.0, 0.0),
+        "thigh.R": (38.0, -18.0, -30.0),
+        "shin.R": (-74.0, 0.0, 0.0),
+        "foot.R": (-26.0, 0.0, 0.0),
+        "_loc": (0.0, 0.0, -0.03),
     },
     WING_CAPE,
 )
@@ -1314,11 +1344,16 @@ IK_REACH = 0.55
 
 KEY_POSES: Dict[str, Pose] = {
     "rest": {},
+    "rest_float": REST_FLOAT,
     "float": FLOAT_BASE,
     "spread": merged(FLOAT_BASE, WING_SPREAD_OPEN),
     "guard": GUARD,
     "wall": WALL,
     "glide": GLIDE,
+    "move_forward": MOVE_FORWARD,
+    "move_back": MOVE_BACK,
+    "move_up": MOVE_UP,
+    "move_down": MOVE_DOWN,
 }
 
 
@@ -1785,7 +1820,8 @@ def build_clips() -> None:
         }
     )
     S.clips = (
-        Clip("idle", 48, (Key(1, FLOAT_BASE), Key(49, FLOAT_BASE)), loop=True, notes="hover loop, wing draped as a half cape"),
+        Clip("idle", 48, (Key(1, FLOAT_BASE), Key(49, FLOAT_BASE)), loop=True, notes="fighting hover loop: a floating squat, wing draped as a half cape"),
+        Clip("rest", 48, (Key(1, REST_FLOAT), Key(49, REST_FLOAT)), loop=True, notes="upright hover for complete rest (the round's countdown), wing draped as a half cape"),
         Clip(
             "glide",
             48,
@@ -1956,6 +1992,7 @@ def build_clips() -> None:
 #   boost, trail, tumble, shatter, slam, unfurl - movement and reactions
 FX_EVENTS: Dict[str, List[Dict[str, object]]] = {
     "idle": [],
+    "rest": [],
     "glide": [{"type": "trail", "start": 1, "end": 48}],
     "boost": [{"type": "boost", "start": 1, "end": 24}],
     "move_forward": [],

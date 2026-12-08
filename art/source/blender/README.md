@@ -81,7 +81,7 @@ The Duelist source writes the corresponding files under `duelist_sprite_v1*` and
 
 The script bakes these clips into the `.blend`:
 
-- movement and attacks: `idle`, `glide`, `boost`, `launch`, `parry`, `dunk`, `bastion` (the Guard Bastion special);
+- movement and attacks: `idle` (the fighting hover, a floating squat), `rest` (the upright hover kept for the round's countdown), `glide`, `boost`, `launch`, `parry`, `dunk`, `bastion` (the Guard Bastion special);
 - reactions: `break`, `helpless`, `dunked`, `recover`;
 - review: `wing_cycle`.
 

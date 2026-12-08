@@ -1,5 +1,6 @@
 {
   "idle": {},
+  "rest": {},
   "glide": {
     "wing x torso": {
       "frames": "1-47",
@@ -20,35 +21,35 @@
   "move_down": {},
   "parry": {
     "wing x arm.L": {
-      "frames": "3-37",
-      "sampledFrames": 5,
-      "maxTriangles": 280
+      "frames": "3-35",
+      "sampledFrames": 4,
+      "maxTriangles": 284
     }
   },
   "launch": {
     "lance x arm.R": {
       "frames": "1-35",
-      "sampledFrames": 12,
-      "maxTriangles": 88
+      "sampledFrames": 14,
+      "maxTriangles": 130
     }
   },
   "dunk": {
     "lance x arm.R": {
       "frames": "1-47",
       "sampledFrames": 9,
-      "maxTriangles": 124
+      "maxTriangles": 100
     }
   },
   "wing_cycle": {
     "wing x head": {
-      "frames": "11-11",
-      "sampledFrames": 1,
-      "maxTriangles": 26
+      "frames": "11-13",
+      "sampledFrames": 2,
+      "maxTriangles": 20
     },
     "wing x arm.L": {
       "frames": "43-47",
       "sampledFrames": 3,
-      "maxTriangles": 260
+      "maxTriangles": 266
     }
   },
   "bastion": {
@@ -73,8 +74,15 @@
       "maxTriangles": 23
     }
   },
-  "recover": {},
+  "recover": {
+    "wing x head": {
+      "frames": "5-5",
+      "sampledFrames": 1,
+      "maxTriangles": 18
+    }
+  },
   "pose:rest": {},
+  "pose:rest_float": {},
   "pose:float": {},
   "pose:spread": {},
   "pose:guard": {},
@@ -82,6 +90,10 @@
   "pose:glide": {
     "wing x torso": 112
   },
+  "pose:move_forward": {},
+  "pose:move_back": {},
+  "pose:move_up": {},
+  "pose:move_down": {},
   "pose:boost": {
     "lance x arm.R": 35
   },

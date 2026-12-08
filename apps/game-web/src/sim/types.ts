@@ -214,6 +214,11 @@ export interface PlayerRenderSnapshot {
    * into the well after losing the round (src/view/roundCeremony.ts).
    */
   wellFall?: number;
+  /**
+   * Presentation only, never set by the simulation: the fighter is completely at rest (the
+   * round's countdown), so a rig with a rest pose holds it instead of its fighting stance.
+   */
+  atRest?: boolean;
 }
 
 export interface ProjectileRenderSnapshot {

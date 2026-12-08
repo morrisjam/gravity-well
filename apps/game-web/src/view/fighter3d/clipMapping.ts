@@ -11,6 +11,8 @@ export const CLIP_FPS = 24;
 // Short blends keep gameplay reads crisp; attack startups snap in fastest.
 const BLEND_SECONDS = 0.08;
 const ATTACK_BLEND_SECONDS = 0.04;
+// Settling into or out of the rest pose takes its time: a drop into the stance, not a snap.
+const REST_BLEND_SECONDS = 0.3;
 // Matches BREAK_FLASH_SECONDS in the simulation, which drives break.active.
 const BREAK_SECONDS = 0.28;
 // The dunked clip covers the plunge and the recover clip the climb (dunkMotion.ts); both
@@ -22,6 +24,8 @@ type Range = readonly [number, number];
 /** Where each gameplay phase lives in one character's baked clips. */
 export interface ClipSegments {
   idle: { clip: string; frames: number };
+  /** Held instead of `idle` when the fighter is completely at rest; without it, idle plays. */
+  rest?: { clip: string; frames: number };
   boost: { clip: string; frames: number };
   helpless: { clip: string; frames: number };
   launch: { clip: string; startup: Range; active: Range; recovery: Range };
@@ -39,6 +43,7 @@ export interface ClipSegments {
 /** Frame ranges for Vanguard's rig (art/source/blender/vanguard_model_v2.py). */
 export const VANGUARD_SEGMENTS: ClipSegments = {
   idle: { clip: 'VG_idle', frames: 48 },
+  rest: { clip: 'VG_rest', frames: 48 },
   boost: { clip: 'VG_boost', frames: 24 },
   helpless: { clip: 'VG_helpless', frames: 48 },
   launch: { clip: 'VG_launch', startup: [3, 10], active: [10, 14], recovery: [14, 36] },
@@ -149,7 +154,8 @@ export function createClipMemory(seatOffset = 0): ClipMemory {
   };
 }
 
-type FighterSnapshot = Pick<PlayerRenderSnapshot, 'presentationAction' | 'presentationPhase' | 'presentationElapsedSeconds' | 'recovering' | 'recoveryProgress'>;
+type FighterSnapshot = Pick<PlayerRenderSnapshot, 'presentationAction' | 'presentationPhase' | 'presentationElapsedSeconds' | 'recovering' | 'recoveryProgress'>
+  & Partial<Pick<PlayerRenderSnapshot, 'atRest'>>;
 
 function through(range: Range, progress: number): number {
   const t = Math.min(1, Math.max(0, progress));
@@ -210,7 +216,8 @@ export function poseForState(
     default:
       break;
   }
-  return { clip: s.idle.clip, frame: loopFrame(gameTime + memory.seatOffset, s.idle.frames) };
+  const hover = own.atRest && s.rest ? s.rest : s.idle;
+  return { clip: hover.clip, frame: loopFrame(gameTime + memory.seatOffset, hover.frames) };
 }
 
 function attackOf(key: string): ClipMemory['lastAttack'] | undefined {
@@ -272,7 +279,9 @@ export function advanceClipMemory(memory: ClipMemory, own: FighterSnapshot, game
   } else if (memory.current && pose.clip !== memory.current.clip) {
     memory.previous = memory.current;
     memory.switchedAt = gameTime;
-    memory.blendSeconds = attackOf(key) ? ATTACK_BLEND_SECONDS : BLEND_SECONDS;
+    const restChange = segments.rest !== undefined
+      && (pose.clip === segments.rest.clip || memory.current.clip === segments.rest.clip);
+    memory.blendSeconds = attackOf(key) ? ATTACK_BLEND_SECONDS : restChange ? REST_BLEND_SECONDS : BLEND_SECONDS;
   }
   memory.current = pose;
   memory.lastGameTime = gameTime;

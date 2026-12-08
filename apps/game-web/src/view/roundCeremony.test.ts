@@ -37,6 +37,9 @@ describe('round intro', () => {
     expect(landed.players.P2.boostActive).toBe(snapshot.players.P2.boostActive);
     expect(arrivalShare(0)).toBe(1);
     expect(arrivalShare(5)).toBe(0);
+    // At rest through the countdown, in the fighting stance from "Engage".
+    expect(roundIntroSnapshot(snapshot, ROUND_INTRO_SECONDS - 0.1).players.P1.atRest).toBe(true);
+    expect(landed.players.P1.atRest).toBe(false);
   });
 
   test('runs the shown clock up to the round start so animation carries on', () => {

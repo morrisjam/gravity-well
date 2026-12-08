@@ -9,7 +9,13 @@
       "frames": 48,
       "fps": 24,
       "loop": true,
-      "notes": "hover loop, wing draped as a half cape"
+      "notes": "fighting hover loop: a floating squat, wing draped as a half cape"
+    },
+    "rest": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "upright hover for complete rest (the round's countdown), wing draped as a half cape"
     },
     "glide": {
       "frames": 48,
