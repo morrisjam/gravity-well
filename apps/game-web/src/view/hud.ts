@@ -1,6 +1,7 @@
 import type { RenderSnapshot } from '../sim/types';
 import { STATUS_TEXT } from '../sim/constants';
 import { createPilotCards } from './pilotCards';
+import type { RoundIntroCall } from './roundCeremony';
 import { fingerprintCharacterBalanceOverrides, type CharacterBalanceOverrides } from '../sim/characterBalance';
 import type { MatchTelemetrySummary } from '../sim/matchTelemetry';
 import { buildTrainingFrameDataModel } from './trainingFrameData';
@@ -56,6 +57,8 @@ export interface HudController {
   update(snapshot: RenderSnapshot): void;
   /** Round wins and the wins needed for the match; `roundsToWin` 0 hides the round count. */
   setRounds(p1Wins: number, p2Wins: number, roundsToWin: number): void;
+  /** The round-start call (roundCeremony.ts), or null for none. */
+  setRoundCall(call: RoundIntroCall | null): void;
   setTrainingFrameDataVisible(visible: boolean): void;
   setRollbackDiagnosticsVisible(visible: boolean): void;
   setInputHistoryVisible(visible: boolean): void;
@@ -381,6 +384,9 @@ export function createHud(options: {
     },
     setRounds(p1Wins: number, p2Wins: number, roundsToWin: number): void {
       pilotCards.setRounds(p1Wins, p2Wins, roundsToWin);
+    },
+    setRoundCall(call: RoundIntroCall | null): void {
+      pilotCards.setRoundCall(call);
     },
     update(snapshot: RenderSnapshot): void {
       pilotCards.update(snapshot);

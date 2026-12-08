@@ -4541,6 +4541,85 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .gw-face-grain, .gw-face-scan, .gw-pilot.glitch .gw-face-img { animation: none; }
 }
+/* Round-start calls (roundCeremony.ts): the round in wide type, a three-count, then ENGAGE,
+   each count and ENGAGE throwing out a ring like the well's. */
+.gw-round-call {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font: 700 clamp(30px, 3.6vw, 66px) / 1 var(--gw-display);
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 0 0 18px rgba(217, 140, 255, 0.9), 0 0 48px rgba(255, 154, 213, 0.55);
+}
+.gw-round-call::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.5em;
+  height: 1.5em;
+  border: 2px solid rgba(255, 184, 236, 0.85);
+  border-radius: 50%;
+  box-shadow: 0 0 18px rgba(255, 154, 213, 0.6);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.5);
+}
+.gw-round-call[data-kind='count'] {
+  font: 700 clamp(96px, 11vw, 200px) / 1 'Barlow Condensed', var(--gw-display);
+  letter-spacing: 0;
+  text-indent: 0;
+  /* A dark edge keeps the numerals white against the bright throat behind them. */
+  -webkit-text-stroke: 2px rgba(40, 10, 70, 0.55);
+  text-shadow: 0 4px 0 rgba(7, 2, 15, 0.45), 0 0 22px rgba(217, 140, 255, 0.95), 0 0 60px rgba(255, 154, 213, 0.6);
+}
+.gw-round-call[data-kind='round'],
+.gw-round-call[data-kind='engage'] { -webkit-text-stroke: 1px rgba(40, 10, 70, 0.45); }
+.gw-round-call[data-kind='engage'] {
+  font-size: clamp(40px, 5vw, 92px);
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
+  text-shadow: 0 0 20px #ffb8ec, 0 0 60px rgba(255, 120, 200, 0.75);
+}
+.gw-round-call[data-kind='engage']::before { width: 7em; height: 1.8em; }
+.gw-round-call.show[data-kind='round'] { animation: gw-call-round 1.05s ease-out forwards; }
+.gw-round-call.show[data-kind='count'] { animation: gw-call-count 0.55s ease-out forwards; }
+.gw-round-call.show[data-kind='engage'] { animation: gw-call-engage 0.8s ease-out forwards; }
+.gw-round-call.show[data-kind='count']::before { animation: gw-call-ring 0.55s ease-out forwards; }
+.gw-round-call.show[data-kind='engage']::before { animation: gw-call-ring 0.7s ease-out forwards; }
+@keyframes gw-call-round {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); letter-spacing: 0.8em; }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1); letter-spacing: 0.5em; }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
+}
+@keyframes gw-call-count {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+}
+@keyframes gw-call-engage {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  65% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.08); }
+}
+@keyframes gw-call-ring {
+  0% { opacity: 0.9; transform: translate(-50%, -50%) scale(0.5); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw-round-call.show[data-kind] { animation: gw-call-fade 0.55s ease-out forwards; }
+  .gw-round-call.show[data-kind]::before { animation: none; }
+}
+@keyframes gw-call-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 /* The analysis toggle moves to the free top-left corner, off the pilot cards. */
 .analysis-hud-toggle { top: max(16px, var(--gw-safe-area-top)); bottom: auto; right: auto; left: max(16px, var(--gw-safe-area-left)); }
 /* Voice-line captions in the HUD's type, between the pilot cards. */

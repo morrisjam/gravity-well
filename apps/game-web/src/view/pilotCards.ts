@@ -2,6 +2,7 @@ import type { PlayerId, PlayerRenderSnapshot, RenderSnapshot } from '../sim/type
 import { CHARACTER_BY_ID } from '../sim/characters';
 import { DUNK_RECOVERY_FUEL_FRACTION } from '../sim/constants';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './fighter3d/outcomes';
+import type { RoundIntroCall } from './roundCeremony';
 
 // The Event Horizon match HUD: each fighter's portrait in a bottom corner, ringed by its
 // fuel and orbited by its launch breaks, the round count top centre, and a glowing callout
@@ -69,6 +70,8 @@ export interface PilotCards {
   update(snapshot: RenderSnapshot): void;
   /** Round wins and the wins needed; `roundsToWin` 0 hides the round count. */
   setRounds(p1Wins: number, p2Wins: number, roundsToWin: number): void;
+  /** The round-start call (roundCeremony.ts), or null for none. */
+  setRoundCall(call: RoundIntroCall | null): void;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -169,6 +172,8 @@ export function createPilotCards(root: HTMLElement): PilotCards {
   const roundLabel = element('span', 'gw-round-label', round);
   round.insertBefore(roundLabel, roundDots.P2);
   const callout = element('div', 'gw-callout', root);
+  const roundCall = element('div', 'gw-round-call', root);
+  let roundCallKey = '';
   let calloutHideAt = 0;
   let roundsKey = '';
   let previous: Record<PlayerId, OutcomeFrame> | null = null;
@@ -213,6 +218,17 @@ export function createPilotCards(root: HTMLElement): PilotCards {
   }
 
   return {
+    setRoundCall(call: RoundIntroCall | null): void {
+      const key = call ? `${call.kind}:${call.text}` : '';
+      if (key === roundCallKey) return;
+      roundCallKey = key;
+      roundCall.classList.remove('show');
+      if (!call) return;
+      roundCall.textContent = call.text;
+      roundCall.dataset.kind = call.kind;
+      void roundCall.offsetWidth;
+      roundCall.classList.add('show');
+    },
     setRounds(p1Wins: number, p2Wins: number, roundsToWin: number): void {
       const key = `${p1Wins}:${p2Wins}:${roundsToWin}`;
       if (key === roundsKey) return;

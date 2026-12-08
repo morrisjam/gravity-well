@@ -209,6 +209,11 @@ export interface PlayerRenderSnapshot {
   presentationAction: PlayerPresentationAction;
   presentationPhase: PlayerPresentationPhase;
   presentationElapsedSeconds?: number;
+  /**
+   * Presentation only, never set by the simulation: how far (0..1) a fighter has fallen
+   * into the well after losing the round (src/view/roundCeremony.ts).
+   */
+  wellFall?: number;
 }
 
 export interface ProjectileRenderSnapshot {

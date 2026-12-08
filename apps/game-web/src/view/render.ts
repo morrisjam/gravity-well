@@ -41,6 +41,9 @@ import {
 } from './cameraTracking';
 
 const LIVE_PROJECTILE_IDS = new Set<number>();
+/** A fighter lost to the well shrinks by this share by the bottom; sprites also sink this far. */
+const LOST_SHRINK = 0.75;
+const LOST_SPRITE_DEPTH = 60;
 
 function updateWormholeBackdrop(context: SceneContext, snapshot: RenderSnapshot): void {
   const backdrop = context.wormholeBackdrop;
@@ -155,19 +158,25 @@ function updatePlayerMeshes(context: SceneContext, snapshot: RenderSnapshot): vo
   // themselves (riggedFighter.ts).
   const p1Arc = p1.recovering > 0 && !usesRiggedFighter(p1.characterId) ? Math.sin(p1.recoveryProgress * Math.PI) : 0;
   const p2Arc = p2.recovering > 0 && !usesRiggedFighter(p2.characterId) ? Math.sin(p2.recoveryProgress * Math.PI) : 0;
-  const p1Z = -p1Arc * DUNK_RECOVERY_ARC_DEPTH;
-  const p2Z = -p2Arc * DUNK_RECOVERY_ARC_DEPTH;
-  const p1Scale = 1 - p1Arc * (1 - DUNK_RECOVERY_MIN_SCALE);
-  const p2Scale = 1 - p2Arc * (1 - DUNK_RECOVERY_MIN_SCALE);
+  // Lost to the well at the round's end (roundCeremony.ts): shrinking into the throat's
+  // light and gone at the bottom. Rigged fighters also drop and tumble themselves.
+  const p1Lost = p1.wellFall ?? 0;
+  const p2Lost = p2.wellFall ?? 0;
+  const p1Z = -p1Arc * DUNK_RECOVERY_ARC_DEPTH - (usesRiggedFighter(p1.characterId) ? 0 : LOST_SPRITE_DEPTH * p1Lost);
+  const p2Z = -p2Arc * DUNK_RECOVERY_ARC_DEPTH - (usesRiggedFighter(p2.characterId) ? 0 : LOST_SPRITE_DEPTH * p2Lost);
+  const p1Scale = (1 - p1Arc * (1 - DUNK_RECOVERY_MIN_SCALE)) * (1 - LOST_SHRINK * p1Lost * p1Lost);
+  const p2Scale = (1 - p2Arc * (1 - DUNK_RECOVERY_MIN_SCALE)) * (1 - LOST_SHRINK * p2Lost * p2Lost);
 
   const p1Mesh = context.playerMeshes.P1;
   p1Mesh.position.set(p1.pos.x, p1.pos.y, p1Z);
   p1Mesh.scale.setScalar(p1Scale);
+  p1Mesh.visible = p1Lost < 1;
   updateCharacterVisualHandle(context.playerVisuals.P1, p1, p2, snapshot.gameTime, snapshot.winner);
 
   const p2Mesh = context.playerMeshes.P2;
   p2Mesh.position.set(p2.pos.x, p2.pos.y, p2Z);
   p2Mesh.scale.setScalar(p2Scale);
+  p2Mesh.visible = p2Lost < 1;
   updateCharacterVisualHandle(context.playerVisuals.P2, p2, p1, snapshot.gameTime, snapshot.winner);
 }
 

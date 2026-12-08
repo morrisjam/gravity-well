@@ -55,6 +55,10 @@ const DUNKED_TURN = 0.55;
 const DUNKED_TILT = THREE.MathUtils.degToRad(35);
 const DUNKED_SPIN = THREE.MathUtils.degToRad(45);
 const DUNK_DRIVE_TILT = THREE.MathUtils.degToRad(30);
+/** Lost to the well (wellFall): extra depth below the funnel, turns of tumble and tip. */
+const LOST_PLUNGE = 70;
+const LOST_SPIN = THREE.MathUtils.degToRad(540);
+const LOST_TILT = THREE.MathUtils.degToRad(40);
 /** The authored movement loops carry the heading; the procedural sway adds this much give. */
 const SWAY_SHARE = 0.5;
 
@@ -143,16 +147,22 @@ class MatchFighter implements RiggedFighterRuntime {
     // Dunked: driven down into the well back first, turned to the camera, tipped toward
     // its fall and spinning over backward, then righting itself to climb back out.
     const recovery = own.recovering > 0 ? own.recoveryProgress : 0;
-    const fall = dunkedFall(recovery);
-    const plunge = Math.min(DUNK_DEPTH, DUNK_DEPTH_SHARE * fighterWell.surfaceDepth(Math.hypot(own.pos.x, own.pos.y)));
-    rig.root.position.z = -plunge * dunkedDepth(recovery);
+    // Lost to the well at the end of a round (roundCeremony.ts): fully turned and tipped,
+    // tumbling faster as it drops down the funnel past the surface to the throat.
+    const lost = own.wellFall ?? 0;
+    const fall = Math.max(dunkedFall(recovery), Math.min(1, lost * 3));
+    const surface = fighterWell.surfaceDepth(Math.hypot(own.pos.x, own.pos.y));
+    const plunge = Math.min(DUNK_DEPTH, DUNK_DEPTH_SHARE * surface);
+    rig.root.position.z = lost > 0
+      ? -(surface * Math.min(1, lost * 1.6) + LOST_PLUNGE * lost * lost)
+      : -plunge * dunkedDepth(recovery);
     rig.setFacing(shown.facing, 'mirror', shown.yaw * (1 - DUNKED_TURN * fall));
-    rig.setRoll(shown.roll + shown.facing * DUNKED_SPIN * fall);
+    rig.setRoll(shown.roll + shown.facing * (DUNKED_SPIN * fall + LOST_SPIN * lost * lost));
     rig.setHeadTurn(shown.headTurn * (1 - fall));
     const travel = velocity.lengthSq() > 1 ? velocity.clone().normalize() : new THREE.Vector2(-own.pos.x, -own.pos.y).normalize();
     if (fall > 0) {
       // Rotating the back (away from the camera) toward the travel tips it into the fall.
-      rig.setTilt(this.tiltAxis.set(travel.y, -travel.x, 0), DUNKED_TILT * fall);
+      rig.setTilt(this.tiltAxis.set(travel.y, -travel.x, 0), DUNKED_TILT * fall + LOST_TILT * lost);
     } else {
       // The dunker leans its strike down into the well: the thrust toward the opponent
       // turns into the screen.
@@ -167,8 +177,14 @@ class MatchFighter implements RiggedFighterRuntime {
     const rise = (intent.x * rig.up.x + intent.y * rig.up.y) * shown.steady;
     rig.setMoveLayers(moveLayers(this.segments, along, rise, own.boostActive || own.superBoost > 0, gameTime, this.memory.seatOffset));
     rig.setSway(along * SWAY_SHARE, rise * SWAY_SHARE);
+    // Idle life: full while hovering or moving under its own power, a trace through moves
+    // and hits so the authored poses keep their shape. P2 runs on an offset clock so the
+    // two never breathe in step.
+    rig.setDrift(free ? 1 : DRIFT_IN_MOVES, gameTime + (this.playerId === 'P2' ? P2_DRIFT_OFFSET_SECONDS : 0));
     this.poseWithHitStop(blend, gameTime);
     const { drive } = rig.fx;
+    // Gone into the throat: its glows and trails go with it.
+    rig.fx.setVisible(lost < 1);
     drive.lift = dunkedClimb(recovery);
     // Climbing out of the well, the thrusters fire from the feet, down into it.
     if (drive.lift > 0) drive.direction.set(rig.up.x * 0.6, rig.up.y * 0.6, 0.8);
@@ -177,10 +193,6 @@ class MatchFighter implements RiggedFighterRuntime {
     drive.boost = own.boostActive;
     drive.superBoost = own.superBoost > 0;
     rig.fx.boostScale = own.superBoost > 0 ? 1.7 : 1;
-    // Idle life: full while hovering or moving under its own power, a trace through moves
-    // and hits so the authored poses keep their shape. P2 runs on an offset clock so the
-    // two never breathe in step.
-    rig.setDrift(free ? 1 : DRIFT_IN_MOVES, gameTime + (this.playerId === 'P2' ? P2_DRIFT_OFFSET_SECONDS : 0));
     const viewScale = THREE.MathUtils.clamp(fighterView.distance / VIEW_DISTANCE, 1, MAX_VIEW_SCALE);
     rig.setViewScale(viewScale);
     // Effects already grow with the view scale; tells take whatever extra they need.

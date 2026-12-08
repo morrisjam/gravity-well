@@ -726,6 +726,8 @@ async function openLocalMatch(
   }
   await page.getByRole('button', { name: 'Start Local Match', exact: true }).click();
   await page.locator('.start-menu').waitFor({ state: 'hidden', timeout: timeoutMs });
+  // Local rounds open with a countdown (src/view/roundCeremony.ts); wait for control.
+  await page.waitForFunction(() => !document.querySelector('[data-round-intro]'), undefined, { timeout: timeoutMs });
 }
 
 function readSeedFromMatchInfo(value: string): number {

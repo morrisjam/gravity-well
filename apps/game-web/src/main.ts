@@ -260,6 +260,15 @@ import {
 } from './view/lazyUiControllers';
 import { cleanupRender, renderFrame, renderMenuBackdrop } from './view/render';
 import {
+  ROUND_FINISH_SECONDS,
+  ROUND_INTRO_SECONDS,
+  ROUND_INTRO_TOTAL_SECONDS,
+  roundCallLabel,
+  roundFinishSnapshot,
+  roundIntroCall,
+  roundIntroSnapshot,
+} from './view/roundCeremony';
+import {
   applyStageAtmospherePreset,
   createScene,
   resizeScene,
@@ -711,6 +720,13 @@ let startupMenuGuardArmed = true;
 let p1RoundWins = 0;
 let p2RoundWins = 0;
 let roundTransitionRemaining = 0;
+/** Seconds into the round-start ceremony (roundCeremony.ts); infinite when there is none. */
+let roundIntroElapsed = Number.POSITIVE_INFINITY;
+/**
+ * The loser's fall into the well after the winning dunk (roundCeremony.ts): it holds the
+ * round until the fall ends, then hands the result on, and stays shown until the next round.
+ */
+let roundFinish: { winner: PlayerId; elapsed: number; handedOn: boolean } | null = null;
 let offlineRoundIndex = 0;
 let simulationFrame = 0;
 let liveAiRoundReplayRecorder: LocalRoundReplayRecorder | null = null;
@@ -4303,7 +4319,8 @@ function resetRoundState(options: { advanceOfflineRound?: boolean } = {}): void 
   hud.updateRollbackDiagnostics(showDebugDiagnostics && rollbackSession ? getRollbackDiagnosticsView(rollbackSession) : null);
   hud.updateInputHistory(null);
   hud.updateMatchTelemetry(shouldShowLiveMatchTelemetry() ? matchTelemetry.toSummary() : null);
-  const roundStartCallout = voiceCalloutSystem.trigger({
+  // The round-start ceremony calls the round itself; the voice line covers rounds without it.
+  const roundStartCallout = playsRoundCeremony() ? null : voiceCalloutSystem.trigger({
     playerId: 'P1',
     characterId: state.players.P1.characterId,
     event: 'round_start',
@@ -4323,6 +4340,23 @@ function resetRoundState(options: { advanceOfflineRound?: boolean } = {}): void 
     trainingTelemetry.startRound(state);
   }
   recordRuntimeDiagnosticEvent('round_started', 0);
+  roundIntroElapsed = playsRoundCeremony() ? 0 : Number.POSITIVE_INFINITY;
+  roundFinish = null;
+  // Set now, not on the next frame, so anything waiting for control sees the hold at once.
+  if (roundIntroElapsed < ROUND_INTRO_SECONDS) hudRoot.dataset.roundIntro = 'holding';
+}
+
+/**
+ * Local rounds open and close with the ceremony; training and the Balance Sparring lab go
+ * straight in and out, and online rounds keep their peers' shared timing.
+ */
+function playsRoundCeremony(): boolean {
+  return onlineMatchContext === null && selectedMode !== 'training' && selectedMode !== 'balance_sparring';
+}
+
+function currentRoundsToWin(): number {
+  if (selectedMode === 'endless' || selectedMode === 'training') return 0;
+  return selectedMode === 'arcade' && arcadeRun ? arcadeRun.rules.roundsToWin : 2;
 }
 
 function beginMode(
@@ -6815,13 +6849,27 @@ function tick(nowMs: number): void {
     ? elapsedSeconds * localRankedRootSmokeConfig.simulationRate
     : elapsedSeconds;
   if (onlineMatchContext || rollbackSession) combatReadabilityTracker.reset();
-  if (!pauseMenu.isPaused() && appPhase === 'playing' && !onlineSimulationPaused) {
+  // The round-start ceremony holds the simulation at its starting state until ENGAGE.
+  if (!pauseMenu.isPaused() && appPhase === 'playing' && roundIntroElapsed < ROUND_INTRO_TOTAL_SECONDS) {
+    roundIntroElapsed += elapsedSeconds;
+  }
+  const roundIntroHolding = appPhase === 'playing' && roundIntroElapsed < ROUND_INTRO_SECONDS;
+  // After the winning dunk the loser falls into the well before the result is shown.
+  if (roundFinish && !pauseMenu.isPaused()) {
+    roundFinish.elapsed += elapsedSeconds;
+    if (!roundFinish.handedOn && appPhase === 'playing' && roundFinish.elapsed >= ROUND_FINISH_SECONDS) {
+      roundFinish.handedOn = true;
+      onRoundWin(roundFinish.winner);
+    }
+  }
+  const roundCeremonyHolding = roundIntroHolding || (appPhase === 'playing' && roundFinish !== null);
+  if (!pauseMenu.isPaused() && appPhase === 'playing' && !onlineSimulationPaused && !roundCeremonyHolding) {
     accumulator = Math.min(accumulator + simulationElapsedSeconds, maxAccumulatedTime);
   } else {
     accumulator = 0;
   }
 
-  if (!pauseMenu.isPaused() && appPhase === 'playing' && !onlineSimulationPaused) {
+  if (!pauseMenu.isPaused() && appPhase === 'playing' && !onlineSimulationPaused && !roundCeremonyHolding) {
     while (accumulator >= fixedDt) {
       if (onlineMatchContext && !canAdvanceOnlineSimulation(
         simulationFrame, onlineMatchContext.inputPump.getMutuallyConfirmedThrough(),
@@ -7086,7 +7134,8 @@ function tick(nowMs: number): void {
     }
 
     if (state.winner && !pauseMenu.isPaused()) {
-      onRoundWin(state.winner);
+      if (!playsRoundCeremony()) onRoundWin(state.winner);
+      else roundFinish ??= { winner: state.winner, elapsed: 0, handedOn: false };
     }
   }
 
@@ -7173,7 +7222,11 @@ function tick(nowMs: number): void {
   if (appPhase === 'home') {
     renderMenuBackdrop(sceneContext, snapshot, nowSeconds, getMenuBackdropFocus());
   } else {
-    renderFrame(sceneContext, snapshot);
+    const finishShown = roundFinish
+      && (appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over');
+    renderFrame(sceneContext, finishShown
+      ? roundFinishSnapshot(snapshot, roundFinish!.elapsed, roundFinish!.winner)
+      : roundIntroHolding ? roundIntroSnapshot(snapshot, roundIntroElapsed) : snapshot);
   }
   const memoryDiagnostics = debugHudEnabled
     ? getRuntimeMemoryDiagnosticsView(snapshot)
@@ -7197,9 +7250,13 @@ function tick(nowMs: number): void {
   hud.updateMatchTelemetry(showMatchTelemetry ? matchTelemetry.toSummary() : null);
   const waitingForPeerInput = appPhase === 'playing' && onlineMatchContext
     && !canAdvanceOnlineSimulation(simulationFrame, onlineMatchContext.inputPump.getMutuallyConfirmedThrough());
-  hud.setRounds(p1RoundWins, p2RoundWins, selectedMode === 'endless' || selectedMode === 'training'
-    ? 0
-    : selectedMode === 'arcade' && arcadeRun ? arcadeRun.rules.roundsToWin : 2);
+  hud.setRounds(p1RoundWins, p2RoundWins, currentRoundsToWin());
+  hud.setRoundCall(appPhase === 'playing'
+    ? roundIntroCall(roundIntroElapsed, roundCallLabel(p1RoundWins, p2RoundWins, currentRoundsToWin()))
+    : null);
+  // Lets tests wait for control: present only while the ceremony holds the round.
+  if (roundIntroHolding) hudRoot.dataset.roundIntro = 'holding';
+  else delete hudRoot.dataset.roundIntro;
   hud.update(waitingForPeerInput
     ? { ...snapshot, statusText: 'Waiting for peer inputs. Simulation paused; connection recovery remains active.' }
     : snapshot);
