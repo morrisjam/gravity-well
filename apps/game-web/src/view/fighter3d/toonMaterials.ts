@@ -109,8 +109,10 @@ const FLAT_VERTEX = /* glsl */ `
 const FLAT_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
   uniform float uOpacity;
+  uniform float uExposure;
   void main() {
-    gl_FragColor = vec4(uColor, uOpacity);
+    // Exposed fighters' trim and glows dim along with the drained body.
+    gl_FragColor = vec4(uColor * (1.0 - uExposure * 0.55), uOpacity);
     #include <colorspace_fragment>
   }
 `;
@@ -124,6 +126,7 @@ const TOON_FRAGMENT = /* glsl */ `
   uniform vec3 uGlowPosition;
   uniform vec3 uGlowColor;
   uniform float uGlowRange;
+  uniform float uExposure;
   varying vec3 vWorldNormal;
   varying vec3 vWorldPosition;
   void main() {
@@ -135,6 +138,9 @@ const TOON_FRAGMENT = /* glsl */ `
     float distanceToGlow = length(toGlow);
     float reach = clamp(1.0 - distanceToGlow / uGlowRange, 0.0, 1.0);
     colour += uColor * uGlowColor * step(0.35, dot(n, toGlow / max(distanceToGlow, 1e-4))) * reach * reach;
+    // Exposed (punishable): the body drains toward a cold grey that reads at any distance.
+    float luma = dot(colour, vec3(0.299, 0.587, 0.114));
+    colour = mix(colour, vec3(luma) * vec3(0.72, 0.76, 0.86), uExposure * 0.7);
     float grazing = 1.0 - abs(dot(n, normalize(cameraPosition - vWorldPosition)));
     colour += uRimColor * step(0.82, grazing);
     gl_FragColor = vec4(colour, 1.0);
@@ -177,6 +183,7 @@ export class FighterMaterials {
     uGlowPosition: { value: new THREE.Vector3() },
     uGlowColor: { value: new THREE.Color(0, 0, 0) },
     uGlowRange: { value: 3.2 },
+    uExposure: { value: 0 },
   };
 
   /** `boneMatrices` is the fighter's skinning palette, updated in place every pose. */
@@ -213,7 +220,7 @@ export class FighterMaterials {
       material = new THREE.ShaderMaterial({
         name: materialName,
         defines: this.defines,
-        uniforms: { uBones: this.bones, uColor: { value: new THREE.Color() }, uOpacity: { value: halo ? 0.35 : 1 } },
+        uniforms: { uBones: this.bones, uColor: { value: new THREE.Color() }, uOpacity: { value: halo ? 0.35 : 1 }, uExposure: this.shared.uExposure },
         vertexShader: FLAT_VERTEX,
         fragmentShader: FLAT_FRAGMENT,
         transparent: halo,
@@ -238,7 +245,7 @@ export class FighterMaterials {
 
   /**
    * Per-frame lighting: stage key and rim, a rim flash, the blade's warm light, and
-   * `exposure`, which drains the rim to a cold grey while the fighter is vulnerable.
+   * `exposure`, which drains the body and rim to a cold grey while the fighter is vulnerable.
    */
   updateLighting(rimFlash: number, flashColour: THREE.Color, glowPosition: THREE.Vector3, glowColour: THREE.Color, glowIntensity: number, exposure = 0): void {
     this.shared.uKeyDirection.value.copy(fighterLighting.keyDirection);
@@ -246,6 +253,7 @@ export class FighterMaterials {
     this.shared.uRimColor.value.copy(fighterLighting.rimColor).lerp(EXPOSED_RIM, exposure * 0.8).lerp(flashColour, rimFlash * 0.55);
     this.shared.uGlowPosition.value.copy(glowPosition);
     this.shared.uGlowColor.value.copy(glowColour).multiplyScalar(glowIntensity);
+    this.shared.uExposure.value = exposure;
   }
 
   setOutlineThickness(thickness: number): void {

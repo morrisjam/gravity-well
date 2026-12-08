@@ -15,6 +15,14 @@ export const fighterLighting = {
   rimColor: DEFAULT_RIM.clone(),
 };
 
+/**
+ * The match camera, as fighters see it: its distance sets how far effects scale up so
+ * gameplay tells keep a readable size when the camera pulls out.
+ */
+export const fighterView = {
+  distance: 60,
+};
+
 export function applyStageFighterLighting(tokens: StageAtmosphereTokens): void {
   fighterLighting.keyColor.set(0xffffff).lerp(new THREE.Color(tokens.keyLightColor), 0.35);
   const key = new THREE.Vector3(tokens.keyLightPositionX, tokens.keyLightPositionY, tokens.keyLightPositionZ);

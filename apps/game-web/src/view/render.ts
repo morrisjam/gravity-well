@@ -9,10 +9,12 @@ import {
   createCharacterVisualHandle,
   disposeCharacterVisualNode,
   getCharacterVisualKey,
+  getCharacterVisualShake,
   updateCharacterVisualHandle,
 } from './characterVisual';
 import { extractCombatVfxEvents } from './vfx/events';
 import { usesRiggedFighter } from './fighter3d/preferences';
+import { fighterView } from './fighter3d/lighting';
 import {
   clearCombatVfxRuntime,
   disposeCombatVfxRuntime,
@@ -158,12 +160,12 @@ function updatePlayerMeshes(context: SceneContext, snapshot: RenderSnapshot): vo
   const p1Mesh = context.playerMeshes.P1;
   p1Mesh.position.set(p1.pos.x, p1.pos.y, p1Z);
   p1Mesh.scale.setScalar(p1Scale);
-  updateCharacterVisualHandle(context.playerVisuals.P1, p1, p2, snapshot.gameTime);
+  updateCharacterVisualHandle(context.playerVisuals.P1, p1, p2, snapshot.gameTime, snapshot.winner);
 
   const p2Mesh = context.playerMeshes.P2;
   p2Mesh.position.set(p2.pos.x, p2.pos.y, p2Z);
   p2Mesh.scale.setScalar(p2Scale);
-  updateCharacterVisualHandle(context.playerVisuals.P2, p2, p1, snapshot.gameTime);
+  updateCharacterVisualHandle(context.playerVisuals.P2, p2, p1, snapshot.gameTime, snapshot.winner);
 }
 
 function setIndicatorState(
@@ -304,6 +306,8 @@ function updateProjectileMeshes(context: SceneContext, snapshot: RenderSnapshot)
 // Prefer close combat framing, but let the containment fit pull back as far
 // as necessary for both fighters and the current viewport.
 const NEUTRAL_CAMERA_MIN_Z = 52;
+/** Impact shake at full strength, as a fraction of the camera's distance. */
+const IMPACT_SHAKE_SCALE = 0.012;
 export type CombatCameraContext = Pick<SceneContext,
   'camera' | 'cameraTarget' | 'lookAtTarget' | 'cameraPlayerTracks' | 'launchCameraActive'
   | 'cameraZoomState' | 'cameraRenderedPitchDegrees' | 'cameraPitchDegrees'
@@ -386,12 +390,33 @@ export function updateCamera(context: CombatCameraContext, snapshot: RenderSnaps
   context.cameraTarget.set(context.lookAtTarget.x,
     context.lookAtTarget.y - Math.sin(pitch) * distance, Math.cos(pitch) * distance);
   context.camera.position.copy(context.cameraTarget);
+  fighterView.distance = distance;
   const far = Math.max(500, distance + 400);
   if (context.camera.far !== far) {
     context.camera.far = far;
     context.camera.updateProjectionMatrix();
   }
   context.camera.lookAt(context.lookAtTarget);
+}
+
+const shakeOffset = new THREE.Vector3();
+const shakeLookAt = new THREE.Vector3();
+
+/**
+ * Rigged fighters' impacts shake the camera. The wobble is a function of game time, not
+ * random, so replays and rewinds shake the same way.
+ */
+function applyImpactShake(context: SceneContext, gameTime: number): void {
+  const shake = Math.max(getCharacterVisualShake(context.playerVisuals.P1), getCharacterVisualShake(context.playerVisuals.P2));
+  if (shake <= 0) return;
+  const amount = shake * shake * context.camera.position.distanceTo(context.lookAtTarget) * IMPACT_SHAKE_SCALE;
+  shakeOffset.set(
+    Math.sin(gameTime * 71.3) * Math.sin(gameTime * 23.9),
+    Math.sin(gameTime * 63.1 + 1.7) * Math.sin(gameTime * 29.3),
+    0,
+  ).multiplyScalar(amount);
+  context.camera.position.add(shakeOffset);
+  context.camera.lookAt(shakeLookAt.copy(context.lookAtTarget).addScaledVector(shakeOffset, 0.5));
 }
 
 export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): void {
@@ -438,6 +463,7 @@ export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): vo
   updateProjectileMeshes(context, snapshot);
   updateWormholeBackdrop(context, snapshot);
   updateCamera(context, snapshot, cameraDelta, resetCamera);
+  applyImpactShake(context, snapshot.gameTime);
 
   context.renderer.render(context.scene, context.camera);
 }

@@ -3,7 +3,7 @@ import { FighterFx, type FxTimeline } from './fighterFx';
 import { FighterMaterials, isOutlined } from './toonMaterials';
 import type { FighterPalette } from './palettes';
 import { CLIP_FPS, type ClipFrame } from './clipMapping';
-import { parseFighterGlb, type FighterClipData, type FighterGlbData, type FighterTrackData, type TrackPath } from './fighterGlb';
+import { mergePrimitivesByMaterial, parseFighterGlb, type FighterClipData, type FighterGlbData, type FighterTrackData, type TrackPath } from './fighterGlb';
 import vanguardModelUrl from './generated/vanguard-v2.glb?url';
 import vanguardCuesUrl from './generated/vanguard-v2.fx.json?url';
 
@@ -17,6 +17,8 @@ const FX_SIZE = FIGHTER_MODEL_SCALE / 3.1;
 const FEET_OFFSET_Y = -0.3;
 /** Fighters roll about their middle (in model metres above the feet), not their feet. */
 const AIM_PIVOT_METRES = 1.0;
+/** World height of the body's centre above the fighter's position. */
+export const FIGHTER_CENTRE_HEIGHT = AIM_PIVOT_METRES * FIGHTER_MODEL_SCALE + FEET_OFFSET_Y;
 /** Head turns split between the neck and head, and stop where a neck would. */
 const LOOK_BONES: ReadonlyArray<readonly [string, number]> = [['neck', 0.4], ['head', 0.6]];
 export const HEAD_TURN_LIMIT = THREE.MathUtils.degToRad(50);
@@ -48,6 +50,7 @@ export function loadFighterAsset(characterId: string): Promise<FighterAsset> {
       fetch(urls.cues).then((response) => response.json() as Promise<FxTimeline>),
     ]).then(([buffer, timeline]) => {
       const data = parseFighterGlb(buffer);
+      data.primitives = mergePrimitivesByMaterial(data);
       const trackIndex = new Map<string, Map<number, FighterTrackData>>();
       for (const clip of data.clips.values()) {
         trackIndex.set(clip.name, new Map(clip.tracks.map((track) => [track.node * 3 + PATH_INDEX[track.path], track])));
@@ -151,10 +154,9 @@ export class FighterRig {
         this.nodes[primitive.node].add(shell);
       }
     }
-    const pivot = AIM_PIVOT_METRES * FIGHTER_MODEL_SCALE + FEET_OFFSET_Y;
     this.facingGroup.add(this.model);
-    this.facingGroup.position.y = -pivot;
-    this.aimGroup.position.y = pivot;
+    this.facingGroup.position.y = -FIGHTER_CENTRE_HEIGHT;
+    this.aimGroup.position.y = FIGHTER_CENTRE_HEIGHT;
     this.aimGroup.add(this.facingGroup);
     this.root.add(this.aimGroup);
     this.fx = new FighterFx(this.model, asset.timeline, palette, FX_SIZE);
@@ -177,6 +179,11 @@ export class FighterRig {
       this.root.worldToLocal(butt.getWorldPosition(buttAt));
       this.thrustAngles.set(clip, Math.atan2(tipAt.y - buttAt.y, tipAt.x - buttAt.x));
     }
+  }
+
+  /** World position of the body's centre, the point the fighter rolls about. */
+  centre(target: THREE.Vector3): THREE.Vector3 {
+    return this.aimGroup.getWorldPosition(target);
   }
 
   /** The lance's thrust angle for an attack clip, or undefined for any other clip. */

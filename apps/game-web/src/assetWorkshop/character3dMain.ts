@@ -5,6 +5,7 @@ import { DEFAULT_ASSET_MANIFEST } from '../view/assets/defaultManifest';
 import { cleanupRender } from '../view/render';
 import { ONLINE_ALPHA_STAGE_ATMOSPHERE_ID, STAGE_ATMOSPHERE_OPTIONS } from '../view/stageAtmosphere';
 import { FighterAim } from '../view/fighter3d/aim';
+import type { FighterOutcome } from '../view/fighter3d/outcomes';
 import { FighterRig, loadFighterAsset, type FacingMode } from '../view/fighter3d/fighterRig';
 import { CLIP_FPS, type ClipFrame } from '../view/fighter3d/clipMapping';
 import { DEFAULT_OUTLINE_THICKNESS } from '../view/fighter3d/toonMaterials';
@@ -24,6 +25,7 @@ const speedValue = document.querySelector<HTMLOutputElement>('#speedValue')!;
 const opponentSelect = document.querySelector<HTMLSelectElement>('#opponent')!;
 const height = document.querySelector<HTMLInputElement>('#height')!;
 const effectsSelect = document.querySelector<HTMLSelectElement>('#effects')!;
+const outcomeSelect = document.querySelector<HTMLSelectElement>('#outcome')!;
 const paletteSelects = [document.querySelector<HTMLSelectElement>('#paletteP1')!, document.querySelector<HTMLSelectElement>('#paletteP2')!];
 const stagePreset = document.querySelector<HTMLSelectElement>('#stagePreset')!;
 const tilt = document.querySelector<HTMLInputElement>('#tilt')!;
@@ -184,6 +186,19 @@ async function start(): Promise<void> {
     if (mode !== 'none') fighters[1].mode = mode as FacingMode;
   };
   const applyClip = (): void => { for (const fighter of fighters) play(fighter, clipSelect.value); };
+  // P1 fires the chosen outcome and P2 its other side, as a match would.
+  const counterpart: Record<string, FighterOutcome | null> = {
+    launch_hit: 'launched', clash: 'clash', dunk_hit: 'dunked', launch_break: null, parried: 'got_parried', round_won: 'round_lost',
+  };
+  outcomeSelect.addEventListener('change', () => {
+    const kind = outcomeSelect.value as FighterOutcome;
+    outcomeSelect.value = '';
+    if (!kind) return;
+    const [p1, p2] = fighters.map((fighter) => fighter.rig.centre(new THREE.Vector3()));
+    fighters[0].rig.fx.outcome(kind, p1, p2);
+    const other = counterpart[kind];
+    if (other && fighters[1].rig.root.visible) fighters[1].rig.fx.outcome(other, p2, p1);
+  });
   applyOpponent();
   opponentSelect.addEventListener('change', applyOpponent);
   clipSelect.addEventListener('change', applyClip);

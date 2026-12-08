@@ -201,3 +201,71 @@ export function parseFighterGlb(buffer: ArrayBuffer): FighterGlbData {
 
   return { nodes, roots, joints: skin.joints, inverseBind, primitives, clips };
 }
+
+const MERGED_ATTRIBUTES = ['position', 'normal', 'aJoints', 'aWeights'] as const;
+const ONE = new THREE.Vector3(1, 1, 1);
+
+function isIdentity(node: FighterNodeData): boolean {
+  return node.translation.lengthSq() < 1e-12 && Math.abs(node.rotation.w) > 1 - 1e-9 && node.scale.distanceToSquared(ONE) < 1e-12;
+}
+
+/**
+ * Merge skinned primitives that share a material into one geometry each. They share one
+ * skinning space (sibling nodes under the armature with no transform of their own), so
+ * this only cuts draw calls; anything that doesn't fit stays as it was.
+ */
+export function mergePrimitivesByMaterial(data: FighterGlbData): FighterPrimitiveData[] {
+  const first = data.primitives[0];
+  if (!first) return data.primitives;
+  const parent = data.nodes[first.node].parent;
+  const mergeable = (primitive: FighterPrimitiveData): boolean => {
+    const node = data.nodes[primitive.node];
+    return node.parent === parent && isIdentity(node) && primitive.geometry.index !== null
+      && MERGED_ATTRIBUTES.every((name) => primitive.geometry.getAttribute(name) !== undefined);
+  };
+  const groups = new Map<string, FighterPrimitiveData[]>();
+  const kept: FighterPrimitiveData[] = [];
+  for (const primitive of data.primitives) {
+    if (!mergeable(primitive)) {
+      kept.push(primitive);
+      continue;
+    }
+    const group = groups.get(primitive.material) ?? [];
+    group.push(primitive);
+    groups.set(primitive.material, group);
+  }
+  for (const [material, group] of groups) {
+    if (group.length === 1) {
+      kept.push(group[0]);
+      continue;
+    }
+    const geometry = new THREE.BufferGeometry();
+    for (const name of MERGED_ATTRIBUTES) {
+      const itemSize = group[0].geometry.getAttribute(name).itemSize;
+      const total = group.reduce((sum, primitive) => sum + primitive.geometry.getAttribute(name).count, 0);
+      const merged = new Float32Array(total * itemSize);
+      let offset = 0;
+      for (const primitive of group) {
+        const source = primitive.geometry.getAttribute(name).array as Float32Array;
+        merged.set(source, offset);
+        offset += source.length;
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(merged, itemSize));
+    }
+    const vertexCount = geometry.getAttribute('position').count;
+    const indexCount = group.reduce((sum, primitive) => sum + primitive.geometry.index!.count, 0);
+    const indices = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+    let indexOffset = 0;
+    let vertexOffset = 0;
+    for (const primitive of group) {
+      const source = primitive.geometry.index!.array;
+      for (let i = 0; i < source.length; i += 1) indices[indexOffset + i] = source[i] + vertexOffset;
+      indexOffset += source.length;
+      vertexOffset += primitive.geometry.getAttribute('position').count;
+      primitive.geometry.dispose();
+    }
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    kept.push({ node: group[0].node, material, geometry });
+  }
+  return kept;
+}

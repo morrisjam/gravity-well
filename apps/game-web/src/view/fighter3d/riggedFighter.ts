@@ -3,8 +3,10 @@ import type { PlayerId, PlayerRenderSnapshot } from '../../sim/types';
 import type { CharacterId } from '../../sim/characters';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import { FighterAim } from './aim';
-import { advanceClipMemory, createClipMemory, phaseTimingsFromMoves, type PhaseTimings } from './clipMapping';
-import { FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
+import { advanceClipMemory, createClipMemory, phaseTimingsFromMoves, type ClipFrame, type PhaseTimings } from './clipMapping';
+import { FIGHTER_CENTRE_HEIGHT, FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
+import { fighterView } from './lighting';
+import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './outcomes';
 import { resolveFighterPalette, type FighterPalette } from './palettes';
 
 // Match runtime for one rigged fighter, driven purely by render snapshots so rollback
@@ -12,11 +14,35 @@ import { resolveFighterPalette, type FighterPalette } from './palettes';
 
 /** Seconds to stagger P2's idle so a mirror match doesn't move in lockstep. */
 const P2_IDLE_OFFSET = 0.13;
+/**
+ * Presentation hit-stop per outcome, in seconds: both fighters' poses hold and sparks slow
+ * for a beat so the hit lands. The simulation never pauses.
+ */
+const HIT_STOP: Partial<Record<FighterOutcome, number>> = {
+  launch_hit: 0.09, launched: 0.09, clash: 0.07, dunk_hit: 0.12, dunked: 0.12,
+  parried: 0.08, got_parried: 0.08, launch_break: 0.05, round_won: 0.32, round_lost: 0.32,
+};
+/** Sparks run at this share of speed during hit-stop. */
+const HIT_STOP_TIME_SCALE = 0.2;
+/** Seconds to blend from a held pose back into the live animation. */
+const THAW_SECONDS = 0.06;
+/** Camera distance at which effects are drawn at their authored size, and the most they grow. */
+const READ_DISTANCE = 60;
+const MAX_READ_SCALE = 2.2;
+/** Faster than this between frames is a wrap or a rewind, not movement. */
+const MAX_PLAUSIBLE_SPEED = 220;
 
 export interface RiggedFighterRuntime {
   readonly node: THREE.Object3D;
-  update(outer: THREE.Object3D, own: PlayerRenderSnapshot, opponent: PlayerRenderSnapshot, gameTime: number): void;
+  /** Camera shake this fighter's impacts ask for, 0..1. */
+  readonly shake: number;
+  update(outer: THREE.Object3D, own: PlayerRenderSnapshot, opponent: PlayerRenderSnapshot, gameTime: number, winner: PlayerId | null): void;
   dispose(): void;
+}
+
+function outcomeFields(player: PlayerRenderSnapshot): OutcomeFrame['own'] {
+  const { launchFlash, breakFlash, helpless, recovering, parry, presentationAction } = player;
+  return { launchFlash, breakFlash, helpless, recovering, parry, presentationAction };
 }
 
 export async function createRiggedFighter(characterId: CharacterId, playerId: PlayerId, paletteIndex: number): Promise<RiggedFighterRuntime> {
@@ -32,8 +58,17 @@ class MatchFighter implements RiggedFighterRuntime {
   private readonly glowColour: THREE.Color;
   private readonly aim: FighterAim;
   private lastGameTime: number | null = null;
+  private previous: OutcomeFrame | null = null;
+  /** Hit-stop: the pose held until `until`, then thawed back into the live clip. */
+  private hold: { until: number; frame: ClipFrame } | null = null;
+  private thaw: { from: ClipFrame; start: number } | null = null;
+  private readonly lastPosition = new THREE.Vector2();
+  private hasLastPosition = false;
+  private readonly velocity = new THREE.Vector2();
+  private readonly ownCentre = new THREE.Vector3();
+  private readonly opponentCentre = new THREE.Vector3();
 
-  constructor(asset: FighterAsset, characterId: CharacterId, playerId: PlayerId, palette: FighterPalette) {
+  constructor(asset: FighterAsset, characterId: CharacterId, private readonly playerId: PlayerId, palette: FighterPalette) {
     this.rig = new FighterRig(asset, palette);
     this.timings = phaseTimingsFromMoves(CHARACTER_BY_ID[characterId].moves);
     this.memory = createClipMemory(playerId === 'P2' ? P2_IDLE_OFFSET : 0);
@@ -45,7 +80,11 @@ class MatchFighter implements RiggedFighterRuntime {
     return this.rig.root;
   }
 
-  update(outer: THREE.Object3D, own: PlayerRenderSnapshot, opponent: PlayerRenderSnapshot, gameTime: number): void {
+  get shake(): number {
+    return this.rig.fx.shake;
+  }
+
+  update(outer: THREE.Object3D, own: PlayerRenderSnapshot, opponent: PlayerRenderSnapshot, gameTime: number, winner: PlayerId | null): void {
     // Effects live in world space beside the fighter, not under its moving node.
     const world = outer.parent;
     if (world && this.rig.fx.group.parent !== world) world.add(this.rig.fx.group);
@@ -53,18 +92,73 @@ class MatchFighter implements RiggedFighterRuntime {
     const dt = jumped ? 0 : gameTime - this.lastGameTime!;
     this.lastGameTime = gameTime;
     const blend = advanceClipMemory(this.memory, own, gameTime, this.timings);
+    const snap = jumped || blend.reset;
     if (blend.reset) this.rig.fx.reset();
+    if (snap) {
+      this.previous = null;
+      this.hold = null;
+      this.thaw = null;
+      this.hasLastPosition = false;
+      this.velocity.set(0, 0);
+    }
+    this.trackVelocity(own, dt);
     // Face the opponent wherever they are; attacks aim the lance's thrust at them.
     const { aim, rig } = this;
-    aim.update(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y, rig.thrustAngle(blend.current.clip), jumped || blend.reset, dt);
+    aim.update(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y, rig.thrustAngle(blend.current.clip), snap, dt, this.velocity.x, this.velocity.y);
     rig.setFacing(aim.facing);
     rig.setRoll(aim.roll);
     rig.setHeadTurn(aim.headTurn);
-    rig.pose(blend.current, blend.previous, blend.weight);
+    this.poseWithHitStop(blend, gameTime);
     rig.fx.boostScale = own.superBoost > 0 ? 1.7 : 1;
+    rig.fx.readScale = THREE.MathUtils.clamp(fighterView.distance / READ_DISTANCE, 1, MAX_READ_SCALE);
+
+    // Outcome effects fire after posing, so they sit on the live lance and body.
+    const current: OutcomeFrame = { own: outcomeFields(own), opponent: outcomeFields(opponent), winner };
+    if (this.previous) {
+      for (const outcome of detectOutcomes(this.playerId, this.previous, current)) {
+        rig.centre(this.ownCentre);
+        this.opponentCentre.set(opponent.pos.x, opponent.pos.y + FIGHTER_CENTRE_HEIGHT, this.ownCentre.z);
+        rig.fx.outcome(outcome, this.ownCentre, this.opponentCentre);
+        const stop = HIT_STOP[outcome] ?? 0;
+        if (stop > 0) this.hold = { until: Math.max(this.hold?.until ?? 0, gameTime + stop), frame: this.hold?.frame ?? blend.current };
+      }
+    }
+    this.previous = current;
+
     // The match camera looks down -Z from in front of the arena; aim view-facing effects there.
     this.viewPosition.set(own.pos.x, own.pos.y - 12, 60);
-    rig.updateEffects(dt, blend.current, this.viewPosition, this.glowColour);
+    rig.updateEffects(this.hold ? dt * HIT_STOP_TIME_SCALE : dt, this.hold?.frame ?? blend.current, this.viewPosition, this.glowColour);
+  }
+
+  /** Smoothed velocity from position changes, ignoring wraps and rewinds. */
+  private trackVelocity(own: PlayerRenderSnapshot, dt: number): void {
+    if (this.hasLastPosition && dt > 0) {
+      const vx = (own.pos.x - this.lastPosition.x) / dt;
+      const vy = (own.pos.y - this.lastPosition.y) / dt;
+      if (Math.hypot(vx, vy) < MAX_PLAUSIBLE_SPEED) {
+        const blend = 1 - Math.exp(-12 * dt);
+        this.velocity.x += (vx - this.velocity.x) * blend;
+        this.velocity.y += (vy - this.velocity.y) * blend;
+      }
+    }
+    this.lastPosition.set(own.pos.x, own.pos.y);
+    this.hasLastPosition = true;
+  }
+
+  /** Pose the live clip, or the held hit-stop pose, thawing back into the clip after. */
+  private poseWithHitStop(blend: ReturnType<typeof advanceClipMemory>, gameTime: number): void {
+    if (this.hold && gameTime >= this.hold.until) {
+      this.thaw = { from: this.hold.frame, start: gameTime };
+      this.hold = null;
+    }
+    if (this.hold) {
+      this.rig.pose(this.hold.frame);
+    } else if (this.thaw && gameTime - this.thaw.start < THAW_SECONDS) {
+      this.rig.pose(blend.current, this.thaw.from, (gameTime - this.thaw.start) / THAW_SECONDS);
+    } else {
+      this.thaw = null;
+      this.rig.pose(blend.current, blend.previous, blend.weight);
+    }
   }
 
   dispose(): void {

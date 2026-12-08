@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FighterAim, approachAngle, bodyRoll, thrustRoll, wrapAngle } from './aim';
+import { FighterAim, approachAngle, bodyRoll, leanRoll, thrustRoll, wrapAngle } from './aim';
 
 const deg = (radians: number): number => (radians * 180) / Math.PI;
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
@@ -60,7 +60,8 @@ describe('fighter aiming', () => {
     const before = facingAfterRoll(aim.facing, aim.roll);
     aim.update(-3, 10, undefined, false, 1 / 60);
     expect(aim.facing).toBe(-1);
-    expect(Math.abs(facingAfterRoll(aim.facing, aim.roll) - before)).toBeLessThan(10);
+    // The facing eases round from where it was rather than snapping half a turn.
+    expect(Math.abs(facingAfterRoll(aim.facing, aim.roll) - before)).toBeLessThan(20);
   });
 
   test('holds the facing through an attack and aims the thrust instead', () => {
@@ -70,5 +71,19 @@ describe('fighter aiming', () => {
     expect(aim.facing).toBe(1);
     for (let i = 0; i < 120; i += 1) aim.update(10, 0, rad(-70), false, 1 / 60);
     expect(deg(aim.roll)).toBeCloseTo(70, 1);
+  });
+
+  test('leans only part way in neutral and lets the head look the rest', () => {
+    const aim = new FighterAim(1);
+    aim.update(1.5, 20, undefined, true, 0);
+    expect(deg(aim.roll)).toBeCloseTo(45);
+    expect(deg(aim.look)).toBeGreaterThan(80);
+  });
+
+  test('leans into movement: forward when advancing, back when retreating', () => {
+    expect(deg(leanRoll(1, 0, 40, 0))).toBeCloseTo(-18);
+    expect(deg(leanRoll(1, 0, -40, 0))).toBeCloseTo(18);
+    expect(deg(leanRoll(-1, 0, -40, 0))).toBeCloseTo(18);
+    expect(leanRoll(1, 0, 0, 30)).toBeCloseTo(0);
   });
 });

@@ -45,6 +45,7 @@ interface CharacterVisualUpdateContext {
   own: PlayerRenderSnapshot;
   opponent: PlayerRenderSnapshot;
   gameTime: number;
+  winner: PlayerId | null;
 }
 
 interface CharacterVisualAdapter {
@@ -946,7 +947,7 @@ const riggedAdapter: CharacterVisualAdapter = {
   updateNode(node: THREE.Object3D, context: CharacterVisualUpdateContext): void {
     const state = node.userData.riggedState as RiggedVisualState | undefined;
     if (!state) return;
-    if (state.fighter) state.fighter.update(node, context.own, context.opponent, context.gameTime);
+    if (state.fighter) state.fighter.update(node, context.own, context.opponent, context.gameTime, context.winner);
     else spriteAdapter.updateNode(state.fallback, context);
   },
 };
@@ -986,8 +987,15 @@ export function updateCharacterVisualHandle(
   own: PlayerRenderSnapshot,
   opponent: PlayerRenderSnapshot,
   gameTime: number,
+  winner: PlayerId | null = null,
 ): void {
-  handle.adapter.updateNode(handle.node, { own, opponent, gameTime });
+  handle.adapter.updateNode(handle.node, { own, opponent, gameTime, winner });
+}
+
+/** Camera shake a seat's visual asks for (rigged fighters' impacts); 0 for sprites. */
+export function getCharacterVisualShake(handle: CharacterVisualHandle): number {
+  const rigged = handle.node.userData.riggedState as RiggedVisualState | undefined;
+  return rigged?.fighter?.shake ?? 0;
 }
 
 export function disposeCharacterVisualNode(node: THREE.Object3D): void {

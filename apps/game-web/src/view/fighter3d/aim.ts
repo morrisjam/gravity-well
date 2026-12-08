@@ -40,6 +40,24 @@ const AIM_MIN_DISTANCE = 1.2;
 const HEAD_TURN_RATE = 22;
 const BODY_TURN_RATE = 8;
 const ATTACK_TURN_RATE = 16;
+/**
+ * Outside attacks the body only leans this far toward the opponent; the head turns the
+ * rest of the way. Fully rolled bodies read as lying down in neutral.
+ */
+const NEUTRAL_ROLL_LIMIT = Math.PI / 4;
+/** Lean into movement along the facing: full lean at this speed, up to this angle. */
+const LEAN_SPEED = 40;
+const MAX_LEAN = (18 * Math.PI) / 180;
+
+/**
+ * Roll that leans the body into its movement: head forward when advancing, back when
+ * retreating. `vx, vy` is the fighter's velocity.
+ */
+export function leanRoll(facing: number, roll: number, vx: number, vy: number): number {
+  const sign = facing < 0 ? -1 : 1;
+  const along = sign * (vx * Math.cos(roll) + vy * Math.sin(roll));
+  return -sign * Math.max(-1, Math.min(1, along / LEAN_SPEED)) * MAX_LEAN;
+}
 
 /**
  * One fighter's aim: facing, body roll and head look toward the opponent. The body rolls
@@ -51,7 +69,8 @@ export class FighterAim {
   /** Body roll and head look, as rolls in the arena plane. */
   roll = 0;
   look = 0;
-  private rollTarget = 0;
+  /** Roll toward the opponent, before leaning into movement. */
+  private aimTarget = 0;
   private lookTarget = 0;
 
   constructor(private readonly defaultFacing: number) {
@@ -65,9 +84,10 @@ export class FighterAim {
 
   /**
    * `dx, dy` to the opponent; `thrust` is the current clip's thrust angle when it is an
-   * attack. `snap` jumps straight to the targets (first frame, rewinds).
+   * attack. `snap` jumps straight to the targets (first frame, rewinds). `vx, vy` is the
+   * fighter's own velocity, for leaning into movement.
    */
-  update(dx: number, dy: number, thrust: number | undefined, snap: boolean, dt: number): void {
+  update(dx: number, dy: number, thrust: number | undefined, snap: boolean, dt: number, vx = 0, vy = 0): void {
     if (snap) this.facing = this.defaultFacing;
     // Facing only flips between attacks. Carrying the roll half a turn keeps the facing
     // direction continuous; only the mirror changes.
@@ -77,16 +97,20 @@ export class FighterAim {
       this.look = wrapAngle(this.look + Math.PI);
     }
     if (Math.hypot(dx, dy) > AIM_MIN_DISTANCE) {
-      this.rollTarget = thrust === undefined ? bodyRoll(this.facing, dx, dy) : thrustRoll(this.facing, dx, dy, thrust);
-      // Outside attacks the head looks straight at the opponent, even past the body's limit.
-      this.lookTarget = thrust === undefined ? wrapAngle(Math.atan2(this.facing * dy, this.facing * dx)) : this.rollTarget;
+      this.aimTarget = thrust === undefined
+        ? Math.max(-NEUTRAL_ROLL_LIMIT, Math.min(NEUTRAL_ROLL_LIMIT, bodyRoll(this.facing, dx, dy)))
+        : thrustRoll(this.facing, dx, dy, thrust);
+      // Outside attacks the head looks straight at the opponent, past the body's limit.
+      this.lookTarget = thrust === undefined ? wrapAngle(Math.atan2(this.facing * dy, this.facing * dx)) : this.aimTarget;
     }
+    // Attacks aim exactly; otherwise the body leans into its movement.
+    const rollTarget = thrust === undefined ? this.aimTarget + leanRoll(this.facing, this.roll, vx, vy) : this.aimTarget;
     if (snap) {
-      this.roll = this.rollTarget;
+      this.roll = rollTarget;
       this.look = this.lookTarget;
       return;
     }
-    this.roll = approachAngle(this.roll, this.rollTarget, thrust === undefined ? BODY_TURN_RATE : ATTACK_TURN_RATE, dt);
+    this.roll = approachAngle(this.roll, rollTarget, thrust === undefined ? BODY_TURN_RATE : ATTACK_TURN_RATE, dt);
     this.look = approachAngle(this.look, this.lookTarget, HEAD_TURN_RATE, dt);
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { FighterOutcome } from './outcomes';
 import type { FighterPalette } from './palettes';
 
 // Real-time effects for rigged fighters. Effects attach to fx_* anchor nodes exported
@@ -367,12 +368,56 @@ function glowSprite(opacity: number): THREE.Sprite {
   return sprite;
 }
 
+/**
+ * Soft shockwave: a bright leading edge that thins as it spreads, with a faint wake
+ * inside, so impacts read as energy rather than drawn circles.
+ */
+function shockwaveMesh(): THREE.Mesh {
+  const material = new THREE.ShaderMaterial({
+    ...ADDITIVE,
+    side: THREE.DoubleSide,
+    uniforms: { uColor: { value: new THREE.Vector3(1, 1, 1) }, uOpacity: { value: 0 }, uWidth: { value: 0.1 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv * 2.0 - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uWidth;
+      varying vec2 vUv;
+      void main() {
+        float r = length(vUv);
+        float edge = exp(-pow((r - 0.9) / uWidth, 2.0));
+        float wake = smoothstep(0.3, 0.9, r) * (1.0 - step(0.9, r)) * 0.12;
+        float alpha = (edge + wake) * uOpacity * (1.0 - step(1.0, r));
+        gl_FragColor = vec4(uColor * alpha, 1.0);
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 10;
+  mesh.visible = false;
+  return mesh;
+}
+
 interface Shockwave {
   mesh: THREE.Mesh;
   age: number;
   life: number;
   size: number;
 }
+
+interface Flash {
+  sprite: THREE.Sprite;
+  age: number;
+  life: number;
+  size: number;
+}
+
+const SCREEN_NORMAL = new THREE.Vector3(0, 0, 1);
 
 const random = (min: number, max: number): number => min + Math.random() * (max - min);
 const jitter = (scale: number): THREE.Vector3 => new THREE.Vector3(random(-1, 1), random(-1, 1), random(-1, 1)).multiplyScalar(scale);
@@ -407,6 +452,11 @@ export class FighterFx {
   glowIntensity = 0;
   /** Thruster scale: 1 for a boost, larger for a super boost. Set by the match runtime. */
   boostScale = 1;
+  /**
+   * Grows gameplay tells (wind-up, strikes, outcomes) when the camera is far out, so they
+   * stay readable. Set by the match runtime; 1 at close range.
+   */
+  readScale = 1;
   private colours: FxColours;
   private readonly anchors = new Map<string, THREE.Object3D>();
   private readonly eyeGlows = [glowSprite(0.9), glowSprite(0.9)];
@@ -418,6 +468,12 @@ export class FighterFx {
   private readonly shield: THREE.Mesh;
   private readonly wall: THREE.Mesh;
   private readonly shockwaves: Shockwave[] = [];
+  private readonly flashes: Flash[] = [];
+  /** A wide streak from the chest after being launched or dunked, showing the flight. */
+  private readonly comet: Ribbon;
+  private cometTime = 0;
+  /** Seconds the fighter is held fully exposed (stunned by a parry). */
+  private exposureHold = 0;
   private shieldOpacity = 0;
   private wallOpacity = 0;
   private flare = 0;
@@ -435,16 +491,21 @@ export class FighterFx {
     this.lanceTrail = new Ribbon(14, 0.5 * size, 0.16, hot);
     this.wingTrail = new Ribbon(30, 0.55 * size, 0.7, main);
     this.footTrails = [new Ribbon(18, 0.34 * size, 0.3, ember), new Ribbon(18, 0.34 * size, 0.3, ember)];
+    this.comet = new Ribbon(26, 1.2 * size, 0.5, hot);
     this.shield = energyField('disc', main);
     this.wall = energyField('diamond', main);
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
     this.group.name = 'fighter-fx';
     for (const sprite of [...this.eyeGlows, this.bladeGlow, this.backGlow]) this.group.add(sprite);
-    this.group.add(this.particles.points, this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.shield, this.wall);
-    for (let i = 0; i < 4; i += 1) {
-      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 72), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, ...ADDITIVE, opacity: 0, fog: false }));
-      mesh.visible = false;
-      mesh.renderOrder = 10;
+    this.group.add(this.particles.points, this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.comet.mesh, this.shield, this.wall);
+    for (let i = 0; i < 3; i += 1) {
+      const sprite = glowSprite(0);
+      sprite.visible = false;
+      this.group.add(sprite);
+      this.flashes.push({ sprite, age: 1, life: 1, size: 1 });
+    }
+    for (let i = 0; i < 8; i += 1) {
+      const mesh = shockwaveMesh();
       this.group.add(mesh);
       this.shockwaves.push({ mesh, age: 1, life: 1, size: 1 });
     }
@@ -465,8 +526,10 @@ export class FighterFx {
     this.lanceTrail.setColour(hot);
     this.wingTrail.setColour(main);
     for (const trail of this.footTrails) trail.setColour(ember);
+    this.comet.setColour(hot);
+    for (const flash of this.flashes) (flash.sprite.material as THREE.SpriteMaterial).color.copy(css(hot));
     for (const field of [this.shield, this.wall]) ((field.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Vector3).set(...main);
-    for (const wave of this.shockwaves) (wave.mesh.material as THREE.MeshBasicMaterial).color.copy(css(mixRgb(main, hot, 0.4)));
+    for (const wave of this.shockwaves) ((wave.mesh.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Vector3).set(...mixRgb(main, hot, 0.4));
   }
 
   private anchor(name: string, target: THREE.Vector3): THREE.Vector3 {
@@ -489,8 +552,128 @@ export class FighterFx {
     for (let i = 0; i < count; i += 1) {
       const direction = jitter(1).normalize();
       if (bias) direction.add(bias).normalize();
-      this.particles.emit(at, direction.multiplyScalar(random(...speed)), random(0.2, 0.5), random(0.35, 0.8), hot, mixRgb(main, ember, Math.random()), 3.5, gravity);
+      this.particles.emit(at, direction.multiplyScalar(random(...speed)), random(0.2, 0.5), random(0.35, 0.8) * this.readScale, hot, mixRgb(main, ember, Math.random()), 3.5, gravity);
     }
+  }
+
+  /** A bright bloom that swells and fades: the frame of contact. */
+  private flash(at: THREE.Vector3, size: number, life: number): void {
+    const flash = this.flashes.find((candidate) => candidate.age >= candidate.life) ?? this.flashes[0];
+    flash.age = 0;
+    flash.life = life;
+    flash.size = size * this.size;
+    flash.sprite.position.copy(at);
+    flash.sprite.visible = true;
+  }
+
+  /** Long, fast sparks thrown along a direction: the line of a hit. */
+  private streak(at: THREE.Vector3, direction: THREE.Vector3, count: number): void {
+    const { hot, main } = this.colours;
+    for (let i = 0; i < count; i += 1) {
+      const velocity = direction.clone().multiplyScalar(random(28, 48)).add(jitter(5));
+      this.particles.emit(at.clone().add(jitter(0.4 * this.size)), velocity, random(0.25, 0.4), random(0.5, 0.9) * this.readScale, hot, main, 2.5);
+    }
+  }
+
+  /**
+   * Big, readable cues for what just happened (see outcomes.ts). `own` and `opponent`
+   * are the two fighters' body centres in world space.
+   */
+  outcome(kind: FighterOutcome, own: THREE.Vector3, opponent: THREE.Vector3): void {
+    const s = this.readScale;
+    const toward = opponent.clone().sub(own).setZ(0);
+    if (toward.lengthSq() < 1e-6) toward.set(1, 0, 0);
+    toward.normalize();
+    const away = toward.clone().negate();
+    const across = new THREE.Vector3(-toward.y, toward.x, 0);
+    const tip = this.anchor('fx_lance_tip', new THREE.Vector3());
+    const chest = this.anchor('fx_chest', new THREE.Vector3());
+    const hit = (scale: number): void => {
+      // Dunks drive in from the lance; the contact sits on the target.
+      const contact = opponent.clone().lerp(tip, 0.3);
+      this.flash(contact, 8 * s * scale, 0.28);
+      this.shockwave(contact, toward, 7 * s * scale, 0.45);
+      this.shockwave(contact, SCREEN_NORMAL, 10 * s * scale, 0.55);
+      this.shockwave(contact, SCREEN_NORMAL, 5 * s * scale, 0.3);
+      this.burst(contact, Math.round(110 * scale), [12, 32], toward, 6);
+      this.streak(contact, toward, Math.round(24 * scale));
+    };
+    const struck = (cometSeconds: number, count: number): void => {
+      this.flash(chest, 5 * s, 0.22);
+      this.burst(chest, count, [8, 20], away.clone().multiplyScalar(0.7), 8);
+      this.cometTime = cometSeconds;
+    };
+    switch (kind) {
+      case 'launch_hit': {
+        const contact = tip.clone().lerp(opponent, 0.5);
+        this.flash(contact, 6 * s, 0.22);
+        this.shockwave(contact, toward, 4.5 * s, 0.35);
+        this.shockwave(contact, SCREEN_NORMAL, 6.5 * s, 0.45);
+        this.burst(contact, 70, [10, 26], toward.clone().multiplyScalar(0.9), 4);
+        this.streak(contact, toward, 18);
+        this.shake = Math.max(this.shake, 0.75);
+        break;
+      }
+      case 'launched':
+        struck(0.7, 40);
+        this.shake = Math.max(this.shake, 0.5);
+        break;
+      case 'clash': {
+        // Both fighters fire at the same midpoint, so their colours mix in one burst.
+        const middle = own.clone().lerp(opponent, 0.5);
+        this.flash(middle, 5 * s, 0.2);
+        this.shockwave(middle, SCREEN_NORMAL, 7 * s, 0.4);
+        this.burst(middle, 30, [8, 22], across.clone().multiplyScalar(0.8), 3);
+        this.burst(middle, 30, [8, 22], across.clone().multiplyScalar(-0.8), 3);
+        this.shake = Math.max(this.shake, 0.55);
+        break;
+      }
+      case 'dunk_hit':
+        hit(1);
+        this.shake = Math.max(this.shake, 0.9);
+        break;
+      case 'dunked':
+        struck(0.9, 60);
+        this.shake = Math.max(this.shake, 0.7);
+        break;
+      case 'round_won':
+        hit(1.4);
+        this.shockwave(opponent, SCREEN_NORMAL, 14 * s, 0.8);
+        this.shake = 1;
+        break;
+      case 'round_lost':
+        struck(1.2, 120);
+        this.shake = 1;
+        break;
+      case 'launch_break':
+        // Bursting free of a launch: a radial blast from the body's centre.
+        this.flash(own, 7 * s, 0.25);
+        this.shockwave(own, SCREEN_NORMAL, 9 * s, 0.4);
+        this.shockwave(own, SCREEN_NORMAL, 5 * s, 0.25);
+        this.burst(own, 90, [14, 30]);
+        this.exposure = 0;
+        this.cometTime = 0;
+        this.shake = Math.max(this.shake, 0.5);
+        break;
+      case 'parried': {
+        this.flare = 1;
+        const guard = this.shield.visible ? this.shield.position.clone() : chest.clone().addScaledVector(toward, 1.5 * this.size);
+        this.flash(guard, 5 * s, 0.2);
+        this.shockwave(guard, SCREEN_NORMAL, 6 * s, 0.35);
+        this.burst(guard, 40, [8, 20], toward);
+        this.shake = Math.max(this.shake, 0.45);
+        break;
+      }
+      case 'got_parried': {
+        // Stunned: knocked back from the guard and held exposed.
+        const head = this.anchor('fx_eye_l', new THREE.Vector3());
+        this.burst(head, 24, [3, 8], away.clone().multiplyScalar(0.6));
+        this.exposureHold = 0.6;
+        this.shake = Math.max(this.shake, 0.3);
+        break;
+      }
+    }
+    this.rimFlash = 1;
   }
 
   setVisible(visible: boolean): void {
@@ -513,6 +696,10 @@ export class FighterFx {
     this.rimFlash = 0;
     this.shake = 0;
     this.exposure = 0;
+    this.exposureHold = 0;
+    this.comet.clear();
+    this.cometTime = 0;
+    for (const flash of this.flashes) flash.age = flash.life;
     this.previousClip = '';
   }
 
@@ -542,7 +729,9 @@ export class FighterFx {
     const boost = strength.boost ?? 0;
     const tumble = strength.tumble ?? 0;
     const charge = strength.charge ?? 0;
-    this.exposure += ((strength.exposed ?? 0) - this.exposure) * Math.min(1, dt * 10);
+    this.exposureHold = Math.max(0, this.exposureHold - dt);
+    const exposedTarget = this.exposureHold > 0 ? 1 : strength.exposed ?? 0;
+    this.exposure += (exposedTarget - this.exposure) * Math.min(1, dt * 10);
     const exposure = this.exposure;
 
     // The blade, eyes and embers carry the fighter's state: they swell while charging and
@@ -551,7 +740,7 @@ export class FighterFx {
     const flicker = 0.85 + 0.15 * Math.sin(this.elapsed * 31) * Math.sin(this.elapsed * 17);
     const sputter = exposure > 0.05 ? 1 - exposure * (0.55 + 0.35 * Math.max(0, Math.sin(this.elapsed * 23) * Math.sin(this.elapsed * 7.3))) : 1;
     this.bladeGlow.position.copy(tip);
-    this.bladeGlow.scale.setScalar((1.2 + charge * 1.6 + thrust * 1.4 + this.flare * 0.6) * flicker * sputter * size);
+    this.bladeGlow.scale.setScalar((1.2 + (charge * 1.6 + thrust * 1.4) * this.readScale + this.flare * 0.6) * flicker * sputter * size);
     this.glowPosition.copy(tip);
     this.glowIntensity = (0.35 + charge * 0.6 + thrust * 0.9 + this.rimFlash * 0.6) * flicker * sputter;
     this.anchor('fx_eye_l', this.eyeGlows[0].position);
@@ -576,9 +765,9 @@ export class FighterFx {
     if (charge > 0.1) {
       for (let i = 0; i < 2; i += 1) {
         // Speeds are scaled on emit, so start the spark at the scaled offset to land on the tip.
-        const offset = jitter(1).normalize().multiplyScalar(random(1.6, 2.8));
+        const offset = jitter(1).normalize().multiplyScalar(random(1.6, 2.8) * this.readScale);
         const life = random(0.16, 0.26);
-        this.particles.emit(tip.clone().addScaledVector(offset, size), offset.clone().multiplyScalar(-1 / life), life, random(0.3, 0.5) * charge, hot, main, 0);
+        this.particles.emit(tip.clone().addScaledVector(offset, size), offset.clone().multiplyScalar(-1 / life), life, random(0.3, 0.5) * charge * this.readScale, hot, main, 0);
       }
     }
 
@@ -653,6 +842,19 @@ export class FighterFx {
       }
     }
 
+    // After a launch or dunk, a comet streak from the chest traces the flight.
+    this.cometTime = Math.max(0, this.cometTime - dt);
+    this.comet.update(dt, this.anchor('fx_chest', new THREE.Vector3()), this.cometTime > 0, viewPosition, Math.min(1, this.cometTime * 2.5));
+    for (const flash of this.flashes) {
+      if (flash.age >= flash.life) {
+        flash.sprite.visible = false;
+        continue;
+      }
+      flash.age += dt;
+      const t = Math.min(1, flash.age / flash.life);
+      flash.sprite.scale.setScalar(flash.size * (0.55 + 0.45 * (1 - (1 - t) ** 2)));
+      (flash.sprite.material as THREE.SpriteMaterial).opacity = (1 - t) ** 2;
+    }
     for (const wave of this.shockwaves) {
       if (wave.age >= wave.life) {
         wave.mesh.visible = false;
@@ -661,7 +863,9 @@ export class FighterFx {
       wave.age += dt;
       const t = Math.min(1, wave.age / wave.life);
       wave.mesh.scale.setScalar(wave.size * (0.25 + 0.75 * (1 - (1 - t) ** 3)));
-      (wave.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) ** 1.5;
+      const uniforms = (wave.mesh.material as THREE.ShaderMaterial).uniforms;
+      uniforms.uOpacity.value = 1.3 * (1 - t) ** 1.5;
+      uniforms.uWidth.value = 0.12 - 0.09 * t;
     }
 
     this.particles.update(dt);
@@ -689,11 +893,11 @@ export class FighterFx {
     const shaft = tip.clone().sub(butt).normalize();
     const { hot, main } = this.colours;
     if (type === 'impact') {
-      this.shockwave(tip, shaft, 2.8, 0.36);
-      this.shockwave(tip, shaft, 1.6, 0.22);
-      this.burst(tip, 46, [6, 16], shaft.clone().multiplyScalar(-0.6), 6);
-      this.rimFlash = 1;
-      this.shake = 0.35;
+      // The strike itself. Whether it landed shows in the outcome effects, so a whiff
+      // reads as a whiff.
+      this.shockwave(tip, shaft, 1.6 * this.readScale, 0.2);
+      this.burst(tip, 14, [4, 10], shaft.clone().multiplyScalar(-0.6), 4);
+      this.rimFlash = Math.max(this.rimFlash, 0.5);
     } else if (type === 'flare') {
       this.flare = 1;
       // The flare lands on whichever field is up: the guard shield or the Bastion wall.
