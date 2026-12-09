@@ -145,6 +145,40 @@ export function forecastLaunchContact(input: AiLaunchForecastInput): AiLaunchFor
   return { connects: false, contactFrame: null, closestActiveGap };
 }
 
+export interface AiReelForecastInput {
+  /** Centre distance the reel catches within, after any margin. */
+  range: number;
+  /** Cosine of the half-arc it catches in, after any margin. */
+  arcCos: number;
+  /** The way it aims, a unit vector: fixed as it starts (sim.ts startSpecialAttempt). */
+  aimX: number;
+  aimY: number;
+  /** Frames until it catches. */
+  frames: number;
+}
+
+/**
+ * Whether a reel (the Abyssal's ranged grab, sim.ts reelCatches) catches its target, with
+ * both fighters carried on at their current velocities until it does: the target still
+ * within range and inside the arc about the aim. A stunned fighter holds where it is, and
+ * a launched or dunked one can't be caught.
+ */
+export function forecastReelCatch(attacker: PlayerState, target: PlayerState, input: AiReelForecastInput): boolean {
+  if (target.helpless > 0 || target.recovering > 0) {
+    return false;
+  }
+  const seconds = Math.max(0, input.frames) * FRAME_SECONDS;
+  const targetCarry = target.stunned > 0 ? 0 : seconds;
+  const attackerCarry = attacker.stunned > 0 ? 0 : seconds;
+  const dx = target.pos.x + target.vel.x * targetCarry - attacker.pos.x - attacker.vel.x * attackerCarry;
+  const dy = target.pos.y + target.vel.y * targetCarry - attacker.pos.y - attacker.vel.y * attackerCarry;
+  const distance = Math.hypot(dx, dy);
+  if (distance > input.range) {
+    return false;
+  }
+  return distance <= 0.001 || (dx * input.aimX + dy * input.aimY) / distance >= input.arcCos;
+}
+
 /**
  * Distance still travelled after releasing an ordinary boost: no input above
  * walking speed (the controllable brake stops fastest), then steering away.

@@ -18,7 +18,7 @@ import {
   type CharacterBalanceConfig,
   type CharacterBalanceOverrides,
 } from './characterBalance';
-import { decrementSimulationTimer, framesToSeconds, SIMULATION_FRAME_RATE_HZ } from './moveData';
+import { cosDegrees, decrementSimulationTimer, framesToSeconds, SIMULATION_FRAME_RATE_HZ } from './moveData';
 import { nextRngState, rngStateToUnitFloat, sanitiseSeed } from './rng';
 import { createDefaultTuning } from './tuning';
 import type {
@@ -195,17 +195,6 @@ function clearSpecialAttempt(player: PlayerState): void {
 function resetChain(player: PlayerState): void {
   player.chain = 0;
   player.chainTimer = 0;
-}
-
-/** cos of an angle in degrees, from basic arithmetic only so every engine agrees exactly. */
-function cosDegrees(degrees: number): number {
-  const clamped = Math.min(180, Math.max(0, degrees));
-  const flip = clamped > 90;
-  const x = ((flip ? 180 - clamped : clamped) * Math.PI) / 180;
-  const x2 = x * x;
-  // Taylor series to x^10, within 1e-6 on [0, pi/2].
-  const c = 1 - (x2 / 2) * (1 - (x2 / 12) * (1 - (x2 / 30) * (1 - (x2 / 56) * (1 - x2 / 90))));
-  return flip ? -c : c;
 }
 
 function guardUp(player: PlayerState): boolean {

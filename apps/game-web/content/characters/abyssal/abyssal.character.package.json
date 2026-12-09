@@ -15,13 +15,13 @@
     "postControlSpacingFrames": 0
   },
   "stats": {
-    "fuelCapacityMultiplier": 1.15,
-    "moveAccelMultiplier": 0.9,
-    "boostSpeedMultiplier": 1.08,
-    "superBoostSpeedMultiplier": 1.06,
-    "launchBasePowerMultiplier": 1.04,
-    "launchChainBonusMultiplier": 0.96,
-    "launchDurationTakenMultiplier": 0.9,
+    "fuelCapacityMultiplier": 1.06,
+    "moveAccelMultiplier": 0.88,
+    "boostSpeedMultiplier": 1.0,
+    "superBoostSpeedMultiplier": 0.98,
+    "launchBasePowerMultiplier": 1.0,
+    "launchChainBonusMultiplier": 0.95,
+    "launchDurationTakenMultiplier": 0.96,
     "naturalRecoveryResetMultiplier": 1,
     "specialFuelCostMultiplier": 1,
     "superFuelMultiplier": 1,
@@ -45,8 +45,8 @@
       "startupFrames": 7,
       "activeFrames": 3,
       "recoveryOnHitFrames": 28,
-      "recoveryOnWhiffFrames": 36,
-      "reach": 3.6
+      "recoveryOnWhiffFrames": 38,
+      "reach": 3.4
     },
     "dunk": {
       "startupFrames": 30,
@@ -77,12 +77,12 @@
       "label": "Abyssal Reel",
       "behaviorId": "special.reel_grab.v1",
       "kind": "reel",
-      "fuelCost": 8,
+      "fuelCost": 10,
       "timing": {
-        "startupFrames": 12,
+        "startupFrames": 14,
         "activeFrames": 8,
         "recoveryFrames": 10,
-        "cooldownFrames": 60
+        "cooldownFrames": 80
       },
       "size": {
         "range": 14,
@@ -92,13 +92,13 @@
       },
       "reel": {
         "arcDegrees": 35,
-        "stunFrames": 40,
+        "stunFrames": 36,
         "pullGap": 4.4,
-        "recoveryOnWhiffFrames": 40
+        "recoveryOnWhiffFrames": 44
       }
     },
     "boost": {
-      "holdSpeedMultiplier": 1.02,
+      "holdSpeedMultiplier": 1.0,
       "holdFuelPerSecond": 0
     },
     "superBoost": {

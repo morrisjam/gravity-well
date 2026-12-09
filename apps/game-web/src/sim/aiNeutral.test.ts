@@ -9,6 +9,7 @@ import {
 import {
   estimateBoostBrakeTravel,
   forecastLaunchContact,
+  forecastReelCatch,
   planLaunchIntercept,
   predictLaunchFlight,
   resolveAiNeutralGeometry,
@@ -411,5 +412,35 @@ describe('AI launch chase', () => {
     const whiff = tickAiController(staggered(), 'P1', { ...chaser(true), wasOpponentHelpless: false });
     expect(whiff.next.opponentReleaseStaggered).toBe(false);
     expect(whiff.decision.movementIntent).not.toBe('finish_chase');
+  });
+});
+
+describe('Reel catch forecast', () => {
+  const reel = { range: 13, arcCos: 0.82, aimX: 1, aimY: 0, frames: 15 };
+  const pair = () => {
+    const state = createInitialState({ seed: 77, loadout: { P1: 'abyssal', P2: 'vanguard' } });
+    state.players.P1.pos = { x: 0, y: 0 };
+    state.players.P2.pos = { x: 10, y: 0 };
+    return state.players;
+  };
+
+  test('catches what stays in range and arc, carried at its velocity', () => {
+    const { P1, P2 } = pair();
+    expect(forecastReelCatch(P1, P2, reel)).toBe(true);
+    // Backing out at a boost clears the range in the telegraph.
+    P2.vel = { x: 30, y: 0 };
+    expect(forecastReelCatch(P1, P2, reel)).toBe(false);
+    // Stunned, it holds where it is.
+    P2.stunned = 0.5;
+    expect(forecastReelCatch(P1, P2, reel)).toBe(true);
+  });
+
+  test('misses one stepping out of the arc, or launched', () => {
+    const { P1, P2 } = pair();
+    P2.vel = { x: 0, y: 30 };
+    expect(forecastReelCatch(P1, P2, reel)).toBe(false);
+    P2.vel = { x: 0, y: 0 };
+    P2.helpless = 1;
+    expect(forecastReelCatch(P1, P2, reel)).toBe(false);
   });
 });

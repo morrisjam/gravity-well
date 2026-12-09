@@ -3,6 +3,7 @@ import { canInterceptFinish, finishChaseInput } from './aiFinish';
 import {
   estimateBoostBrakeTravel,
   forecastLaunchContact,
+  forecastReelCatch,
   planLaunchIntercept,
   predictLaunchFlight,
   resolveAiNeutralGeometry,
@@ -10,7 +11,7 @@ import {
 } from './aiNeutral';
 import { ARENA_RADIUS } from './constants';
 import { fingerprintDeterministicValue } from './fingerprint';
-import { framesToSeconds, secondsToFrames } from './moveData';
+import { cosDegrees, framesToSeconds, secondsToFrames } from './moveData';
 import { nextRngState, rngStateToUnitFloat, sanitiseSeed } from './rng';
 import type { FrameInput, GameState, PlayerFrameInput, PlayerId, PlayerState } from './types';
 
@@ -883,7 +884,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const opponentMoves = getCharacterMoves(state, opponent);
   const specialMove = playerMoves.special;
   const specialCreatesStrikeCommitment = specialMove.behaviorId === 'special.projectile.v1'
-    || specialMove.behaviorId === 'special.command_grab.v1';
+    || specialMove.behaviorId === 'special.command_grab.v1'
+    || specialMove.behaviorId === 'special.reel_grab.v1';
   const specialFuelCost = specialMove.fuelCost * playerStats.specialFuelCostMultiplier;
   let rngState = controller.rngState;
   let recoveryRngState = controller.recoveryRngState
@@ -1184,6 +1186,47 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const opponentParryableThreatening = opponentLaunchCommitted && distance < opponentThreatRange;
   observedOpponentLaunchCommitment = opponentLaunchCommitted;
   const neutralGeometry = resolveAiNeutralGeometry(state, playerId);
+  // The Abyssal Reel (sim.ts reelCatches) is thrown only where the forecast says it
+  // catches, since a whiff is long; a riskier fighter throws it nearer the edge of its range.
+  const reelMove = specialMove.behaviorId === 'special.reel_grab.v1' ? specialMove.reel : undefined;
+  const reelLands = reelMove !== undefined
+    && player.cool.special <= 0
+    && player.fuel >= specialFuelCost
+    && profile.actionWeights.special > 0
+    && forecastReelCatch(player, opponent, {
+      range: specialMove.size.range - (0.6 + (1 - profile.riskAppetite) * 1.6),
+      arcCos: cosDegrees(Math.max(0, reelMove.arcDegrees - 8)),
+      aimX: dirX,
+      aimY: dirY,
+      frames: specialMove.timing.startupFrames + 1,
+    });
+  // Facing an Abyssal: its Reel goes where it aimed as it started and no parry or guard
+  // stops it. A telegraphed one that would catch is stepped out of, once it is seen; a
+  // ready one is respected by spacing play, which holds outside its range.
+  const opponentReelMove = opponentMoves.special.behaviorId === 'special.reel_grab.v1'
+    ? opponentMoves.special
+    : null;
+  const opponentReelFramesLeft = opponentReelMove && opponent.specialStartup > 0
+    ? secondsToFrames(opponent.specialStartup)
+    : 0;
+  const opponentReelThreat = opponentReelMove !== null
+    && opponentReelMove.reel !== undefined
+    && opponentReelFramesLeft > 0
+    && playerHasControl
+    && forecastReelCatch(opponent, player, {
+      range: opponentReelMove.size.range + 1.5,
+      arcCos: cosDegrees(Math.min(180, opponentReelMove.reel.arcDegrees + 10)),
+      aimX: opponent.specialDir.x,
+      aimY: opponent.specialDir.y,
+      frames: opponentReelFramesLeft + 1,
+    });
+  const opponentReelSeen = opponentReelThreat
+    && opponentReelMove!.timing.startupFrames - opponentReelFramesLeft >= profile.reactionDelayFrames;
+  const reelRespectDistance = opponentReelMove !== null
+    && opponent.cool.special <= 0
+    && neutralGame.whiffReadChance >= 0.4
+    ? opponentReelMove.size.range + 2
+    : 0;
   // A launch that runs out (not broken or dunked) leaves the opponent in a
   // short release stagger before control returns: the window a chase plays for.
   if (opponent.helpless > 0) {
@@ -1280,6 +1323,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     || ((
       opponentMoves.special.behaviorId === 'special.projectile.v1'
       || opponentMoves.special.behaviorId === 'special.command_grab.v1'
+      || opponentMoves.special.behaviorId === 'special.reel_grab.v1'
     ) && (
       opponent.specialStartup > 0 || opponent.specialActive > 0
     ));
@@ -1913,6 +1957,10 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       punishAccepted = punishRoll < neutralGame.punishChance;
       punishSuperBoost = punishRoll < neutralGame.punishChance * neutralGame.superBoostChance;
     }
+    // A fighter always follows up its own Reel's catch.
+    if (player.specialDidConnect) {
+      punishAccepted = true;
+    }
   }
   // A dunk has no pursuit against a target that is not launched, so it only
   // punishes a stun from inside its range.
@@ -2142,6 +2190,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       rollNeutral() * (neutralGame.strafeHoldMaxFrames - neutralGame.strafeHoldMinFrames),
     );
   }
+  if (neutralPlan === 'space' && reelRespectDistance > neutralTargetDistance) {
+    neutralTargetDistance = reelRespectDistance;
+  }
   const neutralSpacingPlanActive = neutralSpacingContext
     && neutralPlan !== 'none'
     && neutralPlan !== 'direct';
@@ -2308,10 +2359,32 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const neutralTangentY = dirX * neutralStrafeSign;
   const anticipateRush = neutralLaunchControl
     && !punishControl
+    && !opponentReelThreat
     && opponentRushRead
     && opponentRushing
     && !opponentLaunchCommitted
     && rushArrivalFrames <= rushAnswerLeadFrames;
+
+  // A telegraphed Reel can be launched through when the launch lands before the arms do
+  // (specials resolve first in a frame, so it must land a frame earlier); otherwise it is
+  // stepped out of.
+  const reelCounterLaunch = opponentReelSeen
+    && player.cool.launch <= 0
+    && player.endLag <= 0
+    && !hasAttackCommitment(player)
+    && profile.actionWeights.launch > 0
+    && (forecastLaunchContact({
+      distance,
+      attackerClosingSpeed: neutralGeometry.closingSpeed,
+      defenderOpeningSpeed: -neutralGeometry.opponentClosingSpeed,
+      tangentialSpeed: neutralGeometry.tangentialSpeed,
+      attacker: ownMotion,
+      attackerMode: 'walk',
+      defender: neutralGeometry.opponent,
+      defenderMode: 'coast',
+      contactRange: neutralGeometry.contactRange - 0.3,
+    }).contactFrame ?? Number.POSITIVE_INFINITY) < opponentReelFramesLeft;
+  const reelEvasionActive = opponentReelSeen && !reelCounterLaunch && !hasAttackCommitment(player);
 
   const applyTacticalRepositionMovement = (): void => {
     movementIntent = 'tactical_reposition';
@@ -2333,6 +2406,21 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     input.moveX = clampAxis(-projectileThreat.incomingDirY * strafeSign + toCenterX * 0.55);
     input.moveY = clampAxis(projectileThreat.incomingDirX * strafeSign + toCenterY * 0.55);
     input.boost = incomingProjectileUrgent && player.fuel > player.maxFuel * 0.08;
+  } else if (reelEvasionActive) {
+    // Out of the Reel's arc: across its aim on the side already taken, and back out of its
+    // range. Ordinary boost locks onto the opponent, so only a super boost gets clear
+    // faster than a walk; a fighter that uses it freely does.
+    movementIntent = 'bait_evade';
+    const aimX = opponent.specialDir.x;
+    const aimY = opponent.specialDir.y;
+    const across = aimY * dirX - aimX * dirY;
+    const side = Math.abs(across) > 0.02 ? Math.sign(across) : neutralStrafeSign;
+    const centerBias = centerDistance > ARENA_RADIUS * 0.72 ? 0.5 : 0;
+    input.moveX = clampAxis(-aimY * side * 0.9 - dirX * 0.45 + toCenterX * centerBias);
+    input.moveY = clampAxis(aimX * side * 0.9 - dirY * 0.45 + toCenterY * centerBias);
+    input.boost = false;
+    input.superBoost = neutralGame.superBoostChance >= 0.3
+      && (player.superBoost > 0 || superBoostStartable);
   } else if (launchCarryActive) {
     // Keep a boosted launch travelling through startup so the forecast holds.
     // A super boost carries on, since ordinary boost cannot restart at once.
@@ -2719,6 +2807,16 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
 
   const decisionLockAtDecision = decisionLockFrames;
   const reactionFramesAtDecision = reactionFramesRemaining;
+  if (
+    reelCounterLaunch
+    && !shouldMakeMistake
+    && !input.dunk
+    && canChooseTacticalAction
+  ) {
+    input.launch = true;
+    decisionLockFrames = Math.max(2, Math.round(2 + (1 - profile.riskAppetite) * 3));
+    reactionFramesRemaining = profile.reactionDelayFrames;
+  }
   let committedLaunchGuardRoll: number | null = null;
   let committedLaunchGuardTriggered = false;
   if (
@@ -2987,6 +3085,29 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
               * ((distance < specialMove.size.range) ? 1.1 : 0.1)
               * (opponentOpen ? 1.25 : 0.7);
             break;
+          case 'special.reel_grab.v1':
+            // Thrown only where it catches: through a raised guard or a parry, which can't
+            // stop it; as a punish (one read per opening, as for a launch) on a held opponent
+            // beyond launch reach; or, in spacing play, on one drifting slowly at range. A
+            // rush would launch it first, and a forecast launch is still preferred.
+            if (reelLands) {
+              const opponentDefending = opponent.parry > 0 || opponent.parryStartup > 0;
+              const beyondLaunchReach = distance > neutralGeometry.walkLaunchReach;
+              const opponentHeld = punishAccepted && opponentLockFrames > specialMove.timing.startupFrames + 1;
+              const opponentDrifting = neutralSpacingPlanActive
+                && neutralPlan === 'space'
+                && !opponentRushing
+                && targetSpeed < neutralGeometry.opponent.terminalWalkSpeed * 0.8
+                && Math.abs(neutralGeometry.tangentialSpeed) < ownMotion.terminalWalkSpeed * 0.5;
+              specialWeight = profile.actionWeights.special * (
+                opponentDefending
+                  ? 2.2
+                  : opponentHeld && beyondLaunchReach
+                    ? 1.5
+                    : beyondLaunchReach && opponentDrifting ? 0.25 : 0
+              );
+            }
+            break;
           default:
             specialWeight = 0;
             break;
@@ -3008,6 +3129,13 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
           * ((incomingProjectileUrgent || opponentLaunchNeedsAnswer) ? 1.2 : 0.65)
           * (specialMove.behaviorId === 'special.block_guard.v1' ? 0.7 : 1)
         : 0;
+      if (opponentReelThreat) {
+        // Neither a parry nor a guard stops a reel.
+        parryWeight = 0;
+        if (specialMove.behaviorId === 'special.block_guard.v1') {
+          specialWeight = 0;
+        }
+      }
       if (repositionReady) {
         const crowding = clamp01((repositionTargetDistance - distance) / 18);
         const closingPressure = clamp01(-separationSpeed / 36);

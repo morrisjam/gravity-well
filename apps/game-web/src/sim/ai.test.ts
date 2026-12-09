@@ -3084,3 +3084,68 @@ describe('sim AI behaviour framework', () => {
     });
   });
 });
+
+describe('the Abyssal Reel', () => {
+  const REEL = createCharacterBalanceConfig('abyssal').moves.special;
+  const behaviorTuning = { ...createDefaultAiBehaviorTuning(), errorRateScale: 0 };
+  const ready = (seed: number, profileId: 'veteran' | 'ace' = 'veteran') => ({
+    ...createAiController({ seed, profileId, behaviorTuning }),
+    reactionFramesRemaining: 0,
+    decisionLockFrames: 0,
+  });
+
+  test('throws the Reel through a raised Bastion in range, and not at an opponent out of it', () => {
+    const guarded = createInitialState({ seed: 501, loadout: { P1: 'abyssal', P2: 'vanguard' } });
+    guarded.players.P1.pos = { x: -5, y: 0 };
+    guarded.players.P2.pos = { x: 6, y: 0 };
+    guarded.players.P2.parry = framesToSeconds(28);
+    guarded.players.P2.guardDir = { x: -1, y: 0 };
+    let thrown = 0;
+    for (let seed = 1; seed <= 16; seed += 1) {
+      if (tickAiController(guarded, 'P1', ready(seed)).input.special) thrown += 1;
+    }
+    expect(thrown).toBeGreaterThan(8);
+
+    const far = createInitialState({ seed: 502, loadout: { P1: 'abyssal', P2: 'vanguard' } });
+    far.players.P1.pos = { x: -12, y: 0 };
+    far.players.P2.pos = { x: 12, y: 0 };
+    far.players.P2.parry = framesToSeconds(28);
+    far.players.P2.guardDir = { x: -1, y: 0 };
+    for (let seed = 1; seed <= 16; seed += 1) {
+      expect(tickAiController(far, 'P1', ready(seed)).input.special).toBe(false);
+    }
+  });
+
+  test('steps out of a telegraphed Reel across its aim once it has seen it, rather than guarding', () => {
+    const state = createInitialState({ seed: 503, loadout: { P1: 'abyssal', P2: 'vanguard' } });
+    state.players.P1.pos = { x: -5, y: 0 };
+    state.players.P2.pos = { x: 6, y: 0 };
+    state.players.P1.specialDir = { x: 1, y: 0 };
+    const seen = AI_DIFFICULTY_PROFILES.veteran.reactionDelayFrames;
+    // Just thrown: not seen yet.
+    state.players.P1.specialStartup = framesToSeconds(REEL.timing.startupFrames - 1);
+    expect(tickAiController(state, 'P2', ready(7)).decision.movementIntent).not.toBe('bait_evade');
+    // Seen in time: out across the aim, never a guard or a parry.
+    state.players.P1.specialStartup = framesToSeconds(REEL.timing.startupFrames - seen - 1);
+    for (let seed = 1; seed <= 8; seed += 1) {
+      const tick = tickAiController(state, 'P2', ready(seed));
+      expect(tick.decision.movementIntent).toBe('bait_evade');
+      expect(Math.abs(tick.input.moveY)).toBeGreaterThan(0.5);
+      expect(tick.input.moveX).toBeGreaterThan(0);
+      expect(tick.input.special).toBe(false);
+      expect(tick.input.parry).toBe(false);
+    }
+  });
+
+  test('launches through a Reel\'s telegraph when its launch lands first', () => {
+    // An ace sees it in time for the Hollow's quick launch to land before the arms do.
+    const state = createInitialState({ seed: 504, loadout: { P1: 'abyssal', P2: 'duelist' } });
+    state.players.P1.pos = { x: -3.4, y: 0 };
+    state.players.P2.pos = { x: 3.4, y: 0 };
+    state.players.P1.specialDir = { x: 1, y: 0 };
+    state.players.P1.specialStartup = framesToSeconds(REEL.timing.startupFrames - AI_DIFFICULTY_PROFILES.ace.reactionDelayFrames);
+    const tick = tickAiController(state, 'P2', ready(9, 'ace'));
+    expect(tick.input.launch).toBe(true);
+    expect(tick.decision.movementIntent).not.toBe('bait_evade');
+  });
+});
