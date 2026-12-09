@@ -27,10 +27,12 @@ export const fighterLighting = {
 
 /**
  * The match camera, as fighters see it: its distance sets how far effects scale up so
- * gameplay tells keep a readable size when the camera pulls out.
+ * gameplay tells keep a readable size when the camera pulls out, and Orbit fighters stand
+ * up in its frame (aim.ts), pitched this far (radians) about the arena's x axis.
  */
 export const fighterView = {
   distance: 60,
+  pitch: THREE.MathUtils.degToRad(18),
 };
 
 /**

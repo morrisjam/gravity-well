@@ -3,6 +3,7 @@ import { DEFAULT_FX_STYLE, FighterFx, type FxStyle, type FxTimeline } from './fi
 import { FighterMaterials, isOutlined } from './toonMaterials';
 import type { FighterPalette } from './palettes';
 import { CLIP_FPS, type ClipFrame } from './clipMapping';
+import { orbitModelTurn, type BodyDirection } from './aim';
 import { mergePrimitivesByMaterial, parseFighterGlb, type FighterClipData, type FighterGlbData, type FighterTrackData, type TrackPath } from './fighterGlb';
 import vanguardModelUrl from './generated/vanguard-v2.glb?url';
 import vanguardCuesUrl from './generated/vanguard-v2.fx.json?url';
@@ -35,6 +36,8 @@ const LOOK_BONES: Readonly<Record<string, BoneList<[number]>>> = {
 export const HEAD_TURN_LIMIT = THREE.MathUtils.degToRad(50);
 /** Same three-quarter turn the sprites were drawn in: facing right, chest toward camera. */
 const FACING_DEGREES = 62;
+/** The model's turn from facing the camera when side-on, for Orbit aiming (aim.ts). */
+export const FIGHTER_SIDE_TURN = THREE.MathUtils.degToRad(FACING_DEGREES);
 /**
  * Secondary motion (see sway.ts): degrees each bone turns about the view axis, toward the
  * facing positive, per unit of movement intent along the facing, and per unit rising and
@@ -104,6 +107,13 @@ const DRIFT_EXCLUDED: Readonly<Record<string, readonly string[]>> = {
  * carries some of it, and the Abyssal's idle already tilts its mantle up 18 degrees.
  */
 const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26, abyssal: 22 };
+/**
+ * Orbit orientation (aim.ts) stands fighters up in the camera's frame instead, so there is
+ * no pitch to undo: degrees each one's up tips toward the viewer. More than the well lean
+ * leaves once the vortex camera's pitch is undone, for a view from a little above, with the
+ * same differences between characters.
+ */
+const ORBIT_ELEVATION_DEGREES: Readonly<Record<string, number>> = { vanguard: 25, duelist: 19, abyssal: 15 };
 const SIDE_AXIS = new THREE.Vector3(1, 0, 0);
 const FLASH_COLOUR = new THREE.Color('#ffb020');
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
@@ -206,6 +216,8 @@ export class FighterRig {
   private readonly temp = new THREE.Matrix4();
   /** Per attack clip: the lance's angle at impact, measured from the facing direction. */
   private readonly thrustAngles = new Map<string, number>();
+  /** The same in 3D, side-on and unmirrored, for Orbit aiming. */
+  private readonly thrustDirections = new Map<string, BodyDirection>();
   private facingSign = 1;
   /** Tip out of the arena plane, about an axis in it, applied over the roll. */
   private readonly tiltAxis = new THREE.Vector3(1, 0, 0);
@@ -214,6 +226,10 @@ export class FighterRig {
   private readonly leanTurn = new THREE.Quaternion();
   /** Head toward the camera, feet into the well (WELL_LEAN_DEGREES). */
   private readonly lean: number;
+  /** Orbit's tip toward the viewer (ORBIT_ELEVATION_DEGREES), and its frame while in use. */
+  readonly orbitElevation: number;
+  private orbit: { pitch: number; yaw: number; through: number } | null = null;
+  private readonly orbitPitch = new THREE.Quaternion();
   /** -1 when a 'turn' facing points the model left by yaw, flipping its body-relative turns. */
   private turnSign = 1;
   private roll = 0;
@@ -262,6 +278,7 @@ export class FighterRig {
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), swing: THREE.MathUtils.degToRad(swing), rate, phase }];
     });
     this.lean = THREE.MathUtils.degToRad(WELL_LEAN_DEGREES[asset.characterId] ?? 0);
+    this.orbitElevation = THREE.MathUtils.degToRad(ORBIT_ELEVATION_DEGREES[asset.characterId] ?? 20);
     this.materials = new FighterMaterials(palette, this.boneMatrices);
     // Skinned primitives sit on sibling nodes under the armature with no transform of
     // their own, so one skinning palette, in that space, serves them all.
@@ -303,6 +320,8 @@ export class FighterRig {
       this.root.worldToLocal(tip.getWorldPosition(tipAt));
       this.root.worldToLocal(butt.getWorldPosition(buttAt));
       this.thrustAngles.set(clip, Math.atan2(tipAt.y - buttAt.y, tipAt.x - buttAt.x));
+      const { x, y, z } = tipAt.sub(buttAt).normalize();
+      this.thrustDirections.set(clip, { x, y, z });
     }
   }
 
@@ -325,6 +344,11 @@ export class FighterRig {
     return this.thrustAngles.get(clip);
   }
 
+  /** The lance's thrust direction for an attack clip, side-on and unmirrored, or undefined. */
+  thrustDirection(clip: string): BodyDirection | undefined {
+    return this.thrustDirections.get(clip);
+  }
+
   get clipNames(): string[] {
     return [...this.asset.data.clips.keys()];
   }
@@ -342,7 +366,9 @@ export class FighterRig {
     // Mirroring keeps the wing on the far side like the flipped sprites; turning shows
     // the true other side, with the wing toward the camera.
     const left = facing < 0;
-    this.model.rotation.y = THREE.MathUtils.degToRad((left && mode === 'turn' ? -FACING_DEGREES : FACING_DEGREES) * yaw);
+    this.model.rotation.y = this.orbit
+      ? (left && mode === 'turn' ? -1 : 1) * orbitModelTurn(FIGHTER_SIDE_TURN, this.orbit.yaw, yaw, this.orbit.through)
+      : THREE.MathUtils.degToRad((left && mode === 'turn' ? -FACING_DEGREES : FACING_DEGREES) * yaw);
     this.facingGroup.scale.set(left && mode === 'mirror' ? -1 : 1, 1, 1);
     this.facingSign = left ? -1 : 1;
     this.turnSign = left && mode === 'turn' ? -1 : 1;
@@ -368,6 +394,17 @@ export class FighterRig {
   setSway(along: number, rise: number): void {
     this.swayAlong = along;
     this.swayRise = rise;
+  }
+
+  /**
+   * Orbit orientation (aim.ts), or null for the classic one. The fighter stands up in the
+   * frame of a camera pitched `pitch` about the arena's x axis, tipped toward the viewer by
+   * its orbit elevation in place of the well lean, and rolls about the camera's view axis;
+   * the model turns `yaw` into the screen, and turns swing round through `through` (see
+   * FighterAim.shown). Set before setFacing and setRoll.
+   */
+  setOrbit(orbit: { pitch: number; yaw: number; through: number } | null): void {
+    this.orbit = orbit;
   }
 
   /** Roll the whole fighter about its middle, in the arena plane (see aim.ts). */
@@ -396,9 +433,16 @@ export class FighterRig {
   }
 
   private applyAim(): void {
-    this.aimGroup.quaternion.setFromAxisAngle(this.tiltAxis, this.tilt)
-      .multiply(this.rollTurn.setFromAxisAngle(VIEW_AXIS, this.roll))
-      .multiply(this.leanTurn.setFromAxisAngle(SIDE_AXIS, this.lean));
+    if (this.orbit) {
+      this.aimGroup.quaternion.setFromAxisAngle(this.tiltAxis, this.tilt)
+        .multiply(this.orbitPitch.setFromAxisAngle(SIDE_AXIS, this.orbit.pitch))
+        .multiply(this.rollTurn.setFromAxisAngle(VIEW_AXIS, this.roll))
+        .multiply(this.leanTurn.setFromAxisAngle(SIDE_AXIS, this.orbitElevation));
+    } else {
+      this.aimGroup.quaternion.setFromAxisAngle(this.tiltAxis, this.tilt)
+        .multiply(this.rollTurn.setFromAxisAngle(VIEW_AXIS, this.roll))
+        .multiply(this.leanTurn.setFromAxisAngle(SIDE_AXIS, this.lean));
+    }
     this.updateAim();
   }
 
@@ -413,6 +457,15 @@ export class FighterRig {
   private updateAim(): void {
     const cos = Math.cos(this.roll);
     const sin = Math.sin(this.roll);
+    if (this.orbit) {
+      // The turned facing as seen on screen, laid back into the arena plane (unfore-
+      // shortening the camera's pitch), with up square to it as in the classic aim.
+      const along = this.facingSign * Math.cos(this.orbit.yaw);
+      const rise = Math.sin(this.orbit.yaw) * Math.sin(this.orbitElevation);
+      this.forward.set(along * cos - rise * sin, (along * sin + rise * cos) / Math.cos(this.orbit.pitch), 0).normalize();
+      this.up.set(-this.facingSign * this.forward.y, this.facingSign * this.forward.x, 0);
+      return;
+    }
     this.forward.set(this.facingSign * cos, this.facingSign * sin, 0);
     this.up.set(-sin, cos, 0);
   }

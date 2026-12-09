@@ -13,7 +13,7 @@ import {
   updateCharacterVisualHandle,
 } from './characterVisual';
 import { extractCombatVfxEvents } from './vfx/events';
-import { usesRiggedFighter } from './fighter3d/preferences';
+import { orbitCameraPitchDegrees, usesRiggedFighter } from './fighter3d/preferences';
 import { fighterLighting, fighterView } from './fighter3d/lighting';
 import { createWellPulse, type WellPulse } from './wellPulse';
 import {
@@ -358,8 +358,9 @@ export function updateCamera(context: CombatCameraContext, snapshot: RenderSnaps
   const framingY = (minY + maxY) * 0.5;
 
   // Stage-authored pitch changes presentation only; simulation coordinates remain strictly 2D.
+  // Orbit fighters tip the well back a little further, like a floor beneath them.
   const targetPitchDegrees = resolveStageCameraPitchDegrees(
-    context.cameraPitchDegrees,
+    context.cameraPitchDegrees + orbitCameraPitchDegrees(),
     context.cameraLaunchPitchBoostDegrees,
     launchActive,
   );
@@ -404,6 +405,7 @@ export function updateCamera(context: CombatCameraContext, snapshot: RenderSnaps
     context.lookAtTarget.y - Math.sin(pitch) * distance, Math.cos(pitch) * distance);
   context.camera.position.copy(context.cameraTarget);
   fighterView.distance = distance;
+  fighterView.pitch = pitch;
   const far = Math.max(500, distance + 400);
   if (context.camera.far !== far) {
     context.camera.far = far;

@@ -2,7 +2,7 @@ import { createLogo } from './brand';
 import type { AudioSettings } from './audio/settings';
 import { getSoundProfile, nextSoundProfile, setSoundProfile, SOUND_PROFILE_LABELS } from './audio/soundProfile';
 import { FIGHTER_PALETTE_COUNT, fighterPaletteLabel } from './fighter3d/paletteLabels';
-import type { FighterRendererPreference } from './fighter3d/preferences';
+import type { FighterOrientationPreference, FighterRendererPreference } from './fighter3d/preferences';
 import {
   CHARACTER_BY_ID,
   DEFAULT_CHARACTER_LOADOUT,
@@ -192,6 +192,7 @@ interface StartMenuOptions {
   onStageAtmosphereChange?(atmosphereId: string): void;
   onFighterRendererChange?(renderer: FighterRendererPreference): void;
   onFighterPaletteChange?(paletteIndex: number): void;
+  onFighterOrientationChange?(orientation: FighterOrientationPreference): void;
   /** Volumes for the Settings audio column; changes save straight away. */
   getAudioSettings?(): AudioSettings;
   setAudioSettings?(settings: AudioSettings): void;
@@ -507,8 +508,10 @@ export class StartMenu {
   private readonly settingsStageAtmosphereButton: HTMLButtonElement;
   private readonly settingsFighterButton: HTMLButtonElement;
   private readonly settingsFighterPaletteButton: HTMLButtonElement;
+  private readonly settingsFighterOrientationButton: HTMLButtonElement;
   private fighterRenderer: FighterRendererPreference = 'sprite';
   private fighterPalette = 0;
+  private fighterOrientation: FighterOrientationPreference = 'classic';
   private readonly rankedStatusHeadline: HTMLDivElement;
   private readonly rankedStatusDetail: HTMLPreElement;
   private readonly rankedStatusHint: HTMLDivElement;
@@ -1238,12 +1241,16 @@ export class StartMenu {
       this.cycleFighterPalette();
     });
     this.settingsFighterPaletteButton = settingsFighterPaletteRow.button;
+    const settingsFighterOrientationRow = this.createActionRow('3D Orientation', () => {
+      this.cycleFighterOrientation();
+    });
+    this.settingsFighterOrientationButton = settingsFighterOrientationRow.button;
     this.refreshFighterRows();
     const settingsControlsRow = this.createActionRow('Controls', () => {
       this.options.onOpenControls?.();
     });
     settingsControlsRow.button.disabled = !this.options.onOpenControls;
-    for (const row of [settingsThemeRow, settingsStageAtmosphereRow, settingsFighterRow, settingsFighterPaletteRow]) {
+    for (const row of [settingsThemeRow, settingsStageAtmosphereRow, settingsFighterRow, settingsFighterPaletteRow, settingsFighterOrientationRow]) {
       row.row.classList.add('start-selector-row');
     }
     const settingsBackRow = this.createActionRow('Back', () => {
@@ -1279,6 +1286,7 @@ export class StartMenu {
       settingsStageAtmosphereInfoRow,
       settingsFighterRow.row,
       settingsFighterPaletteRow.row,
+      settingsFighterOrientationRow.row,
       settingsControlsRow.row,
     );
     const settingsAudioColumn = document.createElement('div');
@@ -1308,6 +1316,7 @@ export class StartMenu {
       settingsStageAtmosphereRow.row,
       settingsFighterRow.row,
       settingsFighterPaletteRow.row,
+      settingsFighterOrientationRow.row,
       settingsControlsRow.row,
       ...(settingsAudioColumn.hidden ? [] : this.volumeRows.map((volume) => volume.row)),
       this.soundProfileRow.row,
@@ -1539,9 +1548,10 @@ export class StartMenu {
     this.refreshSettingsThemeRows();
   }
 
-  public setFighterPreferences(renderer: FighterRendererPreference, paletteIndex: number): void {
+  public setFighterPreferences(renderer: FighterRendererPreference, paletteIndex: number, orientation: FighterOrientationPreference = 'classic'): void {
     this.fighterRenderer = renderer;
     this.fighterPalette = paletteIndex;
+    this.fighterOrientation = orientation;
     this.refreshFighterRows();
   }
 
@@ -1557,10 +1567,18 @@ export class StartMenu {
     this.options.onFighterPaletteChange?.(this.fighterPalette);
   }
 
+  private cycleFighterOrientation(): void {
+    this.fighterOrientation = this.fighterOrientation === 'classic' ? 'orbit' : 'classic';
+    this.refreshFighterRows();
+    this.options.onFighterOrientationChange?.(this.fighterOrientation);
+  }
+
   private refreshFighterRows(): void {
     this.settingsFighterButton.textContent = `Fighters: ${this.fighterRenderer === '3d' ? '3D' : 'Sprites'}`;
     this.settingsFighterPaletteButton.textContent = `3D Colours: ${fighterPaletteLabel(this.fighterPalette)}`;
     this.settingsFighterPaletteButton.disabled = this.fighterRenderer !== '3d';
+    this.settingsFighterOrientationButton.textContent = `3D Orientation: ${this.fighterOrientation === 'orbit' ? 'Orbit (experimental)' : 'Classic'}`;
+    this.settingsFighterOrientationButton.disabled = this.fighterRenderer !== '3d';
   }
 
   public setStageAtmosphere(atmosphereId: string): void {

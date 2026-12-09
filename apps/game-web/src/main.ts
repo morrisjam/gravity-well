@@ -276,10 +276,14 @@ import {
   setScenePixelRatio,
 } from './view/scene';
 import {
+  getFighterOrientationPreference,
   getFighterPalettePreference,
   getFighterRendererPreference,
+  setFighterOrientationPreference,
   setFighterPalettePreference,
   setFighterRendererPreference,
+  setOrbitCameraPitchDegrees,
+  type FighterOrientationPreference,
   type FighterRendererPreference,
 } from './view/fighter3d/preferences';
 import { buildInputHistoryView } from './view/inputHistory';
@@ -510,23 +514,35 @@ const diagnosticsQueryOverride = urlParams.get('diagnostics');
 const debugHudEnabled = urlParams.get('debugHud') === '1';
 // Rigged 3D fighters are the default; players who chose 2D sprites keep them. Stored
 // locally, apart from synced account settings; ?fighters3d=1 or =0 overrides it for the session.
+// Likewise their orientation, Classic by default: ?orient=orbit or =classic overrides it, and
+// ?orbitPitch= sets Orbit's extra camera pitch in degrees, for comparisons.
 const FIGHTER_3D_STORAGE_KEY = 'gravity_well.fighter3d.v1';
 interface StoredFighter3dPreferences {
   renderer?: string;
   palette?: number;
+  orientation?: string;
 }
 function loadFighter3dPreferences(): void {
   const stored = platform.persistence.readJson<StoredFighter3dPreferences>(FIGHTER_3D_STORAGE_KEY);
   if (stored.ok && stored.value) {
     setFighterRendererPreference(stored.value.renderer === 'sprite' ? 'sprite' : '3d');
     if (typeof stored.value.palette === 'number') setFighterPalettePreference(stored.value.palette);
+    setFighterOrientationPreference(stored.value.orientation === 'orbit' ? 'orbit' : 'classic');
   }
   const override = urlParams.get('fighters3d');
   if (override === '1') setFighterRendererPreference('3d');
   else if (override === '0') setFighterRendererPreference('sprite');
+  const orientation = urlParams.get('orient');
+  if (orientation === 'orbit' || orientation === 'classic') setFighterOrientationPreference(orientation);
+  const orbitPitch = urlParams.get('orbitPitch');
+  if (orbitPitch !== null) setOrbitCameraPitchDegrees(Number(orbitPitch));
 }
 function persistFighter3dPreferences(): void {
-  const payload: StoredFighter3dPreferences = { renderer: getFighterRendererPreference(), palette: getFighterPalettePreference() };
+  const payload: StoredFighter3dPreferences = {
+    renderer: getFighterRendererPreference(),
+    palette: getFighterPalettePreference(),
+    orientation: getFighterOrientationPreference(),
+  };
   const result = platform.persistence.writeJson(FIGHTER_3D_STORAGE_KEY, payload);
   if (!result.ok && runtimeConfig.features.debugToolsEnabled) {
     console.warn('[persistence] 3D fighter preferences write skipped', result);
@@ -3263,6 +3279,10 @@ const startMenu = createStartMenu({
     setFighterPalettePreference(index);
     persistFighter3dPreferences();
   },
+  onFighterOrientationChange: (orientation: FighterOrientationPreference) => {
+    setFighterOrientationPreference(orientation);
+    persistFighter3dPreferences();
+  },
   getAudioSettings: () => audioSettings,
   setAudioSettings: (settings) => {
     audioSettings = sanitiseAudioSettings(settings);
@@ -3270,7 +3290,7 @@ const startMenu = createStartMenu({
   },
   onUiSound: (kind) => audioSystem.emit({ type: `ui.${kind}` }),
 });
-startMenu.setFighterPreferences(getFighterRendererPreference(), getFighterPalettePreference());
+startMenu.setFighterPreferences(getFighterRendererPreference(), getFighterPalettePreference(), getFighterOrientationPreference());
 function applyGameplayAccessGate(): void {
   const blockingGate = !assetGameplayGate.allowed
     ? assetGameplayGate

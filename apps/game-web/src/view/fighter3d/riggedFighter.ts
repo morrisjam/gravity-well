@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import type { PlayerId, PlayerRenderSnapshot } from '../../sim/types';
 import type { CharacterId } from '../../sim/characters';
 import { CHARACTER_BY_ID } from '../../sim/characters';
-import { FighterAim } from './aim';
+import { FighterAim, type OrbitView } from './aim';
 import { CLIP_SEGMENTS, VANGUARD_SEGMENTS, advanceClipMemory, createClipMemory, moveLayers, phaseTimingsFromMoves, type ClipFrame, type ClipSegments, type PhaseTimings } from './clipMapping';
-import { FIGHTER_CENTRE_HEIGHT, FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
+import { FIGHTER_CENTRE_HEIGHT, FIGHTER_SIDE_TURN, FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
 import { dunkDrive, dunkedClimb, dunkedDepth, dunkedFall } from './dunkMotion';
 import { fighterView, fighterWell } from './lighting';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './outcomes';
 import { resolveFighterPalette, type FighterPalette } from './palettes';
+import { usesOrbitOrientation } from './preferences';
 import { MotionSway, WALK_SPEED } from './sway';
 
 // Match runtime for one rigged fighter, driven purely by render snapshots so rollback
@@ -162,7 +163,12 @@ class MatchFighter implements RiggedFighterRuntime {
     // A raised Bastion holds the way it faced as it rose, so an opponent can be seen to get round it.
     const aimX = own.guardDir ? own.guardDir.x : opponent.pos.x - own.pos.x;
     const aimY = own.guardDir ? own.guardDir.y : opponent.pos.y - own.pos.y;
-    aim.update(aimX, aimY, rig.thrustAngle(blend.current.clip), snap, dt, sway.intent.x, sway.intent.y);
+    // Orbit (experimental) turns the body in depth toward the opponent rather than rolling it flat.
+    const orbit: OrbitView | null = usesOrbitOrientation()
+      ? { elevation: rig.orbitElevation, pitch: fighterView.pitch, sideTurn: FIGHTER_SIDE_TURN }
+      : null;
+    if (orbit) aim.updateOrbit(aimX, aimY, rig.thrustDirection(blend.current.clip), snap, dt, orbit, sway.intent.x, sway.intent.y);
+    else aim.update(aimX, aimY, rig.thrustAngle(blend.current.clip), snap, dt, sway.intent.x, sway.intent.y);
     const shown = aim.shown;
     // Dunked: driven down into the well back first, turned to the camera, tipped toward
     // its fall and spinning over backward, then righting itself to climb back out.
@@ -176,6 +182,8 @@ class MatchFighter implements RiggedFighterRuntime {
     rig.root.position.z = lost > 0
       ? -(surface * Math.min(1, lost * 1.6) + LOST_PLUNGE * lost * lost)
       : -plunge * dunkedDepth(recovery);
+    // In Orbit the dunked fighter turns out of its depth turn too, back to the well.
+    rig.setOrbit(orbit && { pitch: orbit.pitch, yaw: shown.orbit * (1 - fall), through: shown.through });
     rig.setFacing(shown.facing, 'mirror', shown.yaw * (1 - DUNKED_TURN * fall));
     rig.setRoll(shown.roll + shown.facing * (DUNKED_SPIN * fall + LOST_SPIN * lost * lost));
     rig.setHeadTurn(shown.headTurn * (1 - fall));
