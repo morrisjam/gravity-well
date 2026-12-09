@@ -7,9 +7,10 @@ import { FIGHTER_PALETTE_COUNT } from './paletteLabels';
 
 export type FighterRendererPreference = 'sprite' | '3d';
 /**
- * How 3D fighters face each other: Classic rolls the body toward the opponent; Orbit
- * (experimental) turns it in depth as if the two circled each other (aim.ts), with the
- * camera pitched a little further so the well lies back like a floor beneath them.
+ * How 3D fighters face each other: Classic rolls the body toward the opponent; Orbit, the
+ * default since James chose it (2026-12-09), turns it in depth as if the two circled each
+ * other (aim.ts), with the camera pitched a little further so the well lies back like a
+ * floor beneath them.
  */
 export type FighterOrientationPreference = 'classic' | 'orbit';
 /** Orbit's extra camera pitch, in degrees; the stage's pitch limit still applies. */
@@ -21,7 +22,7 @@ export const RIGGED_FIGHTER_IDS: ReadonlySet<string> = new Set(['vanguard', 'due
 const state = {
   renderer: '3d' as FighterRendererPreference,
   palette: 0,
-  orientation: 'classic' as FighterOrientationPreference,
+  orientation: 'orbit' as FighterOrientationPreference,
   orbitPitch: ORBIT_CAMERA_PITCH_DEGREES,
 };
 

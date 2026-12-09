@@ -511,7 +511,7 @@ export class StartMenu {
   private readonly settingsFighterOrientationButton: HTMLButtonElement;
   private fighterRenderer: FighterRendererPreference = 'sprite';
   private fighterPalette = 0;
-  private fighterOrientation: FighterOrientationPreference = 'classic';
+  private fighterOrientation: FighterOrientationPreference = 'orbit';
   private readonly rankedStatusHeadline: HTMLDivElement;
   private readonly rankedStatusDetail: HTMLPreElement;
   private readonly rankedStatusHint: HTMLDivElement;
@@ -1548,7 +1548,7 @@ export class StartMenu {
     this.refreshSettingsThemeRows();
   }
 
-  public setFighterPreferences(renderer: FighterRendererPreference, paletteIndex: number, orientation: FighterOrientationPreference = 'classic'): void {
+  public setFighterPreferences(renderer: FighterRendererPreference, paletteIndex: number, orientation: FighterOrientationPreference = 'orbit'): void {
     this.fighterRenderer = renderer;
     this.fighterPalette = paletteIndex;
     this.fighterOrientation = orientation;
@@ -1577,7 +1577,7 @@ export class StartMenu {
     this.settingsFighterButton.textContent = `Fighters: ${this.fighterRenderer === '3d' ? '3D' : 'Sprites'}`;
     this.settingsFighterPaletteButton.textContent = `3D Colours: ${fighterPaletteLabel(this.fighterPalette)}`;
     this.settingsFighterPaletteButton.disabled = this.fighterRenderer !== '3d';
-    this.settingsFighterOrientationButton.textContent = `3D Orientation: ${this.fighterOrientation === 'orbit' ? 'Orbit (experimental)' : 'Classic'}`;
+    this.settingsFighterOrientationButton.textContent = `3D Orientation: ${this.fighterOrientation === 'orbit' ? 'Orbit' : 'Classic'}`;
     this.settingsFighterOrientationButton.disabled = this.fighterRenderer !== '3d';
   }
 

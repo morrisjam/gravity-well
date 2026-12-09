@@ -163,7 +163,7 @@ class MatchFighter implements RiggedFighterRuntime {
     // A raised Bastion holds the way it faced as it rose, so an opponent can be seen to get round it.
     const aimX = own.guardDir ? own.guardDir.x : opponent.pos.x - own.pos.x;
     const aimY = own.guardDir ? own.guardDir.y : opponent.pos.y - own.pos.y;
-    // Orbit (experimental) turns the body in depth toward the opponent rather than rolling it flat.
+    // Orbit turns the body in depth toward the opponent rather than rolling it flat.
     const orbit: OrbitView | null = usesOrbitOrientation()
       ? { elevation: rig.orbitElevation, pitch: fighterView.pitch, sideTurn: FIGHTER_SIDE_TURN }
       : null;

@@ -67,7 +67,7 @@ export function leanRoll(facing: number, roll: number, ix: number, iy: number): 
   return -sign * Math.max(-MAX_INTENT, Math.min(MAX_INTENT, along)) * LEAN_PER_INTENT;
 }
 
-// Orbit orientation (experimental; preferences.ts). Rather than rolling flat toward an
+// Orbit orientation (the default; preferences.ts). Rather than rolling flat toward an
 // opponent above or below, a fighter stands up in the camera's frame, seen from a little
 // above, and turns about its own up to face them in depth: its back to the camera to face
 // up the screen, its front to face down, as if the two circled a point between them. The

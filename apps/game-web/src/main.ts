@@ -514,20 +514,22 @@ const diagnosticsQueryOverride = urlParams.get('diagnostics');
 const debugHudEnabled = urlParams.get('debugHud') === '1';
 // Rigged 3D fighters are the default; players who chose 2D sprites keep them. Stored
 // locally, apart from synced account settings; ?fighters3d=1 or =0 overrides it for the session.
-// Likewise their orientation, Classic by default: ?orient=orbit or =classic overrides it, and
-// ?orbitPitch= sets Orbit's extra camera pitch in degrees, for comparisons.
+// Likewise their orientation, Orbit by default (James, 2026-12-09): ?orient=orbit or =classic
+// overrides it, and ?orbitPitch= sets Orbit's extra camera pitch in degrees, for comparisons.
+// It is stored as `orient`: the `orientation` field saved while Classic was the default was
+// written on any 3D settings change, not only a choice, so it is ignored.
 const FIGHTER_3D_STORAGE_KEY = 'gravity_well.fighter3d.v1';
 interface StoredFighter3dPreferences {
   renderer?: string;
   palette?: number;
-  orientation?: string;
+  orient?: string;
 }
 function loadFighter3dPreferences(): void {
   const stored = platform.persistence.readJson<StoredFighter3dPreferences>(FIGHTER_3D_STORAGE_KEY);
   if (stored.ok && stored.value) {
     setFighterRendererPreference(stored.value.renderer === 'sprite' ? 'sprite' : '3d');
     if (typeof stored.value.palette === 'number') setFighterPalettePreference(stored.value.palette);
-    setFighterOrientationPreference(stored.value.orientation === 'orbit' ? 'orbit' : 'classic');
+    if (stored.value.orient === 'orbit' || stored.value.orient === 'classic') setFighterOrientationPreference(stored.value.orient);
   }
   const override = urlParams.get('fighters3d');
   if (override === '1') setFighterRendererPreference('3d');
@@ -541,7 +543,7 @@ function persistFighter3dPreferences(): void {
   const payload: StoredFighter3dPreferences = {
     renderer: getFighterRendererPreference(),
     palette: getFighterPalettePreference(),
-    orientation: getFighterOrientationPreference(),
+    orient: getFighterOrientationPreference(),
   };
   const result = platform.persistence.writeJson(FIGHTER_3D_STORAGE_KEY, payload);
   if (!result.ok && runtimeConfig.features.debugToolsEnabled) {

@@ -6,6 +6,7 @@ import {
 } from './cameraTracking';
 import { createInitialState, getRenderSnapshot } from '../sim/sim';
 import { updateCamera, type CombatCameraContext } from './render';
+import { orbitCameraPitchDegrees } from './fighter3d/preferences';
 
 function createTrack(x: number, y: number) {
   return {
@@ -126,7 +127,8 @@ describe('camera transition pacing', () => {
       expect(context.cameraRenderedPitchDegrees).toBeLessThan(previousPitch);
       expect(context.cameraRenderedPitchDegrees).toBeGreaterThan(18);
       updateCamera(context, snapshot, 0, true);
-      expect(context.cameraRenderedPitchDegrees).toBe(18);
+      // Back to the stage's pitch, plus the Orbit orientation's tilt when that is on.
+      expect(context.cameraRenderedPitchDegrees).toBe(18 + orbitCameraPitchDegrees());
       expect(context.cameraZoomState!.holdSeconds).toBe(0.65);
     }
   });
