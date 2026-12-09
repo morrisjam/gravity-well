@@ -91,6 +91,10 @@ const DEFAULT_ROUTE_TABLE: Record<AudioEventType, AudioRoute> = {
     bus: 'sfx',
     cue: { waveform: 'triangle', frequencyHz: 200, durationSeconds: 0.1, gain: 0.022 },
   },
+  'combat.void_step': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 520, durationSeconds: 0.08, gain: 0.018 },
+  },
   'round.countdown': {
     bus: 'sfx',
     cue: { waveform: 'sine', frequencyHz: 660, durationSeconds: 0.08, gain: 0.02 },

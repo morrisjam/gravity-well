@@ -14,8 +14,8 @@ export type PilotExpression = 'focused' | 'straining' | 'fierce' | 'hurt' | 'des
 interface PilotProfile {
   /** Shown under the name: the pilot's house, or what the fighter is. */
   subtitle: string;
-  /** Folder under /assets/pilots/. */
-  folder: string;
+  /** Folder under /assets/pilots/, or null for a fighter with no pilot portraits yet. */
+  folder: string | null;
   /** Expressions with their own drawn portrait; the rest treat the stand-in. */
   drawn: readonly PilotExpression[];
 }
@@ -30,6 +30,9 @@ const PILOTS: Readonly<Record<string, PilotProfile>> = {
   duelist: { subtitle: 'The Hollow', folder: 'duelist', drawn: ALL_EXPRESSIONS },
   // The heavyset pilot from the concept doc (James, 2026-12-09). His house is undecided.
   abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: ALL_EXPRESSIONS },
+  // Its pilot, name and house are undecided, so no portraits yet: the no-signal face that
+  // any fighter without them shows.
+  void_seer: { subtitle: 'Assassin', folder: null, drawn: [] },
 };
 
 /** One fuel segment per dunk survived: a dunk recovery costs this share of the tank. */
@@ -163,7 +166,7 @@ function createPilot(root: HTMLElement, side: 'p1' | 'p2'): PilotView {
 }
 
 function portraitUrl(profile: PilotProfile | undefined, expression: PilotExpression): string | null {
-  if (!profile) return null;
+  if (!profile?.folder) return null;
   const file = profile.drawn.includes(expression) ? expression : 'standin';
   return `/assets/pilots/${profile.folder}/${file}.jpg`;
 }

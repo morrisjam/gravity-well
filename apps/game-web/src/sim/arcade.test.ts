@@ -15,6 +15,8 @@ describe('arcade run flow', () => {
     }
     const final = DEFAULT_ARCADE_STAGES.find((stage) => stage.finalEncounter);
     expect(final?.opponentCharacterId).toBe('abyssal');
+    // Every fighter on the roster turns up on the ladder.
+    expect(new Set(DEFAULT_ARCADE_STAGES.map((stage) => stage.opponentCharacterId))).toEqual(new Set(SELECTABLE_CHARACTER_IDS));
   });
 
   test('progresses stage-by-stage and ends with completion summary on final encounter clear', () => {

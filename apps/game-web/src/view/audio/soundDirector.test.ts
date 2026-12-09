@@ -144,6 +144,24 @@ describe('sound director', () => {
   });
 });
 
+describe('the Void Step', () => {
+  test('zips once as the Seer vanishes and once, lower, as it arrives, in every profile', () => {
+    for (const profile of ['original', 'impact'] as const) {
+      const { director, events } = harness(profile);
+      const base = start();
+      const stepping = (phase: 'tell' | 'void' | 'arrive' | null): RenderSnapshot => ({
+        ...base,
+        players: { ...base.players, P1: { ...base.players.P1, ...(phase ? { voidStep: { phase, dir: { x: 1, y: 0 } } } : {}) } },
+      });
+      const phases = [null, 'tell', 'void', 'void', 'arrive', 'arrive', null] as const;
+      phases.forEach((phase, i) => director.update({ now: 1 + i * 0.02, snapshot: stepping(phase), roundCall: null, paused: false }));
+      const zips = events.filter((event) => event.type === 'combat.void_step');
+      expect(zips.map((event) => event.playbackRate)).toEqual([1.35, 0.78]);
+      expect(zips.every((event) => event.playerId === 'P1')).toBe(true);
+    }
+  });
+});
+
 describe('sound profiles', () => {
   const launch = (): [RenderSnapshot, RenderSnapshot] => {
     const base = start();

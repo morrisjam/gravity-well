@@ -51,6 +51,9 @@ const HIT_SOUNDS: Partial<Record<FighterOutcome, AudioEvent['type']>> = {
   launch_hit: 'combat.launch', dunk_hit: 'combat.dunk', parried: 'combat.parry', launch_break: 'combat.break', clash: 'combat.clash',
 };
 /** The announcer's "<fighter> wins"; a fighter without one gets none. */
+/** The Void Step's two zips: pitched up as it vanishes, down as it arrives. */
+const VOID_STEP_RATES = { vanish: 1.35, arrive: 0.78 } as const;
+// No calm-AI line names the Void Seer yet (TODO: a 'void_seer_wins' line once its name is settled).
 const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = { vanguard: 'vanguard_wins', duelist: 'hollow_wins', abyssal: 'abyssal_wins' };
 /**
  * Each fighter's character layers, under the shared sound in the flavoured profiles
@@ -143,6 +146,7 @@ export class SoundDirector {
       if (previous) {
         this.updateSwing(id, snapshot, previous);
         this.updateReelCatch(id, snapshot, previous);
+        this.updateVoidStep(id, snapshot, previous);
       }
     }
     if (previous) {
@@ -242,6 +246,22 @@ export class SoundDirector {
     if (snapshot.players[id].reel?.caught !== true || previous.players[id].reel?.caught === true) return;
     const target = snapshot.players[id === 'P1' ? 'P2' : 'P1'];
     this.output.emit({ type: 'combat.reel_catch', playerId: id, pan: Math.max(-1, Math.min(1, target.pos.x / 30)) });
+  }
+
+  /**
+   * The Void Seer's Void Step, in every profile: a high zip where it vanishes and a lower one
+   * where it arrives behind the target, from the reused energy-bolt sample.
+   */
+  private updateVoidStep(id: PlayerId, snapshot: RenderSnapshot, previous: RenderSnapshot): void {
+    const phase = snapshot.players[id].voidStep?.phase;
+    const was = previous.players[id].voidStep?.phase;
+    const pan = Math.max(-1, Math.min(1, snapshot.players[id].pos.x / 30));
+    if (phase === 'void' && was !== 'void') {
+      const from = previous.players[id].pos;
+      this.output.emit({ type: 'combat.void_step', playerId: id, pan: Math.max(-1, Math.min(1, from.x / 30)), playbackRate: VOID_STEP_RATES.vanish });
+    } else if (was === 'void' && phase !== 'void') {
+      this.output.emit({ type: 'combat.void_step', playerId: id, pan, playbackRate: VOID_STEP_RATES.arrive });
+    }
   }
 
   /**

@@ -16,6 +16,7 @@ export type AudioEventType =
   | 'combat.dunk'
   | 'combat.launch_swing'
   | 'combat.reel_catch'
+  | 'combat.void_step'
   | 'round.countdown'
   | 'round.engage'
   | 'round.win'

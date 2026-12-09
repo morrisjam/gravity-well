@@ -233,6 +233,9 @@ export const SOUND_ROUTES = {
   'voice.announcer': { bus: 'voice', sample: { sampleId: 'announcer' } },
   'combat.launch_swing': sfx('launch_swing'),
   'combat.reel_catch': sfx('reel_catch'),
+  // The Void Step reuses the energy bolt (no fighter fires one yet): pitched up as the Seer
+  // vanishes, down as it arrives (soundDirector.ts). A sound of its own is still to come.
+  'combat.void_step': sfx('projectile_fire'),
   'combat.launch': sfx('launch_hit'),
   'combat.dunk': sfx('dunk_slam'),
   'combat.parry': sfx('parry'),

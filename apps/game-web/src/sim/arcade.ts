@@ -77,8 +77,8 @@ export type ArcadeMatchResolution =
   };
 
 /**
- * The ladder. The Abyssal holds both slots the Warden and Ace placeholders held: the
- * semifinal, and the final as the Well Guardian (James, 2026-12-09).
+ * The ladder. The Abyssal held both slots the Warden and Ace placeholders held (James,
+ * 2026-12-09); the Void Seer now takes the semifinal, and the Abyssal stays the Well Guardian.
  */
 export const DEFAULT_ARCADE_STAGES: ArcadeStageDefinition[] = [
   {
@@ -90,7 +90,7 @@ export const DEFAULT_ARCADE_STAGES: ArcadeStageDefinition[] = [
   {
     id: 'gravity-semis',
     label: 'Gravity Semifinal',
-    opponentCharacterId: 'abyssal',
+    opponentCharacterId: 'void_seer',
     aiDifficulty: 'veteran',
   },
   {
