@@ -1,0 +1,234 @@
+{
+  "assetId": "void_seer_model_v1",
+  "blenderVersion": "5.2.0 LTS",
+  "parts": 148,
+  "bones": 51,
+  "viewportTriangles": 14284,
+  "clips": {
+    "idle": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "crouched low and coiled, the talon cocked forward and down, vanes fanned behind, tail in an S with the barb cocked"
+    },
+    "glide": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "fin glide: low and level, vanes trailing flat and sharp, the tail streaming in a slow wave"
+    },
+    "boost": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "a flat dart, vanes folded tight, the talon trailing like a rudder, buffeting at speed"
+    },
+    "move_forward": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "toward the opponent: low and level, the vanes stroking back"
+    },
+    "move_back": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "pulling away: leaning back, the eye level on the enemy, talon up, vanes beating forward"
+    },
+    "move_up": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "climbing: stretched, legs and tail hanging, the vanes beating down"
+    },
+    "move_down": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "dropping: knees tucked, vanes held high, the tail raised"
+    },
+    "launch": {
+      "frames": 32,
+      "fps": 24,
+      "loop": false,
+      "notes": "Talon Lunge: coils low with the talon drawn back level, then uncoils into one straight line, body following the blade"
+    },
+    "dunk": {
+      "frames": 48,
+      "fps": 24,
+      "loop": false,
+      "notes": "Execution: dips, rises over the target with vanes flared and the talon raised point up, then drops on it, pins it with the talon and drives it down"
+    },
+    "void_step": {
+      "frames": 40,
+      "fps": 24,
+      "loop": false,
+      "notes": "Void Step: startup 1-10 sinks into a crouch as the eye flares; active 10-16 stretches into the smear (the vanish); recovery 16-40 is the reappearance, landed low behind with the talon drawn and the vanes snapping open"
+    },
+    "parry": {
+      "frames": 26,
+      "fps": 24,
+      "loop": false,
+      "notes": "Fin Veil: the vanes snap shut round the body like a cloak, the upper pair first, the lower pair a beat behind, under a raised guard with the talon upright before the eye"
+    },
+    "break": {
+      "frames": 22,
+      "fps": 24,
+      "loop": false,
+      "notes": "Tail Lash: winds, then the barbed tail whips a full circle as it spins with the vanes flared, cracking through at the end"
+    },
+    "helpless": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "launched: tumbling end over end, vanes and tail flung loose"
+    },
+    "dunked": {
+      "frames": 17,
+      "fps": 24,
+      "loop": false,
+      "notes": "gut-punched down the Well: folded round the blow, head, claws, legs and vanes thrown at the dunker, flailing, then tucked"
+    },
+    "recover": {
+      "frames": 18,
+      "fps": 24,
+      "loop": false,
+      "notes": "the vanes crack open, the eye relights, it climbs back out and sinks into the crouch"
+    },
+    "fin_cycle": {
+      "frames": 72,
+      "fps": 24,
+      "loop": false,
+      "notes": "review only: vanes fanned -> tight -> flared -> trailing -> fanned and the tail through its curves, seen from behind"
+    },
+    "taichi": {
+      "frames": 200,
+      "fps": 24,
+      "loop": false,
+      "notes": "review (the opening's mirrored t'ai chi): commence, cloud hands left and right, white crane spreads its wings, golden rooster on each leg; calm vanes and a swaying tail following through"
+    }
+  },
+  "clipPrefix": "VS",
+  "segments": {
+    "idle": {
+      "clip": "VS_idle",
+      "frames": 48
+    },
+    "boost": {
+      "clip": "VS_boost",
+      "frames": 24
+    },
+    "helpless": {
+      "clip": "VS_helpless",
+      "frames": 48
+    },
+    "launch": {
+      "clip": "VS_launch",
+      "startup": [
+        3,
+        8
+      ],
+      "active": [
+        8,
+        12
+      ],
+      "recovery": [
+        12,
+        32
+      ]
+    },
+    "dunk": {
+      "clip": "VS_dunk",
+      "startup": [
+        2,
+        18
+      ],
+      "active": [
+        18,
+        22
+      ],
+      "recovery": [
+        22,
+        48
+      ]
+    },
+    "special": {
+      "clip": "VS_void_step",
+      "startup": [
+        1,
+        10
+      ],
+      "active": [
+        10,
+        16
+      ],
+      "recovery": [
+        16,
+        40
+      ]
+    },
+    "parry": {
+      "clip": "VS_parry",
+      "active": [
+        1,
+        12
+      ],
+      "hold": [
+        12,
+        26
+      ]
+    },
+    "break": {
+      "clip": "VS_break",
+      "active": [
+        1,
+        14
+      ]
+    },
+    "dunked": {
+      "clip": "VS_dunked",
+      "range": [
+        1,
+        17
+      ]
+    },
+    "recover": {
+      "clip": "VS_recover",
+      "range": [
+        1,
+        18
+      ]
+    },
+    "move": {
+      "forward": "VS_move_forward",
+      "back": "VS_move_back",
+      "up": "VS_move_up",
+      "down": "VS_move_down",
+      "frames": 24
+    }
+  },
+  "thrustAnglesDegrees": {
+    "launch": -1.9,
+    "dunk": -84.7
+  },
+  "fxAnchors": {
+    "fx_lance_tip": "talon.R",
+    "fx_lance_butt": "talon.R",
+    "fx_wing_tip": "fin_upper_3.L",
+    "fx_wing_mid": "fin_upper_2.L",
+    "fx_wing_root": "wing_root.L",
+    "fx_wing_tip_r": "fin_upper_3.R",
+    "fx_back": "chest",
+    "fx_chest": "spine",
+    "fx_foot_l": "foot.L",
+    "fx_foot_r": "foot.R",
+    "fx_eye_l": "head",
+    "fx_eye_r": "head",
+    "fx_eye": "head",
+    "fx_wing_tip_lower": "fin_lower_3.L",
+    "fx_wing_tip_lower_r": "fin_lower_3.R",
+    "fx_tail_barb": "tail_8",
+    "fx_claw_l": "claw_2.L",
+    "fx_wrist_l": "hand.L"
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "fps": 24,
+  "clips": {
+    "VS_idle": [],
+    "VS_glide": [
+      {
+        "type": "trail",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "VS_boost": [
+      {
+        "type": "boost",
+        "start": 1,
+        "end": 24
+      }
+    ],
+    "VS_move_forward": [],
+    "VS_move_back": [],
+    "VS_move_up": [],
+    "VS_move_down": [],
+    "VS_launch": [
+      {
+        "type": "charge",
+        "start": 3,
+        "end": 8
+      },
+      {
+        "type": "thrust",
+        "start": 8,
+        "end": 13
+      },
+      {
+        "type": "impact",
+        "frame": 10
+      },
+      {
+        "type": "exposed",
+        "start": 14,
+        "end": 30
+      }
+    ],
+    "VS_dunk": [
+      {
+        "type": "charge",
+        "start": 4,
+        "end": 18
+      },
+      {
+        "type": "lift",
+        "start": 8,
+        "end": 17
+      },
+      {
+        "type": "thrust",
+        "start": 18,
+        "end": 23
+      },
+      {
+        "type": "impact",
+        "frame": 20
+      },
+      {
+        "type": "exposed",
+        "start": 26,
+        "end": 46
+      }
+    ],
+    "VS_void_step": [
+      {
+        "type": "charge",
+        "start": 1,
+        "end": 10
+      },
+      {
+        "type": "boost",
+        "start": 10,
+        "end": 15
+      },
+      {
+        "type": "trail",
+        "start": 10,
+        "end": 16
+      },
+      {
+        "type": "unfurl",
+        "frame": 16
+      },
+      {
+        "type": "exposed",
+        "start": 22,
+        "end": 38
+      }
+    ],
+    "VS_parry": [
+      {
+        "type": "shield",
+        "start": 2,
+        "end": 24
+      },
+      {
+        "type": "flare",
+        "frame": 4
+      }
+    ],
+    "VS_break": [
+      {
+        "type": "shatter",
+        "frame": 3
+      },
+      {
+        "type": "trail",
+        "start": 4,
+        "end": 14
+      },
+      {
+        "type": "exposed",
+        "start": 6,
+        "end": 20
+      }
+    ],
+    "VS_helpless": [
+      {
+        "type": "tumble",
+        "start": 1,
+        "end": 48
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "VS_dunked": [
+      {
+        "type": "slam",
+        "frame": 2
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 17
+      }
+    ],
+    "VS_recover": [
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 3
+      },
+      {
+        "type": "unfurl",
+        "frame": 4
+      },
+      {
+        "type": "trail",
+        "start": 5,
+        "end": 14
+      }
+    ],
+    "VS_fin_cycle": [],
+    "VS_taichi": []
+  }
+}

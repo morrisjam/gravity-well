@@ -174,3 +174,108 @@ The first command writes `art/source/blender/abyssal_model_v1.blend`, runs the c
 - `clips/<clip>.gif` and `clips/<clip>_strip.png`.
 
 `--export-glb` writes `apps/game-web/src/view/fighter3d/generated/abyssal-v1.glb` and `abyssal-v1.fx.json`, which the game runtime loads (`fighterRig.ts`), with its clip segments in `clipMapping.ts` and its six colourways in `palettes.ts`.
+
+## Void Seer model v1 (rigged 3D, the purple cyclops)
+
+`void_seer_model_v1.py` builds the purple cyclops, working name "Void Seer" (`art/reference/void_seer/README.md`, refined concept take 2 `concept-refined.png`; James: "keep to A but more slender, with a hint of C's insect-lizardness, assassin for sure"). Its name, house and pilot are James's call. It is a whip-thin, dark bottle-green knight with violet seams:
+
+- a narrow helm leaning back like an insect's: a blunt cranium whose front carries **one great violet eye** in a dark visor, a reptilian snout and jaw under it, and a blade crest sweeping far back;
+- a cuirass with violet seams, a chest core under its rim, chitin ribs with glowing seams round a wasp waist;
+- rounded pauldrons with engraved crests, overlapping chitin scales on the forearms and shins;
+- a violet energy **talon** out of an emitter on the outside of the right forearm (0.85 m, two barbs raking back);
+- **digitigrade** legs (knee forward, hock back, the long metatarsal on the ball of the foot) with taloned toes;
+- **two pairs of fin-vanes** on the shoulder blades: long, narrow, translucent violet blades with a dark leading spar, a glowing vein and trailing edge (not bat wings: no fingers or hem);
+- a **thin segmented tail** of eight bones under chitin collars, ending in a sickle **barb**.
+
+Parts carry no subdivision: about 14,300 triangles (the shared budget allows about 16,000). The rig has 51 bones, Vanguard's body names plus `toe.*`, three `claw_*` per hand, `talon.R`, `wing_root.L/R` with `fin_upper_1-3` and `fin_lower_1-3` per side, and `tail_1`–`tail_8`. Only the root is a control bone.
+
+The body uses the Hollow's FK conventions. The vanes and tail are posed with the Abyssal's curve-following solver:
+
+- `vanes` aims each vane's three bones along directions given as seen at the pose's own chest pitch, so a key reads the same however far the body leans. It can feather a vane about its span (the Fin Veil uses this).
+- `tail` lays the tail along a curve in the root's or the hips' frame.
+
+Springs run the vanes and tail looser toward the tips, the talon arm stiff (so the blade lands on its frame) and the lower vanes damped harder (they close round the arms).
+
+Clips bake as `VS_<name>` at 24 fps. Frame ranges, with the gameplay segments for `clipMapping.ts`:
+
+| Clip | Frames | Segments / cues |
+|---|---|---|
+| `idle` | 48, loop | crouched low and coiled, talon cocked forward-down |
+| `glide` | 48, loop | fin glide: level, vanes trailing flat (workshop) |
+| `boost` | 24, loop | |
+| `move_forward`, `move_back`, `move_up`, `move_down` | 24 each, loop | |
+| `launch` (Talon Lunge) | 32 | startup 3–8, active 8–12, recovery 12–32; impact 10 |
+| `dunk` (Execution) | 48 | startup 2–18, active 18–22, recovery 22–48; impact 20 |
+| `void_step` (special, Void Step) | 40 | startup 1–10 (crouch, eye flare), active 10–16 (the smear: hide or afterimage the model here and move it), recovery 16–40 (the reappearance behind the target, talon drawn; `unfurl` at 16) |
+| `parry` (Fin Veil) | 26 | active 1–12, hold 12–26 |
+| `break` (Tail Lash) | 22 | active 1–14 |
+| `helpless` | 48, loop | |
+| `dunked` | 17 | range 1–17 |
+| `recover` | 18 | range 1–18 |
+| `fin_cycle` | 72 | review only |
+| `taichi` | 200 | review only: the forms for the opening (below) |
+
+Measured as `fighterRig.ts` measures them (the fx_lance_butt-to-tip angle at the impact frame, in the model turned 62 degrees), the thrust angles are -1.9 degrees for the launch (level ahead) and -84.7 for the dunk (straight down). The metrics file records them, with the segments and the anchor map.
+
+Effect cues reuse the existing cue types. The runtime's anchor names map onto the Seer:
+
+| Anchor | On the Seer |
+|---|---|
+| `fx_lance_tip`, `fx_lance_butt` | talon tip; talon base at the wrist |
+| `fx_wing_tip`, `fx_wing_mid`, `fx_wing_root` | the far (left) upper vane: tip, middle, root |
+| `fx_wing_tip_r` | the near (right) upper vane's tip |
+| `fx_eye_l`, `fx_eye_r` | both in the one great eye, 16 mm either side of its centre, so their glows merge |
+| `fx_chest` | the chest core |
+| `fx_back` | between the vane mounts |
+| `fx_foot_l`, `fx_foot_r` | under the ball of each foot |
+
+`fx_eye`, `fx_wing_tip_lower` / `_r`, `fx_tail_barb`, `fx_claw_l` and `fx_wrist_l` are extras.
+
+`--check` samples every frame of every clip and every key pose. It ignores the first 12 cm of the vanes, tail, arms and legs at their roots, which sit in the body by design. It lists hero frames per clip in `art/review/void_seer_model_v1/void_seer_model_v1.clipping.json`; at v1 every clip and pose is clean.
+
+```bash
+blender --background --factory-startup --python art/source/blender/void_seer_model_v1.py -- --check
+blender --background --factory-startup --python art/source/blender/void_seer_model_v1.py -- --check-only parry,taichi --no-save
+blender --background --factory-startup --python art/source/blender/void_seer_model_v1.py -- --export-glb --no-save
+GW_DESK_SYNC=apps/game-web/src/view/fighter3d/generated art/source/blender/cinematic/desk_render.sh vs_stills OUT art/source/blender/void_seer_model_v1.py --stills --lineup --poses --no-save
+art/source/blender/cinematic/desk_render.sh vs_clips OUT art/source/blender/void_seer_model_v1.py --clips launch,dunk --no-save
+python3 art/source/blender/void_seer_model_v1_review.py --renders OUT --out /tmp/gwrev/void_seer --work ~/gwrev-render/void_seer
+blender --background --factory-startup --python art/source/blender/void_seer_model_v1.py -- --encode --frames-dir ~/gwrev-render/void_seer/showcase_frames --video-dir /tmp/gwrev/void_seer
+```
+
+What each command does:
+- With no options the script writes `void_seer_model_v1.blend` and runs the check and every render. On homebox, run builds and checks only, and render on the desktop.
+- `--out DIR` sends the renders elsewhere.
+- `--stills` renders the turnaround, the idle views, details and the far game camera.
+- `--lineup` imports the other three fighters' GLBs (read-only) and renders all four at the game camera, at match size (about 60 px a metre) and 4x, and from the front. It records sizes and every fighter's thrust angles in `void_seer_model_v1.sizes.json`.
+- `--clips` renders every frame at showcase quality: the clip camera at 1080 square, plus a second view at 540.
+- The review script composes the sheets, strips, GIFs and the showcase frames.
+- `--encode` makes the 1080p review and 720p share MP4s.
+
+`--export-glb` writes `apps/game-web/src/view/fighter3d/generated/void-seer-v1.glb` and `void-seer-v1.fx.json`. Nothing loads them yet: integration registers them in `fighterRig.ts`, `clipMapping.ts` and `palettes.ts`.
+
+### Posing from a pilot (the opening's mirrored t'ai chi)
+
+The v1 bone names, clip names and the functions below are stable; the Rite and the Seer's t'ai chi segment use them. The script's docstring has a short "using it from another script" note.
+
+For cinematics, load the script as a module; its `main()` only runs as a script, and importing it never reads argv. For example: `runpy.run_path(path, run_name="void_seer")`, or exec it whole under another name; strip no lines. Then use:
+
+- `bake_all_clips()` bakes every clip as a `VS_<name>` action and returns them by name.
+- `clip_pose(name, frame)` returns any clip's pose at a fractional frame, springs included.
+- `apply_clip(name, frame)` puts that pose on the rig without an action.
+
+- `build_model(style="toon")` builds the Seer into the current scene without clearing it, and returns the armature (`S.rig`). `build_scene` is the review version, which clears everything. Call `build_key_poses()` or `build_clips()` once afterward for the idle Euler reference.
+- `pose_from_pilot(pilot_rig, mirror=False, fins=FIN_CALM, tail_points=TAIL_CALM)` returns a pose dict for the pilot's current frame. Apply it with `gw_rig_common.apply_pose`. It takes any `cinematic/pilots/gw_pilots.py` rig (same body bone names, A-pose rest):
+  - `PILOT_BONE_MAP` copies hips, spine, chest, neck, head and the shoulders, upper arms, forearms, hands and thighs by orientation. That is the bone's length axis plus a roll axis paired at rest, so the different rest poses don't matter.
+  - The digitigrade shin and foot (`PILOT_LEG_MAP`) follow the pilot's knee-to-ball line, with the hock folding back; the toe follows the pilot's toe.
+  - Root motion scales by hip height.
+  - `mirror=True` swaps left for right and reflects, as a reflection through the window moves.
+- `bake_pilot_action(pilot_rig, start, end, name=..., mirror=True, breath=0.35, snap=0.8)` follows the pilot frame by frame, lays a slow breath on top and runs everything through the rig's springs, so the calm vanes, the tail and the free claw follow through. It keys an action on the Seer on the same frames.
+- `set_eye_glow(level, frame=None)` scales the great eye's emission (1 normal, 3 a hard flare, 0 dark), keyed if a frame is given. Above 1 it adds a soft halo round the lens (`eye_flare`, on its own material, never in the game's GLB).
+- `taichi_poses()`, `calm(body, sway)`, `FIN_CALM`, `TAIL_CALM` and `limb` / `arm_to` (place an arm through elbow, wrist and knuckle points) are the review clip's building blocks:
+  - `taichi` runs ready, commence, cloud hands left and right, white crane spreads its wings, and the golden rooster on each leg, with the tail swaying against each weight shift.
+  - It and every t'ai chi key pose pass the clipping check.
+
+Limits:
+- `gw_rig_common.S` is a single shared state, so build one rigged fighter per Blender process.
+- The talon is rigid on the forearm, so a pilot's open palm reads as the claws' relaxed spread.

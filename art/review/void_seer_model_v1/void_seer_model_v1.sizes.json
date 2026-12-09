@@ -1,0 +1,66 @@
+{
+  "sizes": {
+    "Void Seer": {
+      "width": 0.871,
+      "length": 2.501,
+      "height": 1.858,
+      "bottom": 0.126,
+      "top": 1.984,
+      "boxVolume": 4.045,
+      "gameViewReachFromPivot": 1.21
+    },
+    "Vanguard": {
+      "width": 1.362,
+      "length": 1.711,
+      "height": 2.518,
+      "bottom": -0.475,
+      "top": 2.043,
+      "boxVolume": 5.867,
+      "gameViewReachFromPivot": 1.602
+    },
+    "Hollow": {
+      "width": 0.897,
+      "length": 1.744,
+      "height": 1.304,
+      "bottom": 0.478,
+      "top": 1.782,
+      "boxVolume": 2.04,
+      "gameViewReachFromPivot": 1.043
+    },
+    "Abyssal": {
+      "width": 0.787,
+      "length": 2.367,
+      "height": 1.535,
+      "bottom": -0.075,
+      "top": 1.46,
+      "boxVolume": 2.859,
+      "gameViewReachFromPivot": 1.434
+    }
+  },
+  "thrustAnglesDegrees": {
+    "Void Seer": {
+      "launch": -1.9,
+      "dunk": -84.7
+    },
+    "Vanguard": {
+      "launch": 4.1,
+      "dunk": -94.3
+    },
+    "Hollow": {
+      "launch": -16.5,
+      "dunk": -84.8
+    },
+    "Abyssal": {
+      "launch": 2.8,
+      "dunk": -52.6,
+      "reel": 1.8
+    }
+  },
+  "order": [
+    "Vanguard",
+    "Hollow",
+    "Abyssal",
+    "Void Seer"
+  ],
+  "pxPerMetreAtGameSize": 60
+}
