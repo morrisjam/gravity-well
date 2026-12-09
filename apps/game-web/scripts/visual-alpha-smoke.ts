@@ -51,6 +51,7 @@ const EXPECTED_CHARACTER_ATLAS_IDS = [
   'character_abyssal_animset',
   'character_duelist_animset',
   'character_vanguard_animset',
+  'character_void_seer_animset',
 ] as const;
 const ALPHA_ACTION_MARKER_FRAMES = [24, 40, 56, 76, 95, 120, 140, 160, 161, 179] as const;
 const REQUIRED_ALPHA_ACTION_STARTS = [
