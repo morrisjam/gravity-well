@@ -76,6 +76,10 @@ export type ArcadeMatchResolution =
     summary: ArcadeRunSummary;
   };
 
+/**
+ * The ladder. The Abyssal holds both slots the Warden and Ace placeholders held: the
+ * semifinal, and the final as the Well Guardian (James, 2026-12-09).
+ */
 export const DEFAULT_ARCADE_STAGES: ArcadeStageDefinition[] = [
   {
     id: 'orbital-qualifier',
@@ -86,7 +90,7 @@ export const DEFAULT_ARCADE_STAGES: ArcadeStageDefinition[] = [
   {
     id: 'gravity-semis',
     label: 'Gravity Semifinal',
-    opponentCharacterId: 'warden',
+    opponentCharacterId: 'abyssal',
     aiDifficulty: 'veteran',
   },
   {
@@ -98,7 +102,7 @@ export const DEFAULT_ARCADE_STAGES: ArcadeStageDefinition[] = [
   {
     id: 'well-guardian',
     label: 'Final Encounter: Well Guardian',
-    opponentCharacterId: 'ace',
+    opponentCharacterId: 'abyssal',
     aiDifficulty: 'ace',
     finalEncounter: true,
   },

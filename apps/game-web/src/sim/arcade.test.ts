@@ -2,11 +2,21 @@ import { describe, expect, test } from 'vitest';
 import {
   applyArcadeLossAction,
   createArcadeRun,
+  DEFAULT_ARCADE_STAGES,
   getCurrentArcadeStage,
   resolveArcadeMatch,
 } from './arcade';
+import { SELECTABLE_CHARACTER_IDS } from './characters';
 
 describe('arcade run flow', () => {
+  test('the ladder fights only real fighters, with the Abyssal as the Well Guardian', () => {
+    for (const stage of DEFAULT_ARCADE_STAGES) {
+      expect(SELECTABLE_CHARACTER_IDS).toContain(stage.opponentCharacterId);
+    }
+    const final = DEFAULT_ARCADE_STAGES.find((stage) => stage.finalEncounter);
+    expect(final?.opponentCharacterId).toBe('abyssal');
+  });
+
   test('progresses stage-by-stage and ends with completion summary on final encounter clear', () => {
     let run = createArcadeRun({ startedAtMs: 1000 });
 

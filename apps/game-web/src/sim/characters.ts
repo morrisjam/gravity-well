@@ -195,8 +195,8 @@ export const CHARACTER_BY_ID: Record<string, CharacterDefinition> = buildCharact
 export const CHARACTER_IDS: CharacterId[] = CHARACTERS.map((character) => character.id);
 /**
  * Characters players can pick, in roster order: the packaged fighters. The built-in
- * placeholders (Ace, Warden) stay registered for the arcade ladder and the fixtures that
- * name them, but have no kit or art of their own.
+ * placeholders (Ace, Warden) stay registered for the fixtures that name them, but have no
+ * kit or art of their own.
  */
 export const SELECTABLE_CHARACTER_IDS: CharacterId[] = CHARACTERS
   .filter((character) => character.package)
