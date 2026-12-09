@@ -89,6 +89,17 @@ describe('local character balance configuration', () => {
     expect(sanitised.moves.special.projectile).toBeUndefined();
   });
 
+  test('sanitises the Abyssal Reel\'s catch payload and keeps a clone independent', () => {
+    const abyssal = createCharacterBalanceConfig('abyssal');
+    expect(abyssal.moves.special.reel).toBeDefined();
+    abyssal.moves.special.reel!.stunFrames = 55.4;
+    abyssal.moves.special.reel!.arcDegrees = 240;
+    const sanitised = sanitiseCharacterBalanceConfig('abyssal', abyssal);
+    expect(sanitised.moves.special.reel?.stunFrames).toBe(55);
+    expect(sanitised.moves.special.reel?.arcDegrees).toBe(180);
+    expect(CHARACTER_BY_ID.abyssal.moves.special.reel?.stunFrames).not.toBe(55);
+  });
+
   test('ignores unknown character ids and fingerprints exact rules', () => {
     const base = createCharacterBalanceConfig('vanguard');
     const edited = cloneCharacterBalanceConfig(base);

@@ -4,10 +4,9 @@ import { getSoundProfile, nextSoundProfile, setSoundProfile, SOUND_PROFILE_LABEL
 import { FIGHTER_PALETTE_COUNT, fighterPaletteLabel } from './fighter3d/paletteLabels';
 import type { FighterRendererPreference } from './fighter3d/preferences';
 import {
-  CHARACTERS,
   CHARACTER_BY_ID,
-  CHARACTER_IDS,
   DEFAULT_CHARACTER_LOADOUT,
+  SELECTABLE_CHARACTER_IDS,
   type CharacterId,
 } from '../sim/characters';
 import {
@@ -249,11 +248,12 @@ function cloneLoadout(loadout: PlayersById<CharacterId>): PlayersById<CharacterI
   };
 }
 
+// Only the playable roster cycles; the placeholders have no kit of their own.
 function cycleCharacter(current: CharacterId, direction: 1 | -1): CharacterId {
-  const currentIndex = CHARACTER_IDS.indexOf(current);
+  const currentIndex = SELECTABLE_CHARACTER_IDS.indexOf(current);
   const safeIndex = currentIndex >= 0 ? currentIndex : 0;
-  const nextIndex = (safeIndex + direction + CHARACTER_IDS.length) % CHARACTER_IDS.length;
-  return CHARACTER_IDS[nextIndex];
+  const nextIndex = (safeIndex + direction + SELECTABLE_CHARACTER_IDS.length) % SELECTABLE_CHARACTER_IDS.length;
+  return SELECTABLE_CHARACTER_IDS[nextIndex];
 }
 
 function sanitiseEnabledModes(rawModes: GameMode[] | undefined): GameMode[] {
@@ -1989,7 +1989,7 @@ export class StartMenu {
       : `P2: ${p2.displayName} (${p2.mechanicsTag})`;
 
     this.localCharacterList.innerHTML = '';
-    for (const character of CHARACTERS) {
+    for (const character of SELECTABLE_CHARACTER_IDS.map((id) => CHARACTER_BY_ID[id])) {
       const item = document.createElement('div');
       item.className = 'start-character-item';
       const selectedByP1 = this.currentLoadout.P1 === character.id;

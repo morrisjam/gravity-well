@@ -90,6 +90,7 @@ import {
   CHARACTER_REGISTRY_FINGERPRINT,
   DEFAULT_CHARACTER_LOADOUT,
   isCharacterId,
+  isSelectableCharacterId,
   type CharacterId,
 } from './sim/characters';
 import { computeStateChecksum } from './sim/checksum';
@@ -3450,8 +3451,9 @@ function coerceStoredSettings(raw: unknown): LoadedSettings | null {
   const mode = resolveStoredMode(parsed.mode);
   const parsedP1 = parsed.loadout?.P1;
   const parsedP2 = parsed.loadout?.P2;
-  const p1 = isCharacterId(parsedP1) ? parsedP1 : DEFAULT_CHARACTER_LOADOUT.P1;
-  const p2 = isCharacterId(parsedP2) ? parsedP2 : DEFAULT_CHARACTER_LOADOUT.P2;
+  // A stored placeholder pick (from before they left the roster) falls back to the default.
+  const p1 = isSelectableCharacterId(parsedP1) ? parsedP1 : DEFAULT_CHARACTER_LOADOUT.P1;
+  const p2 = isSelectableCharacterId(parsedP2) ? parsedP2 : DEFAULT_CHARACTER_LOADOUT.P2;
   const audio = sanitiseAudioSettings(parsed.audio);
   const aiDifficulty = resolveStoredAiDifficulty(parsed.aiDifficulty);
   const menuThemeId = resolveStoredMenuThemeId(parsed.menuThemeId);

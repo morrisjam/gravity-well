@@ -156,7 +156,7 @@ const CORE_CHARACTERS: CharacterDefinition[] = [
   makePlaceholderCharacter('warden', 'Warden', 'future: control kit'),
 ];
 
-const DEFAULT_CHARACTER_ORDER = ['vanguard', 'duelist', 'ace', 'warden'];
+const DEFAULT_CHARACTER_ORDER = ['vanguard', 'duelist', 'abyssal', 'ace', 'warden'];
 
 function mergeCharacters(
   coreCharacters: CharacterDefinition[],
@@ -193,6 +193,14 @@ const PACKAGED_CHARACTERS: CharacterDefinition[] = loadCharacterPackagesFromCont
 export const CHARACTERS: CharacterDefinition[] = mergeCharacters(CORE_CHARACTERS, PACKAGED_CHARACTERS);
 export const CHARACTER_BY_ID: Record<string, CharacterDefinition> = buildCharacterById(CHARACTERS);
 export const CHARACTER_IDS: CharacterId[] = CHARACTERS.map((character) => character.id);
+/**
+ * Characters players can pick, in roster order: the packaged fighters. The built-in
+ * placeholders (Ace, Warden) stay registered for the arcade ladder and the fixtures that
+ * name them, but have no kit or art of their own.
+ */
+export const SELECTABLE_CHARACTER_IDS: CharacterId[] = CHARACTERS
+  .filter((character) => character.package)
+  .map((character) => character.id);
 export const CHARACTER_REGISTRY_SCHEMA_VERSION = 'gw.character-registry.v1';
 export const CHARACTER_PACKAGE_VERSION_BY_ID: Record<string, string> = Object.fromEntries(
   CHARACTERS.map((character) => [character.id, character.package?.version ?? 'builtin']),
@@ -262,4 +270,8 @@ export const DEFAULT_CHARACTER_LOADOUT: PlayersById<CharacterId> = {
 
 export function isCharacterId(value: unknown): value is CharacterId {
   return typeof value === 'string' && Boolean(CHARACTER_BY_ID[value]);
+}
+
+export function isSelectableCharacterId(value: unknown): value is CharacterId {
+  return isCharacterId(value) && SELECTABLE_CHARACTER_IDS.includes(value);
 }

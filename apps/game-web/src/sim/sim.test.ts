@@ -685,6 +685,145 @@ describe('special move rules', () => {
   });
 });
 
+describe('Abyssal Reel', () => {
+  const REEL = createCharacterBalanceConfig('abyssal').moves.special;
+  const REEL_DATA = REEL.reel!;
+  /** Frames from pressing the special to its first active frame, where it catches. */
+  const TO_CATCH = REEL.timing.startupFrames + 1;
+  const BODIES = 4.5;
+
+  /** The Abyssal reels from (0, 0) at an opponent `distance` along +x, from `seat`. */
+  const reelAt = (distance: number, opponent: CharacterId = 'vanguard', seat: PlayerId = 'P1') => {
+    const other: PlayerId = seat === 'P1' ? 'P2' : 'P1';
+    const state = createInitialState({
+      seed: 31,
+      loadout: { [seat]: 'abyssal', [other]: opponent } as Record<PlayerId, CharacterId>,
+    });
+    state.players[seat].pos = { x: 0, y: 0 };
+    state.players[other].pos = { x: distance, y: 0 };
+    const input = neutralInput();
+    input[seat === 'P1' ? 'p1' : 'p2'].special = true;
+    step(state, input, FIXED_DT);
+    return { state, abyssal: state.players[seat], target: state.players[other] };
+  };
+
+  test('catches within range in front, stuns, and hauls the catch to just in front', () => {
+    expect(REEL.behaviorId).toBe('special.reel_grab.v1');
+    expect(REEL.size.range).toBeGreaterThanOrEqual(12);
+    const { state, abyssal, target } = reelAt(REEL.size.range - 1);
+    // It aims as it starts, and the telegraph shows on the render snapshot.
+    expect(abyssal.specialDir).toEqual({ x: 1, y: 0 });
+    expect(getRenderSnapshot(state).players.P1.reel).toEqual({ dir: { x: 1, y: 0 }, caught: false });
+    runSteps(state, neutralInput(), TO_CATCH - 1);
+    expect(target.stunned).toBe(0);
+    step(state, neutralInput(), FIXED_DT);
+    expect(target.stunned).toBeGreaterThan(0);
+    expect(abyssal.specialDidConnect).toBe(true);
+    expect(getRenderSnapshot(state).players.P1.reel?.caught).toBe(true);
+    // Hauled in over the active frames, straight along the line between them.
+    const first = target.pos.x;
+    expect(first).toBeLessThan(REEL.size.range - 1);
+    runSteps(state, neutralInput(), REEL.timing.activeFrames - 1);
+    expect(target.pos.x).toBeCloseTo(BODIES + REEL_DATA.pullGap, 3);
+    expect(target.pos.y).toBeCloseTo(0, 6);
+    expect(target.stunned).toBeGreaterThan(0);
+    expect(abyssal.specialActive).toBe(0);
+    // Its recovery starts on the last active frame, which already counts.
+    expect(abyssal.endLag).toBeCloseTo(framesToSeconds(REEL.timing.recoveryFrames - 1), 6);
+    expect(getRenderSnapshot(state).players.P1.reel).toBeUndefined();
+    // The stun outlasts the haul and the recovery, so the catch can be followed up.
+    expect(target.stunned).toBeGreaterThan(abyssal.endLag);
+  });
+
+  test('whiffs out of range or outside its arc, into a long recovery', () => {
+    const far = reelAt(REEL.size.range + 2);
+    runSteps(far.state, neutralInput(), TO_CATCH - 1 + REEL.timing.activeFrames);
+    expect(far.target.stunned).toBe(0);
+    expect(far.abyssal.specialDidConnect).toBe(false);
+    expect(far.abyssal.endLag).toBeCloseTo(framesToSeconds(REEL_DATA.recoveryOnWhiffFrames - 1), 6);
+    expect(REEL_DATA.recoveryOnWhiffFrames).toBeGreaterThan(REEL.timing.recoveryFrames);
+
+    // The arms go where it aimed as it started: stepping aside in the telegraph beats it.
+    const dodged = reelAt(10);
+    dodged.target.pos = { x: 6, y: 8 };
+    runSteps(dodged.state, neutralInput(), TO_CATCH + 1);
+    expect(dodged.target.stunned).toBe(0);
+    expect(dodged.target.pos).toEqual({ x: 6, y: 8 });
+  });
+
+  test('a parry or a raised Bastion does not stop it, and is torn away', () => {
+    const parried = reelAt(10, 'duelist');
+    runSteps(parried.state, neutralInput(), TO_CATCH - 1);
+    parried.target.parry = framesToSeconds(10);
+    step(parried.state, neutralInput(), FIXED_DT);
+    expect(parried.target.stunned).toBeGreaterThan(0);
+    expect(parried.target.parry).toBe(0);
+    expect(parried.abyssal.stunned).toBe(0);
+
+    const guarded = reelAt(10, 'vanguard');
+    runSteps(guarded.state, neutralInput(), TO_CATCH - 1);
+    guarded.target.parry = framesToSeconds(20);
+    guarded.target.guardDir = { x: -1, y: 0 };
+    step(guarded.state, neutralInput(), FIXED_DT);
+    expect(guarded.target.stunned).toBeGreaterThan(0);
+    expect(guarded.target.parry).toBe(0);
+    expect(guarded.target.guardDir).toEqual({ x: 0, y: 0 });
+    expect(guarded.abyssal.stunned).toBe(0);
+    expect(guarded.target.launchStartup).toBe(0);
+  });
+
+  test('passes a launched fighter by, and never pushes a close catch away', () => {
+    const launched = reelAt(10);
+    runSteps(launched.state, neutralInput(), TO_CATCH - 1);
+    launched.target.helpless = 1;
+    launched.target.vel = { x: 0, y: 60 };
+    step(launched.state, neutralInput(), FIXED_DT);
+    expect(launched.abyssal.specialDidConnect).toBe(false);
+    expect(launched.target.stunned).toBe(0);
+
+    // Held where it was caught through the haul (the usual push apart follows the reel).
+    const close = reelAt(6);
+    runSteps(close.state, neutralInput(), TO_CATCH - 1 + REEL.timing.activeFrames - 1);
+    expect(close.target.stunned).toBeGreaterThan(0);
+    expect(close.abyssal.specialActive).toBeGreaterThan(0);
+    expect(close.target.pos.x).toBeCloseTo(6, 6);
+  });
+
+  test('catches the same from either seat, and two reels at once tangle and both miss', () => {
+    const fromSeat = (seat: PlayerId) => {
+      const { state, abyssal, target } = reelAt(10, 'duelist', seat);
+      // The Hollow dashes on the very frame the arms land: the catch wins from either seat.
+      runSteps(state, neutralInput(), TO_CATCH - 1);
+      target.specialActive = framesToSeconds(4);
+      target.specialDidResolve = false;
+      step(state, neutralInput(), FIXED_DT);
+      runSteps(state, neutralInput(), REEL.timing.activeFrames);
+      return { abyssal, target };
+    };
+    const fromP1 = fromSeat('P1');
+    const fromP2 = fromSeat('P2');
+    for (const key of ['stunned', 'endLag', 'specialActive'] as const) {
+      expect(fromP1.target[key]).toBe(fromP2.target[key]);
+      expect(fromP1.abyssal[key]).toBe(fromP2.abyssal[key]);
+    }
+    expect(fromP1.target.pos).toEqual(fromP2.target.pos);
+    expect(fromP1.target.stunned).toBeGreaterThan(0);
+
+    const mirror = createInitialState({ seed: 32, loadout: { P1: 'abyssal', P2: 'abyssal' } });
+    mirror.players.P1.pos = { x: -5, y: 0 };
+    mirror.players.P2.pos = { x: 5, y: 0 };
+    const both = neutralInput();
+    both.p1.special = true;
+    both.p2.special = true;
+    step(mirror, both, FIXED_DT);
+    runSteps(mirror, neutralInput(), TO_CATCH - 1 + REEL.timing.activeFrames);
+    for (const id of ['P1', 'P2'] as const) {
+      expect(mirror.players[id].stunned).toBe(0);
+      expect(mirror.players[id].endLag).toBeCloseTo(framesToSeconds(REEL_DATA.recoveryOnWhiffFrames - 1), 6);
+    }
+  });
+});
+
 describe('super boost commit tracking', () => {
   test('applies non-commit penalty only when launch or dunk was not attempted', () => {
     const noCommitState = createInitialState();

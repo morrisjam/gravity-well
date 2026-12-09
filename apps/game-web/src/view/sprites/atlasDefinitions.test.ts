@@ -37,9 +37,10 @@ function makeSnapshot(overrides: Partial<PlayerRenderSnapshot> = {}): PlayerRend
 }
 
 describe('sprite animation sets', () => {
-  test('defines bounded clips for both packaged alpha characters', () => {
+  test('defines bounded clips for every packaged alpha character', () => {
     const sets = getSpriteAnimationSets();
     expect(sets.map((set) => set.id).sort()).toEqual([
+      'character_abyssal_animset',
       'character_duelist_animset',
       'character_vanguard_animset',
     ]);

@@ -27,6 +27,8 @@ const ALL_EXPRESSIONS: readonly PilotExpression[] = ['focused', 'straining', 'fi
 const PILOTS: Readonly<Record<string, PilotProfile>> = {
   vanguard: { subtitle: 'Valenholm', folder: 'vanguard', drawn: ALL_EXPRESSIONS },
   duelist: { subtitle: 'The Hollow', folder: 'duelist', drawn: ALL_EXPRESSIONS },
+  // No drawn set yet: every expression treats the concept-art stand-in. Its house is undecided.
+  abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: [] },
 };
 
 /** One fuel segment per dunk survived: a dunk recovery costs this share of the tank. */

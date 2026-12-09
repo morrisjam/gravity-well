@@ -65,7 +65,7 @@ async function importControlledCharacterVisual() {
   return import('./characterVisual');
 }
 
-function findControlledImage(characterId: 'vanguard' | 'duelist'): ControlledImage {
+function findControlledImage(characterId: 'vanguard' | 'duelist' | 'abyssal'): ControlledImage {
   const entry = [...ControlledImage.requests.entries()]
     .find(([source]) => source.includes(`/characters/${characterId}/`));
   if (!entry) {
@@ -326,26 +326,29 @@ describe('required packaged atlas runtime', () => {
     const characterVisual = await importControlledCharacterVisual();
     const vanguard = characterVisual.createCharacterVisualHandle('vanguard', 'P1');
     const duelist = characterVisual.createCharacterVisualHandle('duelist', 'P2');
+    const abyssal = characterVisual.createCharacterVisualHandle('abyssal', 'P2');
     const vanguardBody = vanguard.node.getObjectByName('sprite-body') as THREE.Sprite;
     const duelistBody = duelist.node.getObjectByName('sprite-body') as THREE.Sprite;
     const vanguardImage = findControlledImage('vanguard');
     const duelistImage = findControlledImage('duelist');
+    const abyssalImage = findControlledImage('abyssal');
 
     const ready = characterVisual.getRequiredPackagedAtlasRuntimeReadyPromise();
     expect(characterVisual.getRequiredPackagedAtlasRuntimeSnapshot()).toMatchObject({
       state: 'loading',
-      loadingIds: ['character_duelist_animset', 'character_vanguard_animset'],
+      loadingIds: ['character_abyssal_animset', 'character_duelist_animset', 'character_vanguard_animset'],
       readyIds: [],
       failedIds: [],
-      fallbackIds: ['character_duelist_animset', 'character_vanguard_animset'],
+      fallbackIds: ['character_abyssal_animset', 'character_duelist_animset', 'character_vanguard_animset'],
     });
 
     duelistImage.succeed();
     vanguardImage.succeed(1024, 896);
+    abyssalImage.succeed(768, 640);
     await expect(ready).resolves.toMatchObject({
       state: 'ready',
-      requiredIds: ['character_duelist_animset', 'character_vanguard_animset'],
-      readyIds: ['character_duelist_animset', 'character_vanguard_animset'],
+      requiredIds: ['character_abyssal_animset', 'character_duelist_animset', 'character_vanguard_animset'],
+      readyIds: ['character_abyssal_animset', 'character_duelist_animset', 'character_vanguard_animset'],
       failedIds: [],
       fallbackIds: [],
     });
@@ -354,6 +357,7 @@ describe('required packaged atlas runtime', () => {
 
     characterVisual.disposeCharacterVisualNode(vanguard.node);
     characterVisual.disposeCharacterVisualNode(duelist.node);
+    characterVisual.disposeCharacterVisualNode(abyssal.node);
   });
 
   test('keeps the aggregate failed when another animation set resolves later', async () => {
@@ -361,26 +365,30 @@ describe('required packaged atlas runtime', () => {
     const characterVisual = await importControlledCharacterVisual();
     const vanguard = characterVisual.createCharacterVisualHandle('vanguard', 'P1');
     const duelist = characterVisual.createCharacterVisualHandle('duelist', 'P2');
+    const abyssal = characterVisual.createCharacterVisualHandle('abyssal', 'P2');
     const ready = characterVisual.getRequiredPackagedAtlasRuntimeReadyPromise();
     const duelistImage = findControlledImage('duelist');
     const vanguardImage = findControlledImage('vanguard');
+    const abyssalImage = findControlledImage('abyssal');
 
     duelistImage.fail();
     await expect(ready).rejects.toThrow('Unable to decode sprite atlas');
     vanguardImage.succeed(1024, 896);
+    abyssalImage.succeed(768, 640);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(characterVisual.getRequiredPackagedAtlasRuntimeSnapshot()).toEqual({
       state: 'failed',
-      requiredIds: ['character_duelist_animset', 'character_vanguard_animset'],
+      requiredIds: ['character_abyssal_animset', 'character_duelist_animset', 'character_vanguard_animset'],
       loadingIds: [],
-      readyIds: ['character_vanguard_animset'],
+      readyIds: ['character_abyssal_animset', 'character_vanguard_animset'],
       failedIds: ['character_duelist_animset'],
       fallbackIds: ['character_duelist_animset'],
     });
     expect(consoleError).toHaveBeenCalledTimes(1);
     characterVisual.disposeCharacterVisualNode(vanguard.node);
     characterVisual.disposeCharacterVisualNode(duelist.node);
+    characterVisual.disposeCharacterVisualNode(abyssal.node);
   });
 
   test('fails runtime readiness when decoded atlas dimensions differ from the package', async () => {

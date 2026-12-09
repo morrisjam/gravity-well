@@ -331,6 +331,43 @@ export const COMBAT_VFX_PRESET_LIBRARY: CombatVfxPresetMap = {
       gain: 0.026,
     },
   },
+  // The Abyssal Reel: a long teal lash thrown out along the aim, the arms at full stretch.
+  special_abyssal_reel: {
+    particles: {
+      color: '#3df5c0',
+      lifetimeSeconds: 0.32,
+      startScale: 1.2,
+      endScale: 3,
+      startOpacity: 0.84,
+      endOpacity: 0.04,
+      driftAlongDirection: 22,
+      driftVertical: 0.3,
+    },
+    trail: {
+      color: '#2cf0b0',
+      width: 0.6,
+      length: 14,
+      lifetimeSeconds: 0.3,
+      startOpacity: 0.82,
+      endOpacity: 0.03,
+    },
+    flash: {
+      color: '#c8fff0',
+      radius: 2.4,
+      thickness: 0.18,
+      lifetimeSeconds: 0.26,
+      startScale: 0.8,
+      endScale: 1.9,
+      startOpacity: 0.88,
+      endOpacity: 0.05,
+    },
+    sound: {
+      waveform: 'sawtooth',
+      frequencyHz: 150,
+      durationSeconds: 0.16,
+      gain: 0.026,
+    },
+  },
   break_burst: {
     particles: {
       color: '#ffb15f',
@@ -459,6 +496,9 @@ export const CHARACTER_VFX_EVENT_OVERRIDES: Record<string, Partial<Record<Combat
   },
   character_duelist_vfx: {
     special: 'special_duelist_pressure_dash',
+  },
+  character_abyssal_vfx: {
+    special: 'special_abyssal_reel',
   },
   character_ace_vfx: {
     launch: 'launch_arcane',
