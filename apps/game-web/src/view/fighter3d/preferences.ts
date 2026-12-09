@@ -8,7 +8,7 @@ import { FIGHTER_PALETTE_COUNT } from './paletteLabels';
 export type FighterRendererPreference = 'sprite' | '3d';
 
 /** Characters that ship a rigged 3D model (src/view/fighter3d/generated). */
-export const RIGGED_FIGHTER_IDS: ReadonlySet<string> = new Set(['vanguard', 'duelist']);
+export const RIGGED_FIGHTER_IDS: ReadonlySet<string> = new Set(['vanguard', 'duelist', 'abyssal']);
 
 const state = {
   renderer: '3d' as FighterRendererPreference,

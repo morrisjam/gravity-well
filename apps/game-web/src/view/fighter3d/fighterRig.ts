@@ -8,6 +8,8 @@ import vanguardModelUrl from './generated/vanguard-v2.glb?url';
 import vanguardCuesUrl from './generated/vanguard-v2.fx.json?url';
 import duelistModelUrl from './generated/duelist-v1.glb?url';
 import duelistCuesUrl from './generated/duelist-v1.fx.json?url';
+import abyssalModelUrl from './generated/abyssal-v1.glb?url';
+import abyssalCuesUrl from './generated/abyssal-v1.fx.json?url';
 
 // A rigged fighter instance: its own node hierarchy over shared geometry, cel materials
 // with outline shells, poses sampled straight from the baked clips, and its effects.
@@ -21,8 +23,15 @@ const FEET_OFFSET_Y = -0.3;
 const AIM_PIVOT_METRES = 1.0;
 /** World height of the body's centre above the fighter's position. */
 export const FIGHTER_CENTRE_HEIGHT = AIM_PIVOT_METRES * FIGHTER_MODEL_SCALE + FEET_OFFSET_Y;
-/** Head turns split between the neck and head, and stop where a neck would. */
-const LOOK_BONES: ReadonlyArray<readonly [string, number]> = [['neck', 0.4], ['head', 0.6]];
+type BoneList<T extends readonly unknown[]> = ReadonlyArray<readonly [string, ...T]>;
+/**
+ * Head turns split between the neck and head, and stop where a neck would. The Abyssal
+ * has no neck: it turns its whole body toward the opponent and the eye cluster with it.
+ */
+const HUMANOID_LOOK_BONES: BoneList<[number]> = [['neck', 0.4], ['head', 0.6]];
+const LOOK_BONES: Readonly<Record<string, BoneList<[number]>>> = {
+  abyssal: [['body', 0.7], ['eyes', 0.3]],
+};
 export const HEAD_TURN_LIMIT = THREE.MathUtils.degToRad(50);
 /** Same three-quarter turn the sprites were drawn in: facing right, chest toward camera. */
 const FACING_DEGREES = 62;
@@ -32,7 +41,7 @@ const FACING_DEGREES = 62;
  * falling. Moving forward the body bends in and legs, feet and the free arm trail;
  * climbing the legs hang straight, diving they tuck; wings sweep back.
  */
-const SWAY_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
+const HUMANOID_SWAY_BONES: BoneList<[number, number, number]> = [
   ['spine', -4, 0, 0], ['chest', -5, 2, 0],
   ['thigh.L', -10, -5, 9], ['thigh.R', -12, -6, 11],
   ['shin.L', -5, 5, -14], ['shin.R', -6, 6, -16],
@@ -40,6 +49,17 @@ const SWAY_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
   ['upper_arm.L', -9, -4, 6], ['upper_arm.R', -9, -4, 6],
   ['wing_root', 8, 4, -6], ['wing_root.L', 8, 4, -6], ['wing_root.R', 8, 4, -6],
 ];
+/**
+ * The Abyssal streamlines: moving forward its six tentacles and the whip roots trail back
+ * and the fins sweep; rising they trail down, diving up.
+ */
+const ABYSSAL_SWAY_BONES: BoneList<[number, number, number]> = [
+  ...[1, 2, 3, 4, 5, 6].map((k) => [`tentacle_${k}_1`, -10, 6, -6] as const),
+  ['whip.L_1', -6, 3, -3], ['whip.R_1', -6, 3, -3],
+  ['fin.L', 6, 0, 0], ['fin.R', 6, 0, 0],
+  ['mantle_2', -2, 0, 0], ['mantle_3', -2, 0, 0],
+];
+const SWAY_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_SWAY_BONES };
 /** Bones that hold a weapon stay out of the sway, by character. */
 const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R'] };
 /**
@@ -47,7 +67,7 @@ const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: [
  * to the given degrees, at its own rate in cycles per second and phase in turns, so a
  * hovering fighter breathes, its free arm floats and its legs hang loose out of step.
  */
-const DRIFT_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
+const HUMANOID_DRIFT_BONES: BoneList<[number, number, number]> = [
   ['spine', 1.2, 0.31, 0], ['chest', 1.6, 0.31, 0.12], ['neck', 1.6, 0.26, 0.4], ['head', 2.2, 0.22, 0.62],
   ['upper_arm.L', 4, 0.41, 0.2], ['forearm.L', 7, 0.41, 0.36], ['hand.L', 8, 0.53, 0.5],
   ['upper_arm.R', 4, 0.37, 0.7], ['forearm.R', 7, 0.37, 0.86], ['hand.R', 8, 0.49, 0.1],
@@ -56,16 +76,34 @@ const DRIFT_BONES: ReadonlyArray<readonly [string, number, number, number]> = [
   ['wing_root', 2.5, 0.24, 0.3], ['wing_root.L', 3.5, 0.24, 0.3], ['wing_root.R', 3.5, 0.26, 0.8],
   ['wing_fore.L', 4, 0.24, 0.45], ['wing_fore.R', 4, 0.26, 0.95],
 ];
-/** Bones kept out of the drift, by character: Vanguard's lance arm holds its line. */
-const DRIFT_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R', 'forearm.R', 'hand.R'] };
+/**
+ * The Abyssal hovers like something underwater: the mantle breathes, the fins scull, the
+ * tentacles undulate in a wave round the crown (each a little later than the last, more
+ * toward the tips), and the free whip's club sways.
+ */
+const ABYSSAL_DRIFT_BONES: BoneList<[number, number, number]> = [
+  ['mantle_2', 1.2, 0.28, 0], ['mantle_3', 1.5, 0.28, 0.1],
+  ['fin.L', 5, 0.36, 0.2], ['fin.R', 5, 0.36, 0.7],
+  ...[1, 2, 3, 4, 5, 6].flatMap((k) => [2, 3, 4].map((j) => [`tentacle_${k}_${j}`, 2 + j * 1.5, 0.3 + k * 0.015, k / 6 + (j - 2) * 0.12] as const)),
+  ['whip.L_6', 3, 0.33, 0.25], ['whip.L_7', 3, 0.33, 0.4], ['whip.L_8', 3, 0.33, 0.55], ['club.L', 3, 0.33, 0.7],
+];
+const DRIFT_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_DRIFT_BONES };
+/**
+ * Bones kept out of the drift, by character: Vanguard's lance arm holds its line, and the
+ * Abyssal's right whip, whose club carries its strikes (fx_lance_tip).
+ */
+const DRIFT_EXCLUDED: Readonly<Record<string, readonly string[]>> = {
+  vanguard: ['upper_arm.R', 'forearm.R', 'hand.R'],
+  abyssal: ['whip.R_1', 'whip.R_2', 'whip.R_3', 'whip.R_4', 'whip.R_5', 'whip.R_6', 'whip.R_7', 'whip.R_8', 'club.R'],
+};
 /**
  * Degrees each fighter leans head toward the camera and feet down into the well, so it
  * reads as a body in the cone rather than a flat 2D sprite. It is about the body's own
  * side axis, inside its roll, so it holds whichever way the fighter points; the vortex
  * camera pitches 18 degrees, which this first has to undo. The Duelist's hunch already
- * carries some of it.
+ * carries some of it, and the Abyssal's idle already tilts its mantle up 18 degrees.
  */
-const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26 };
+const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26, abyssal: 22 };
 const SIDE_AXIS = new THREE.Vector3(1, 0, 0);
 const FLASH_COLOUR = new THREE.Color('#ffb020');
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
@@ -74,14 +112,16 @@ const PATH_INDEX: Record<TrackPath, number> = { translation: 0, rotation: 1, sca
 const MODEL_URLS: Record<string, { model: string; cues: string }> = {
   vanguard: { model: vanguardModelUrl, cues: vanguardCuesUrl },
   duelist: { model: duelistModelUrl, cues: duelistCuesUrl },
+  abyssal: { model: abyssalModelUrl, cues: abyssalCuesUrl },
 };
 
 /** Characters with a rigged model, in roster order. */
 export const RIGGED_MODEL_IDS: readonly string[] = Object.keys(MODEL_URLS);
 
-/** Effect styles by character: the Hollow (Duelist) burns and sheds ash. */
+/** Effect styles by character: the Hollow (Duelist) burns and sheds ash; the Abyssal inks. */
 const FX_STYLES: Readonly<Record<string, FxStyle>> = {
   duelist: { guard: 'ember', ash: true },
+  abyssal: { guard: 'hex', ash: false, ink: true },
 };
 
 export interface FighterAsset {
@@ -206,18 +246,18 @@ export class FighterRig {
     });
     data.nodes.forEach((node, index) => (node.parent >= 0 ? this.nodes[node.parent] : this.model).add(this.nodes[index]));
     this.boneMatrices = data.joints.map(() => new THREE.Matrix4());
-    this.lookBones = LOOK_BONES.flatMap(([name, share]) => {
+    this.lookBones = (LOOK_BONES[asset.characterId] ?? HUMANOID_LOOK_BONES).flatMap(([name, share]) => {
       const index = data.nodes.findIndex((node) => node.name === name);
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), share }];
     });
     const excluded = new Set(SWAY_EXCLUDED[asset.characterId] ?? []);
-    this.swayBones = SWAY_BONES.flatMap(([name, along, rise, fall]) => {
+    this.swayBones = (SWAY_BONES[asset.characterId] ?? HUMANOID_SWAY_BONES).flatMap(([name, along, rise, fall]) => {
       const index = excluded.has(name) ? -1 : data.nodes.findIndex((node) => node.name === name);
       const toRadians = THREE.MathUtils.degToRad;
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), along: toRadians(along), rise: toRadians(rise), fall: toRadians(fall) }];
     });
     const driftExcluded = new Set(DRIFT_EXCLUDED[asset.characterId] ?? []);
-    this.driftBones = DRIFT_BONES.flatMap(([name, swing, rate, phase]) => {
+    this.driftBones = (DRIFT_BONES[asset.characterId] ?? HUMANOID_DRIFT_BONES).flatMap(([name, swing, rate, phase]) => {
       const index = driftExcluded.has(name) ? -1 : data.nodes.findIndex((node) => node.name === name);
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), swing: THREE.MathUtils.degToRad(swing), rate, phase }];
     });

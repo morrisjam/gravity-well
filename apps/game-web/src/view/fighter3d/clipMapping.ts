@@ -71,10 +71,26 @@ export const DUELIST_SEGMENTS: ClipSegments = {
   move: { forward: 'DU_move_forward', back: 'DU_move_back', up: 'DU_move_up', down: 'DU_move_down', frames: 24 },
 };
 
+/** Frame ranges for the Abyssal's rig (art/source/blender/abyssal_model_v1.py). */
+export const ABYSSAL_SEGMENTS: ClipSegments = {
+  idle: { clip: 'AB_idle', frames: 48 },
+  boost: { clip: 'AB_boost', frames: 24 },
+  helpless: { clip: 'AB_helpless', frames: 48 },
+  launch: { clip: 'AB_launch', startup: [3, 8], active: [8, 12], recovery: [12, 32] },
+  dunk: { clip: 'AB_dunk', startup: [2, 18], active: [18, 22], recovery: [22, 48] },
+  special: { clip: 'AB_reel', startup: [1, 13], active: [13, 19], recovery: [19, 48] },
+  parry: { clip: 'AB_parry', active: [1, 12], hold: [12, 26] },
+  break: { clip: 'AB_break', active: [1, 14] },
+  dunked: { clip: 'AB_dunked', range: [1, 17] },
+  recover: { clip: 'AB_recover', range: [1, 18] },
+  move: { forward: 'AB_move_forward', back: 'AB_move_back', up: 'AB_move_up', down: 'AB_move_down', frames: 24 },
+};
+
 /** Clip segments for each character with a rigged model. */
 export const CLIP_SEGMENTS: Readonly<Record<string, ClipSegments>> = {
   vanguard: VANGUARD_SEGMENTS,
   duelist: DUELIST_SEGMENTS,
+  abyssal: ABYSSAL_SEGMENTS,
 };
 
 /** Phase lengths in seconds, from the character's move frame data. */
@@ -106,7 +122,10 @@ export function phaseTimingsFromMoves(moves: MoveFrameData): PhaseTimings {
     specialStartup: seconds(moves.special.timing.startupFrames),
     specialActive: seconds(moves.special.timing.activeFrames),
     specialGuard: seconds(guardFrames - moves.special.timing.activeFrames),
-    specialRecovery: seconds(moves.special.timing.recoveryFrames),
+    // A reel recovers longer after a whiff than a catch; like the launch, play between.
+    specialRecovery: seconds(moves.special.reel
+      ? (moves.special.timing.recoveryFrames + moves.special.reel.recoveryOnWhiffFrames) / 2
+      : moves.special.timing.recoveryFrames),
   };
 }
 

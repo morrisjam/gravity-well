@@ -61,6 +61,14 @@ const LOST_SPIN = THREE.MathUtils.degToRad(540);
 const LOST_TILT = THREE.MathUtils.degToRad(40);
 /** The authored movement loops carry the heading; the procedural sway adds this much give. */
 const SWAY_SHARE = 0.5;
+/**
+ * The Abyssal Reel's line (fighterFx.ts setReelLine): it shoots out to the Reel's full range
+ * over this long on the active frames, and snaps back over this long as the arms reel in.
+ * A catch holds both fighters a beat.
+ */
+const REEL_SHOOT_SECONDS = 0.07;
+const REEL_SNAP_SECONDS = 0.14;
+const REEL_CATCH_HIT_STOP = 0.06;
 
 export interface RiggedFighterRuntime {
   readonly node: THREE.Object3D;
@@ -100,10 +108,16 @@ class MatchFighter implements RiggedFighterRuntime {
   private readonly ownCentre = new THREE.Vector3();
   private readonly opponentCentre = new THREE.Vector3();
   private readonly tiltAxis = new THREE.Vector3();
+  /** The Reel's range, for its line; its last end and when it ended, for the snap back. */
+  private readonly reelRange: number;
+  private reelSnap: { end: THREE.Vector3; at: number } | null = null;
+  private reelCaught = false;
+  private reeled = false;
 
   constructor(asset: FighterAsset, characterId: CharacterId, private readonly playerId: PlayerId, palette: FighterPalette) {
     this.rig = new FighterRig(asset, palette);
     this.timings = phaseTimingsFromMoves(CHARACTER_BY_ID[characterId].moves);
+    this.reelRange = CHARACTER_BY_ID[characterId].moves.special.size.range;
     this.segments = CLIP_SEGMENTS[characterId] ?? VANGUARD_SEGMENTS;
     this.memory = createClipMemory(playerId === 'P2' ? P2_IDLE_OFFSET : 0);
     this.aim = new FighterAim(playerId === 'P1' ? 1 : -1);
@@ -134,6 +148,9 @@ class MatchFighter implements RiggedFighterRuntime {
       this.thaw = null;
       this.hasLastPosition = false;
       this.velocity.set(0, 0);
+      this.reelSnap = null;
+      this.reelCaught = false;
+      this.reeled = false;
     }
     this.trackVelocity(own, dt);
     // Moving under its own power, the body leans and sways into the movement and the
@@ -213,10 +230,49 @@ class MatchFighter implements RiggedFighterRuntime {
       }
     }
     this.previous = current;
+    this.updateReel(own, opponent, gameTime, blend.current);
 
     // The match camera looks down -Z from in front of the arena; aim view-facing effects there.
     this.viewPosition.set(own.pos.x, own.pos.y - 12, 60);
     rig.updateEffects(this.hold ? dt * HIT_STOP_TIME_SCALE : dt, this.hold?.frame ?? blend.current, this.viewPosition, this.glowColour);
+  }
+
+  /**
+   * The Abyssal Reel, read from the snapshots: on its active frames the arms' line shoots
+   * out from the club along the aim, or holds onto the catch and hauls it in; then it snaps
+   * back as the arms reel in. A catch flashes where it bit; the fighter caught is held exposed.
+   */
+  private updateReel(own: PlayerRenderSnapshot, opponent: PlayerRenderSnapshot, gameTime: number, pose: ClipFrame): void {
+    const { fx } = this.rig;
+    const centre = this.rig.centre(this.ownCentre);
+    const reel = own.reel;
+    if (reel && own.presentationAction === 'special' && own.presentationPhase === 'active') {
+      const end = reel.caught
+        ? new THREE.Vector3(opponent.pos.x, opponent.pos.y + FIGHTER_CENTRE_HEIGHT, centre.z)
+        : new THREE.Vector3(reel.dir.x, reel.dir.y, 0)
+          .multiplyScalar(this.reelRange * Math.min(1, (own.presentationElapsedSeconds ?? 0) / REEL_SHOOT_SECONDS))
+          .add(centre);
+      fx.setReelLine(end, 1, reel.caught);
+      if (reel.caught && !this.reelCaught) {
+        fx.reelCatch(end);
+        this.hold = { until: Math.max(this.hold?.until ?? 0, gameTime + REEL_CATCH_HIT_STOP), frame: this.hold?.frame ?? pose };
+      }
+      this.reelCaught = reel.caught;
+      this.reelSnap = { end, at: gameTime };
+    } else if (this.reelSnap && gameTime >= this.reelSnap.at && gameTime - this.reelSnap.at < REEL_SNAP_SECONDS) {
+      const t = (gameTime - this.reelSnap.at) / REEL_SNAP_SECONDS;
+      fx.setReelLine(this.reelSnap.end.clone().lerp(centre, t), 1 - t, this.reelCaught);
+    } else {
+      fx.setReelLine(null);
+      this.reelSnap = null;
+      this.reelCaught = false;
+    }
+    const reeled = opponent.reel?.caught === true;
+    if (reeled && !this.reeled) {
+      fx.reeled();
+      this.hold = { until: Math.max(this.hold?.until ?? 0, gameTime + REEL_CATCH_HIT_STOP), frame: this.hold?.frame ?? pose };
+    }
+    this.reeled = reeled;
   }
 
   /** Smoothed velocity from position changes, ignoring wraps and rewinds. */

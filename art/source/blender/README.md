@@ -173,4 +173,4 @@ The first command writes `art/source/blender/abyssal_model_v1.blend`, runs the c
 - `concept.png`, `views.png`, `rest.png`, `details.png`, `silhouette.png`, `sizes.png`, `poses.png` and `clip_strips.png`;
 - `clips/<clip>.gif` and `clips/<clip>_strip.png`.
 
-`--export-glb` writes `apps/game-web/src/view/fighter3d/generated/abyssal-v1.glb` and `abyssal-v1.fx.json`. The workshop page lists the Abyssal with a workshop-local loader and colourway (`src/assetWorkshop/character3dMain.ts`). It isn't in the game runtime yet.
+`--export-glb` writes `apps/game-web/src/view/fighter3d/generated/abyssal-v1.glb` and `abyssal-v1.fx.json`, which the game runtime loads (`fighterRig.ts`), with its clip segments in `clipMapping.ts` and its six colourways in `palettes.ts`.

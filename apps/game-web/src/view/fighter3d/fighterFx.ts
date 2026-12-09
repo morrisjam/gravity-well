@@ -363,6 +363,80 @@ class Jet {
   }
 }
 
+/**
+ * The Abyssal Reel's line: a view-facing band from the club out to its end, an even width
+ * with a white-hot core, pulses running along it (back toward the fighter while it hauls a
+ * catch in) and soft ends. Additive.
+ */
+class Tether {
+  readonly mesh: THREE.Mesh;
+  private readonly basis = { x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
+
+  constructor(colour: Rgb) {
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    geometry.translate(0.5, 0, 0);
+    // Drawn over the bodies: the club sits well in front of the arena plane in the
+    // three-quarter view, so the line dives behind the fighters to reach its catch.
+    const material = new THREE.ShaderMaterial({
+      ...ADDITIVE,
+      depthTest: false,
+      side: THREE.DoubleSide,
+      uniforms: { uColor: { value: new THREE.Vector3(...colour) }, uOpacity: { value: 0 }, uFlow: { value: 1 }, uTime: { value: 0 }, uLength: { value: 1 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        uniform float uFlow;
+        uniform float uTime;
+        uniform float uLength;
+        varying vec2 vUv;
+        void main() {
+          float across = abs(vUv.y * 2.0 - 1.0);
+          float core = 1.0 - smoothstep(0.0, 0.3, across);
+          float body = 1.0 - smoothstep(0.3, 1.0, across);
+          // Pulses a fixed world spacing apart, so a long line carries more of them.
+          float pulse = 0.75 + 0.25 * sin(vUv.x * uLength * 2.2 - uTime * 38.0 * uFlow);
+          float ends = smoothstep(0.0, 0.04, vUv.x) * (1.0 - smoothstep(0.9, 1.0, vUv.x) * 0.6);
+          vec3 colour = mix(uColor, vec3(1.0, 0.98, 0.92), core * 0.7);
+          gl_FragColor = vec4(colour * (body * 0.55 + core) * pulse * ends * uOpacity * 1.5, 1.0);
+        }`,
+    });
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.renderOrder = 10;
+    this.mesh.visible = false;
+  }
+
+  setColour(colour: Rgb): void {
+    ((this.mesh.material as THREE.ShaderMaterial).uniforms.uColor.value as THREE.Vector3).set(...colour);
+  }
+
+  /** Lay the line from `from` to `to`, turned to face `viewPosition`; `flow` -1 runs it back. */
+  place(from: THREE.Vector3, to: THREE.Vector3, width: number, opacity: number, flow: number, time: number, viewPosition: THREE.Vector3): void {
+    const { x, y, z } = this.basis;
+    x.subVectors(to, from);
+    const length = x.length();
+    this.mesh.visible = opacity > 0.01 && length > 0.05;
+    if (!this.mesh.visible) return;
+    x.divideScalar(length);
+    y.subVectors(viewPosition, from).cross(x).normalize();
+    z.crossVectors(x, y);
+    this.mesh.matrix.makeBasis(x.multiplyScalar(length), y.multiplyScalar(width), z).setPosition(from);
+    this.mesh.matrixWorldNeedsUpdate = true;
+    const uniforms = (this.mesh.material as THREE.ShaderMaterial).uniforms;
+    uniforms.uOpacity.value = Math.min(1, opacity);
+    uniforms.uFlow.value = flow;
+    uniforms.uTime.value = time;
+    uniforms.uLength.value = length;
+  }
+}
+
 /** Unscaled height of the diamond wall geometry; scaled to the fighter's height. */
 const WALL_HEIGHT = 1.7;
 
@@ -511,12 +585,14 @@ interface Flash {
 
 const SCREEN_NORMAL = new THREE.Vector3(0, 0, 1);
 
-/** How a character's effects read: Vanguard's clean energy, or the Hollow's embers and ash. */
+/** How a character's effects read: Vanguard's clean energy, the Hollow's embers and ash. */
 export interface FxStyle {
   /** Guard field: Vanguard's hex disc, or a ragged ember ring. */
   guard: 'hex' | 'ember';
   /** Dark ash and smoke alongside the sparks. */
   ash: boolean;
+  /** Void ink clouding round the parry (the Abyssal's Ink Shroud). */
+  ink?: boolean;
 }
 
 export const DEFAULT_FX_STYLE: FxStyle = { guard: 'hex', ash: false };
@@ -525,6 +601,8 @@ export const DEFAULT_FX_STYLE: FxStyle = { guard: 'hex', ash: false };
  * still reads against the dark arena.
  */
 const ASH: Rgb = [0.38, 0.34, 0.31];
+/** The Abyssal's ink: blue-black, with a trace of its glow. */
+const INK: Rgb = [0.05, 0.07, 0.09];
 
 const random = (min: number, max: number): number => min + Math.random() * (max - min);
 const jitter = (scale: number): THREE.Vector3 => new THREE.Vector3(random(-1, 1), random(-1, 1), random(-1, 1)).multiplyScalar(scale);
@@ -611,6 +689,13 @@ export class FighterFx {
 
   /** Dark ash and smoke, for styles that use it. */
   private readonly ash: ParticleField | null;
+  /** Void ink round the parry, for styles that use it. */
+  private readonly ink: ParticleField | null;
+  /** The Abyssal Reel's line, set each frame by the match runtime (setReelLine). */
+  private readonly tether: Tether;
+  private readonly reelEnd = new THREE.Vector3();
+  private reelStrength = 0;
+  private reelHauling = false;
 
   /** `baseSize` scales every effect with the model; 1 suits a 3.1 scale fighter. */
   constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette, private readonly baseSize = 1, private readonly style: FxStyle = DEFAULT_FX_STYLE) {
@@ -628,6 +713,10 @@ export class FighterFx {
     this.shield = energyField(style.guard === 'ember' ? 'ring' : 'disc', main);
     this.ash = style.ash ? new ParticleField(600, 'normal') : null;
     if (this.ash) this.group.add(this.ash.points);
+    this.ink = style.ink ? new ParticleField(320, 'normal') : null;
+    if (this.ink) this.group.add(this.ink.points);
+    this.tether = new Tether(main);
+    this.group.add(this.tether.mesh);
     this.wall = energyField('diamond', main);
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
     this.group.name = 'fighter-fx';
@@ -668,6 +757,7 @@ export class FighterFx {
     for (const trail of this.footTrails) trail.setColour(ember);
     this.comet.setColour(hot);
     this.jet.setColour(main);
+    this.tether.setColour(main);
     for (const jet of this.footJets) jet.setColour(main);
     for (const line of this.speedLines) line.jet.setColour(hot);
     for (const flash of this.flashes) (flash.sprite.material as THREE.SpriteMaterial).color.copy(css(hot));
@@ -833,6 +923,34 @@ export class FighterFx {
     this.rimFlash = 1;
   }
 
+  /**
+   * The Abyssal Reel's line from the club out to `end`, in world space: `strength` (0..1)
+   * fades it, and `hauling` runs its pulses back toward the fighter. Null hides it.
+   */
+  setReelLine(end: THREE.Vector3 | null, strength = 1, hauling = false): void {
+    this.reelStrength = end ? Math.max(0, Math.min(1, strength)) : 0;
+    if (end) this.reelEnd.copy(end);
+    this.reelHauling = hauling;
+  }
+
+  /** The Reel's arms bite: a flash, a ring and sparks where they caught, and a jolt. */
+  reelCatch(at: THREE.Vector3): void {
+    const s = this.readScale;
+    this.flash(at, 5 * s, 0.22);
+    this.shockwave(at, SCREEN_NORMAL, 5.5 * s, 0.35);
+    this.burst(at, 40, [6, 16]);
+    this.rimFlash = 1;
+    this.shake = Math.max(this.shake, 0.4);
+  }
+
+  /** Caught by a Reel: sparks off the body and held exposed while it is hauled in. */
+  reeled(): void {
+    const chest = this.anchor('fx_chest', new THREE.Vector3());
+    this.burst(chest, 24, [3, 9]);
+    this.exposureHold = 0.6;
+    this.shake = Math.max(this.shake, 0.3);
+  }
+
   setVisible(visible: boolean): void {
     this.group.visible = visible;
     if (!visible) {
@@ -846,6 +964,8 @@ export class FighterFx {
   reset(): void {
     this.particles.clear();
     this.ash?.clear();
+    this.ink?.clear();
+    this.reelStrength = 0;
     for (const trail of [this.lanceTrail, this.wingTrail, ...this.footTrails]) trail.clear();
     for (const wave of this.shockwaves) wave.age = wave.life;
     this.shieldOpacity = 0;
@@ -874,6 +994,7 @@ export class FighterFx {
     const { toView, size } = this;
     this.particles.scale = size;
     if (this.ash) this.ash.scale = size;
+    if (this.ink) this.ink.scale = size;
     for (const ribbon of [this.lanceTrail, this.wingTrail, ...this.footTrails, this.comet]) ribbon.scale = this.viewScale;
     const { main, hot, ember } = this.colours;
     if (clip !== this.previousClip) {
@@ -1085,6 +1206,20 @@ export class FighterFx {
       }
     }
 
+    // The Reel's line, from the club tip out along its aim or onto its catch.
+    this.tether.place(tip, this.reelEnd, 0.7 * size * this.readScale, this.reelStrength, this.reelHauling ? -1 : 1, this.elapsed, viewPosition);
+    if (this.reelStrength > 0.5 && Math.random() < dt * 30) {
+      const along = tip.clone().lerp(this.reelEnd, Math.random());
+      this.particles.emit(along, jitter(2), random(0.15, 0.3), random(0.25, 0.45), hot, main, 2);
+    }
+
+    // Ink Shroud: void ink clouds round the closed bud while the shield is up.
+    if (this.ink && (strength.shield ?? 0) > 0.2 && Math.random() < dt * 40) {
+      const chest = this.anchor('fx_chest', new THREE.Vector3());
+      const drift = jitter(1).normalize().multiplyScalar(random(0.6, 2));
+      this.ink.emit(chest.clone().add(jitter(0.9 * size)), drift, random(0.6, 1.1), random(1.2, 2.1) * this.readScale, INK, INK, 1.6, -0.2);
+    }
+
     // After a launch or dunk, a comet streak from the chest traces the flight.
     this.cometTime = Math.max(0, this.cometTime - dt);
     this.comet.update(dt, this.anchor('fx_chest', new THREE.Vector3()), this.cometTime > 0, viewPosition, Math.min(1, this.cometTime * 2.5));
@@ -1113,6 +1248,7 @@ export class FighterFx {
 
     this.particles.update(dt);
     this.ash?.update(dt);
+    this.ink?.update(dt);
     this.rimFlash = Math.max(this.rimFlash - dt * 3.5, thrust * 0.45, boost * 0.25);
     this.shake = Math.max(0, this.shake - dt * 2.5);
   }
@@ -1155,6 +1291,12 @@ export class FighterFx {
       }
       this.rimFlash = Math.max(this.rimFlash, 0.7);
       this.shake = 0.15;
+      if (this.ink) {
+        for (let i = 0; i < 26; i += 1) {
+          const spray = jitter(1).normalize().multiplyScalar(random(3, 7));
+          this.ink.emit(centre, spray, random(0.7, 1.2), random(1.4, 2.4) * this.readScale, INK, INK, 2.4, 0);
+        }
+      }
     } else if (type === 'shatter') {
       // Guard broken: shards burst off the chest, thrown back from the facing.
       const chest = this.anchor('fx_chest', new THREE.Vector3());

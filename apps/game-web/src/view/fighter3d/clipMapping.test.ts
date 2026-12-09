@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import type { PlayerRenderSnapshot } from '../../sim/types';
-import { advanceClipMemory, createClipMemory, DUELIST_SEGMENTS, moveLayers, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
+import { ABYSSAL_SEGMENTS, advanceClipMemory, CLIP_SEGMENTS, createClipMemory, DUELIST_SEGMENTS, moveLayers, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
 
 const timings = phaseTimingsFromMoves(CHARACTER_BY_ID.vanguard.moves);
 
@@ -93,6 +93,21 @@ describe('rigged fighter clip mapping', () => {
     expect(parry.current.clip).toBe('DU_parry');
     const dash = advanceClipMemory(createClipMemory(), snapshot('special', 'startup', duelist.specialStartup), 4, duelist, DUELIST_SEGMENTS);
     expect(dash.current).toEqual({ clip: 'DU_dash', frame: DUELIST_SEGMENTS.special.startup[1] });
+  });
+
+  it('plays the Abyssal Reel, its arms at full stretch on the active frames, then reeling in', () => {
+    expect(CLIP_SEGMENTS.abyssal).toBe(ABYSSAL_SEGMENTS);
+    const moves = CHARACTER_BY_ID.abyssal.moves;
+    const abyssal = phaseTimingsFromMoves(moves);
+    // A catch recovers sooner than a whiff; the reel-in plays at the pace between.
+    const catchRecovery = moves.special.timing.recoveryFrames / 60;
+    const whiffRecovery = moves.special.reel!.recoveryOnWhiffFrames / 60;
+    expect(abyssal.specialRecovery).toBeCloseTo((catchRecovery + whiffRecovery) / 2, 6);
+    const memory = createClipMemory();
+    const shoot = advanceClipMemory(memory, snapshot('special', 'active', abyssal.specialActive), 2, abyssal, ABYSSAL_SEGMENTS);
+    expect(shoot.current).toEqual({ clip: 'AB_reel', frame: ABYSSAL_SEGMENTS.special.active[1] });
+    const reelIn = advanceClipMemory(memory, snapshot('attack_recovery', 'recovery', 0), 2.2, abyssal, ABYSSAL_SEGMENTS);
+    expect(reelIn.current).toEqual({ clip: 'AB_reel', frame: ABYSSAL_SEGMENTS.special.recovery[0] });
   });
 });
 

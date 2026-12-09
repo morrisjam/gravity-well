@@ -5,6 +5,7 @@
 export const FIGHTER_PALETTE_LABELS: Readonly<Record<string, readonly string[]>> = {
   vanguard: ['Vanguard', 'Ivory Sentinel', 'Crimson Oath', 'Obsidian', 'Verdant', 'Frost'],
   duelist: ['Hollow', 'Drakos', 'Asterion', 'Solmir', 'Valenholm', 'Void Cold'],
+  abyssal: ['Abyssal', 'Leviathan', 'Kraken', 'Trench', 'Bone Reef', 'Lure'],
 };
 
 export const FIGHTER_PALETTE_COUNT = FIGHTER_PALETTE_LABELS.vanguard.length;

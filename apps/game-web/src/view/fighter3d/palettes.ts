@@ -106,10 +106,56 @@ export const DUELIST_PALETTES: readonly FighterPalette[] = [
   },
 ];
 
+// The Abyssal (art/reference/abyssal/README.md): gunmetal and blackened steel plate, dark
+// segmented tentacle sleeves and a bioluminescent glow, kept clear of Vanguard's gold and
+// the Hollow's ember by default. Deep-sea colourways, each glow bright enough to read
+// against the purple well. Roles: armor the mantle plate, armorDark the blackened plate,
+// undersuit the tentacle sleeves and soft core, steel the hooks and clubs, steelDark the
+// collars, trim the etched crest, glow the seams, eye the lenses, energy and halo the jets.
+export const ABYSSAL_PALETTES: readonly FighterPalette[] = [
+  {
+    id: 'abyssal',
+    label: 'Abyssal',
+    armor: '#59636e', armorDark: '#2c323a', undersuit: '#141b1f', steel: '#aab3bb', steelDark: '#383f48',
+    trim: '#a3b8b6', glow: '#2cf0b0', eye: '#62ffc6', energy: '#3df5c0', halo: '#12b88e', effect: '#2cf0b0',
+  },
+  {
+    id: 'leviathan',
+    label: 'Leviathan',
+    armor: '#6b5a45', armorDark: '#33291f', undersuit: '#1a130d', steel: '#c4b49a', steelDark: '#3d3226',
+    trim: '#d9a441', glow: '#ffb347', eye: '#ffd27a', energy: '#ffc04d', halo: '#e07b12', effect: '#ffb347',
+  },
+  {
+    id: 'kraken',
+    label: 'Kraken',
+    armor: '#6e2a2e', armorDark: '#3a1418', undersuit: '#1c0a0c', steel: '#c9b8a8', steelDark: '#3b2a2a',
+    trim: '#e8c07a', glow: '#ff5a4a', eye: '#ff8a6a', energy: '#ff6a50', halo: '#c42a1a', effect: '#ff5a4a',
+  },
+  {
+    id: 'trench',
+    label: 'Trench',
+    armor: '#3c4a5e', armorDark: '#1e2632', undersuit: '#0c1118', steel: '#9fb0c4', steelDark: '#2a3442',
+    trim: '#7fa8d8', glow: '#4fb8ff', eye: '#9ad8ff', energy: '#5ac8ff', halo: '#1a6fe0', effect: '#4fb8ff',
+  },
+  {
+    id: 'bone_reef',
+    label: 'Bone Reef',
+    armor: '#d4ccbc', armorDark: '#8a8274', undersuit: '#2a2420', steel: '#ece6da', steelDark: '#4a443c',
+    trim: '#e88a8a', glow: '#ff7a9a', eye: '#ffb0c0', energy: '#ff8aa8', halo: '#e0406a', effect: '#ff7a9a',
+  },
+  {
+    id: 'lure',
+    label: 'Lure',
+    armor: '#2e3238', armorDark: '#15181c', undersuit: '#08090b', steel: '#8e969e', steelDark: '#24282e',
+    trim: '#c8d86a', glow: '#e4ff4a', eye: '#f0ff8a', energy: '#dcff3a', halo: '#8ac000', effect: '#e4ff4a',
+  },
+];
+
 /** Palettes for each character with a rigged model; all have the same count. */
 export const FIGHTER_PALETTES: Readonly<Record<string, readonly FighterPalette[]>> = {
   vanguard: VANGUARD_PALETTES,
   duelist: DUELIST_PALETTES,
+  abyssal: ABYSSAL_PALETTES,
 };
 
 export function resolveFighterPalette(characterId: string, index: number): FighterPalette {
