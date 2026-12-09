@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { FighterOutcome } from './outcomes';
 import type { FighterPalette } from './palettes';
+import type { WallSkimFrame } from './wallSkim';
 
 // Real-time effects for rigged fighters. Effects attach to fx_* anchor nodes exported
 // with the rig and fire from the per-clip cue timeline written by
@@ -604,6 +605,21 @@ const ASH: Rgb = [0.38, 0.34, 0.31];
 /** The Abyssal's ink: blue-black, with a trace of its glow. */
 const INK: Rgb = [0.05, 0.07, 0.09];
 
+/**
+ * The wall skim (wallSkim.ts): the anchors tested against the well's wall, where a model has
+ * them. A skim's strength runs from a graze up to a full-speed scrape at SKIM_FULL_SPEED
+ * (world units a second, along the wall and into it). Sparks stream off the wall at up to
+ * SKIM_SPARKS_PER_SECOND, paced by the body's speed up to SKIM_MAX_SPARK_SPEED and lifted
+ * SKIM_LIFT fighter sizes off it so the wall doesn't hide them; every SKIM_CINDER_EVERY-th
+ * leaves a cinder glowing on the wall where it was, so the path reads as a fading scorch.
+ */
+const WALL_PROBES = ['fx_chest', 'fx_back', 'fx_eye_l', 'fx_eye_r', 'fx_foot_l', 'fx_foot_r', 'fx_wing_tip', 'fx_wing_tip_r', 'fx_wing_mid', 'fx_lance_tip', 'fx_mantle_tip'];
+const SKIM_FULL_SPEED = 45;
+const SKIM_MAX_SPARK_SPEED = 80;
+const SKIM_SPARKS_PER_SECOND = 110;
+const SKIM_LIFT = 0.3;
+const SKIM_CINDER_EVERY = 3;
+
 const random = (min: number, max: number): number => min + Math.random() * (max - min);
 const jitter = (scale: number): THREE.Vector3 => new THREE.Vector3(random(-1, 1), random(-1, 1), random(-1, 1)).multiplyScalar(scale);
 
@@ -696,6 +712,15 @@ export class FighterFx {
   private readonly reelEnd = new THREE.Vector3();
   private reelStrength = 0;
   private reelHauling = false;
+  /** Anchors over the body, and their world positions, for the wall skim. */
+  private readonly probes: THREE.Object3D[];
+  private readonly probePoints: THREE.Vector3[];
+  /** The wall skim this frame (setWallSkim), how hard it scrapes, and where it was last. */
+  private skim: WallSkimFrame | null = null;
+  private skimStrength = 0;
+  private skimClock = 0;
+  private skimCount = 0;
+  private readonly skimAt = new THREE.Vector3();
 
   /** `baseSize` scales every effect with the model; 1 suits a 3.1 scale fighter. */
   constructor(model: THREE.Object3D, private readonly timeline: FxTimeline, palette: FighterPalette, private readonly baseSize = 1, private readonly style: FxStyle = DEFAULT_FX_STYLE) {
@@ -719,6 +744,8 @@ export class FighterFx {
     this.group.add(this.tether.mesh);
     this.wall = energyField('diamond', main);
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
+    this.probes = WALL_PROBES.flatMap((name) => this.anchors.get(name) ?? []);
+    this.probePoints = this.probes.map(() => new THREE.Vector3());
     this.group.name = 'fighter-fx';
     for (const sprite of [...this.eyeGlows, this.bladeGlow, this.backGlow]) this.group.add(sprite);
     this.group.add(this.jet.mesh, ...this.footJets.map((jet) => jet.mesh), ...this.speedLines.map((line) => line.jet.mesh), this.particles.points, this.lanceTrail.mesh, this.wingTrail.mesh, ...this.footTrails.map((trail) => trail.mesh), this.comet.mesh, this.shield, this.wall);
@@ -951,6 +978,63 @@ export class FighterFx {
     this.shake = Math.max(this.shake, 0.3);
   }
 
+  /** World positions of anchors over the body (head, chest, back, feet, wing, weapon), for the wall skim. */
+  bodyPoints(): readonly THREE.Vector3[] {
+    this.probes.forEach((node, i) => node.getWorldPosition(this.probePoints[i]));
+    return this.probePoints;
+  }
+
+  /**
+   * The body meeting the well's wall this frame (wallSkim.ts), or null: set each frame by
+   * the match runtime. A fresh strike glints on the wall, throws a spray of sparks along
+   * the travel and jolts the camera a touch; a skim carrying on streams sparks off the
+   * wall, leaving cinders along its path (see update). Harder and faster scrapes throw more.
+   */
+  setWallSkim(skim: WallSkimFrame | null): void {
+    this.skim = skim;
+    if (!skim) return;
+    this.skimStrength = THREE.MathUtils.clamp((skim.speed + skim.impact) / SKIM_FULL_SPEED, 0.4, 1.3);
+    this.skimAt.copy(skim.point).addScaledVector(skim.normal, SKIM_LIFT * this.size);
+    if (!skim.first) return;
+    const s = this.skimStrength;
+    const at = this.skimAt;
+    this.flash(at, 4.5 * s * this.readScale, 0.2);
+    this.shockwave(at, skim.normal, 3.6 * s * this.readScale, 0.3);
+    // A splash fanned wide across the wall and bounced off it, and a few long streaks.
+    for (let i = 0; i < Math.round(34 * s); i += 1) this.skimSpark(skim, at, 1.1, 4, 2.5);
+    for (let i = 0; i < Math.round(5 * s); i += 1) this.skimSpark(skim, at, 1.6, 1, 1);
+    // The Hollow scrapes up a cloud of ash; the Abyssal smears ink along the wall.
+    for (let i = 0; this.ash && i < Math.round(8 * s); i += 1) {
+      this.puffAsh(at, this.alongWall(skim, random(1, 4), 1.2), random(0.7, 1.2), random(0.7, 1.1));
+    }
+    for (let i = 0; this.ink && i < Math.round(10 * s); i += 1) {
+      this.ink.emit(at.clone().add(this.alongWall(skim, 0, 0.5 * this.size)), this.alongWall(skim, random(2, 5), 2), random(0.5, 0.9), random(1, 1.6) * this.readScale, INK, INK, 2.4, 0);
+    }
+    this.rimFlash = Math.max(this.rimFlash, 0.6);
+    this.shake = Math.max(this.shake, 0.3 * Math.min(1, s));
+  }
+
+  /** `speed` along the skim's travel, scattered by `scatter` across the wall but never into it. */
+  private alongWall(skim: WallSkimFrame, speed: number, scatter: number): THREE.Vector3 {
+    const spread = jitter(scatter);
+    spread.addScaledVector(skim.normal, -spread.dot(skim.normal));
+    return spread.addScaledVector(skim.travel, speed);
+  }
+
+  /**
+   * A spark scraped off the wall: thrown along the travel at `pace` times the body's own
+   * speed (below 1 it falls behind, so the streak runs back along the path), fanned
+   * across the wall and bounced off it.
+   */
+  private skimSpark(skim: WallSkimFrame, at: THREE.Vector3, pace: number, fan: number, bounce: number): void {
+    const { hot, main, ember } = this.colours;
+    // Emitted speeds are scaled by the effect size; the body's speed is in world units.
+    const along = (Math.min(skim.speed, SKIM_MAX_SPARK_SPEED) * pace * random(0.5, 1.5) + random(3, 8)) / this.size;
+    const start = at.clone().add(this.alongWall(skim, 0, 0.4 * this.size));
+    const velocity = this.alongWall(skim, along, 2.5 * fan).addScaledVector(skim.normal, random(1.5, 6) * bounce);
+    this.particles.emit(start, velocity, random(0.22, 0.45), random(0.4, 0.8) * this.readScale, hot, mixRgb(main, ember, Math.random()), 3);
+  }
+
   setVisible(visible: boolean): void {
     this.group.visible = visible;
     if (!visible) {
@@ -967,6 +1051,9 @@ export class FighterFx {
     this.ink?.clear();
     this.reelStrength = 0;
     for (const trail of [this.lanceTrail, this.wingTrail, ...this.footTrails]) trail.clear();
+    this.skim = null;
+    this.skimClock = 0;
+    this.skimCount = 0;
     for (const wave of this.shockwaves) wave.age = wave.life;
     this.shieldOpacity = 0;
     this.wallOpacity = 0;
@@ -1218,6 +1305,31 @@ export class FighterFx {
       const chest = this.anchor('fx_chest', new THREE.Vector3());
       const drift = jitter(1).normalize().multiplyScalar(random(0.6, 2));
       this.ink.emit(chest.clone().add(jitter(0.9 * size)), drift, random(0.6, 1.1), random(1.2, 2.1) * this.readScale, INK, INK, 1.6, -0.2);
+    }
+
+    // Skimming the well's wall: sparks stream off it back along the travel, cinders glow
+    // where it passed (the Hollow's with embers and ash, the Abyssal's with ink).
+    const { skim } = this;
+    if (skim) {
+      const at = this.skimAt;
+      this.skimClock += dt * SKIM_SPARKS_PER_SECOND * this.skimStrength;
+      for (; this.skimClock >= 1; this.skimClock -= 1) {
+        this.skimSpark(skim, at, 0.5, 1.5, 1.4);
+        this.skimCount = (this.skimCount + 1) % SKIM_CINDER_EVERY;
+        if (this.skimCount === 0) {
+          const drift = this.alongWall(skim, Math.min(skim.speed, SKIM_MAX_SPARK_SPEED) * 0.08 / size, 0.3).addScaledVector(skim.normal, 0.3);
+          this.particles.emit(at.clone().add(this.alongWall(skim, 0, 0.3 * size)), drift, random(0.35, 0.6), random(0.5, 0.85) * this.readScale, hot, ember, 5);
+        }
+      }
+      if (this.ash && Math.random() < dt * 18) {
+        this.puffAsh(at, this.alongWall(skim, random(0.5, 2), 0.6).addScaledVector(skim.normal, random(0.5, 1.5)), random(0.8, 1.3), random(0.6, 1), -0.3);
+        this.particles.emit(at, this.alongWall(skim, random(1, 3), 1).addScaledVector(skim.normal, random(0.5, 2)), random(0.5, 0.9), random(0.25, 0.4), ember, ember, 1.5, -0.6);
+      }
+      if (this.ink && Math.random() < dt * 12) {
+        this.ink.emit(at.clone().add(this.alongWall(skim, 0, 0.4 * size)), this.alongWall(skim, random(1, 3), 1), random(0.5, 0.8), random(0.9, 1.4) * this.readScale, INK, INK, 2, 0);
+      }
+    } else {
+      this.skimClock = 0;
     }
 
     // After a launch or dunk, a comet streak from the chest traces the flight.

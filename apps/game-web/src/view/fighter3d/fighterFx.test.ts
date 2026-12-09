@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FighterFx, Ribbon } from './fighterFx';
-import { ABYSSAL_PALETTES } from './palettes';
+import { ABYSSAL_PALETTES, VANGUARD_PALETTES } from './palettes';
 
 /** Number of ribbon points currently drawn (segments with any alpha). */
 function drawnPoints(ribbon: Ribbon): number {
@@ -54,6 +54,44 @@ describe('the Abyssal Reel\'s line', () => {
     fx.setReelLine(null);
     fx.update(1 / 60, 'AB_idle', 1, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), view);
     expect(tether.visible).toBe(false);
+    fx.dispose();
+  });
+});
+
+describe('the wall skim\'s effects', () => {
+  const view = new THREE.Vector3(0, 0, 60);
+  const forward = new THREE.Vector3(1, 0, 0);
+  const up = new THREE.Vector3(0, 1, 0);
+  const lit = (fx: FighterFx) => fx.group.children.filter((child) => child instanceof THREE.Sprite && child.visible && (child.material as THREE.SpriteMaterial).opacity > 0.05).length;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('a fresh strike on the wall glints and jolts the camera a touch; a rewind clears it', () => {
+    const context = { createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, fillStyle: '' };
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
+    const fx = new FighterFx(new THREE.Group(), { fps: 24, clips: {} }, VANGUARD_PALETTES[0]);
+    fx.update(1 / 60, 'VG_idle', 1, forward, up, view);
+    const before = lit(fx);
+    const skim = {
+      point: new THREE.Vector3(0, 60, -15), normal: new THREE.Vector3(0, -0.3, 0.95).normalize(),
+      travel: new THREE.Vector3(0, -0.95, -0.3).normalize(), speed: 40, impact: 15, first: true,
+    };
+    fx.setWallSkim(skim);
+    fx.update(1 / 60, 'VG_idle', 2, forward, up, view);
+    expect(lit(fx)).toBe(before + 1);
+    expect(fx.shake).toBeGreaterThan(0.2);
+    expect(fx.shake).toBeLessThan(0.4);
+    // The same skim carrying on streams sparks but doesn't strike again.
+    fx.setWallSkim({ ...skim, first: false });
+    fx.update(1 / 60, 'VG_idle', 3, forward, up, view);
+    expect(lit(fx)).toBe(before + 1);
+    fx.reset();
+    fx.setWallSkim(null);
+    fx.update(1 / 60, 'VG_idle', 4, forward, up, view);
+    expect(lit(fx)).toBe(before);
+    expect(fx.shake).toBe(0);
     fx.dispose();
   });
 });

@@ -37,11 +37,13 @@ export const fighterView = {
 
 /**
  * The stage beneath the fighters: how far below the arena plane its surface lies at a
- * radius, so a dunked fighter can be driven down into the well without passing through it.
- * The vortex replaces this with its funnel.
+ * radius, so a dunked fighter can be driven down into the well without passing through it,
+ * and whether that surface is a wall a body can be seen to meet, for the wall skim
+ * (wallSkim.ts). The vortex replaces this with its funnel.
  */
 export const fighterWell = {
   surfaceDepth: (_radius: number): number => FLAT_SURFACE_DEPTH,
+  wall: false,
 };
 
 export function applyStageFighterLighting(tokens: StageAtmosphereTokens): void {
@@ -54,6 +56,7 @@ export function applyStageFighterLighting(tokens: StageAtmosphereTokens): void {
   const vortex = tokens.backgroundEffectId === 'vortex_v1';
   fighterLighting.wellPosition.copy(FLAT_WELL_POSITION);
   fighterWell.surfaceDepth = () => FLAT_SURFACE_DEPTH;
+  fighterWell.wall = false;
   fighterLighting.wellColor.set(tokens.gravityWellEmissive).lerp(new THREE.Color(0xffffff), 0.15)
     .multiplyScalar(vortex ? VORTEX_WELL_STRENGTH : FLAT_WELL_STRENGTH);
 }

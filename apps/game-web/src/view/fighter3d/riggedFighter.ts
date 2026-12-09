@@ -11,6 +11,7 @@ import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './outcom
 import { resolveFighterPalette, type FighterPalette } from './palettes';
 import { usesOrbitOrientation } from './preferences';
 import { MotionSway, WALK_SPEED } from './sway';
+import { WallSkim, createWallContact, findWallContact } from './wallSkim';
 
 // Match runtime for one rigged fighter, driven purely by render snapshots so rollback
 // rewinds and replay review land on the same pose. Loaded lazily by characterVisual.ts.
@@ -70,6 +71,12 @@ const SWAY_SHARE = 0.5;
 const REEL_SHOOT_SECONDS = 0.07;
 const REEL_SNAP_SECONDS = 0.14;
 const REEL_CATCH_HIT_STOP = 0.06;
+/**
+ * The wall skim (wallSkim.ts): how thick the body counts round its anchors when testing
+ * them against the well's wall, in world units at the closest camera (it grows with the
+ * view scale), so armour and limbs meet the wall about where the model does.
+ */
+const WALL_SKIN = 0.3;
 
 export interface RiggedFighterRuntime {
   readonly node: THREE.Object3D;
@@ -114,6 +121,8 @@ class MatchFighter implements RiggedFighterRuntime {
   private reelSnap: { end: THREE.Vector3; at: number } | null = null;
   private reelCaught = false;
   private reeled = false;
+  private readonly wallSkim = new WallSkim();
+  private readonly wallContact = createWallContact();
 
   constructor(asset: FighterAsset, characterId: CharacterId, private readonly playerId: PlayerId, palette: FighterPalette) {
     this.rig = new FighterRig(asset, palette);
@@ -152,6 +161,7 @@ class MatchFighter implements RiggedFighterRuntime {
       this.reelSnap = null;
       this.reelCaught = false;
       this.reeled = false;
+      this.wallSkim.reset();
     }
     this.trackVelocity(own, dt);
     // Moving under its own power, the body leans and sways into the movement and the
@@ -239,6 +249,7 @@ class MatchFighter implements RiggedFighterRuntime {
     }
     this.previous = current;
     this.updateReel(own, opponent, gameTime, blend.current);
+    this.updateWallSkim(dt);
 
     // The match camera looks down -Z from in front of the arena; aim view-facing effects there.
     this.viewPosition.set(own.pos.x, own.pos.y - 12, 60);
@@ -281,6 +292,20 @@ class MatchFighter implements RiggedFighterRuntime {
       this.hold = { until: Math.max(this.hold?.until ?? 0, gameTime + REEL_CATCH_HIT_STOP), frame: this.hold?.frame ?? pose };
     }
     this.reeled = reeled;
+  }
+
+  /**
+   * The wall skim: driven down into the well (dunked, or lost at the round's end), the posed
+   * body is tested against the funnel's wall, and where it meets it the effects scrape.
+   */
+  private updateWallSkim(dt: number): void {
+    const { fx, root } = this.rig;
+    const centre = this.rig.centre(this.ownCentre);
+    const plunged = fighterWell.wall && root.position.z < 0;
+    const contact = plunged
+      ? findWallContact(centre, fx.bodyPoints(), fighterWell.surfaceDepth, WALL_SKIN * fx.viewScale, this.wallContact)
+      : null;
+    fx.setWallSkim(this.wallSkim.update(dt, centre, contact, fighterWell.surfaceDepth));
   }
 
   /** Smoothed velocity from position changes, ignoring wraps and rewinds. */
