@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-08T21:15:56.504Z",
+  "generatedAt": "2026-12-09T02:01:22.414Z",
   "profileIds": [
     "default",
     "mobility_focus_v1",
@@ -12,7 +12,8 @@
     "dunk_connect",
     "special_projectile_spawn",
     "special_guard_window",
-    "special_dash_resolve"
+    "special_dash_resolve",
+    "special_reel_catch"
   ],
   "profiles": {
     "default": {
@@ -34,6 +35,9 @@
         },
         "special_dash_resolve": {
           "finalChecksum": 1471482556
+        },
+        "special_reel_catch": {
+          "finalChecksum": 3907432821
         }
       }
     },
@@ -56,6 +60,9 @@
         },
         "special_dash_resolve": {
           "finalChecksum": 1183885130
+        },
+        "special_reel_catch": {
+          "finalChecksum": 2433757571
         }
       }
     },
@@ -78,6 +85,9 @@
         },
         "special_dash_resolve": {
           "finalChecksum": 512268506
+        },
+        "special_reel_catch": {
+          "finalChecksum": 2720652147
         }
       }
     },
@@ -100,6 +110,9 @@
         },
         "special_dash_resolve": {
           "finalChecksum": 3623600601
+        },
+        "special_reel_catch": {
+          "finalChecksum": 2305165488
         }
       }
     }

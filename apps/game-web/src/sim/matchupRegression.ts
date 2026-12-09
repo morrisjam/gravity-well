@@ -263,6 +263,31 @@ const MATCHUP_SMOKE_FIXTURES: MatchupSmokeFixture[] = [
       return { pass: true, message: 'Dash special behavior is stable.' };
     },
   },
+  {
+    id: 'special_reel_catch',
+    description: 'Abyssal Reel catches through a raised guard and hauls the target in, stunned.',
+    totalFrames: 24,
+    loadout: {
+      P1: 'abyssal',
+      P2: 'vanguard',
+    },
+    setup: (state) => {
+      state.players.P1.pos = { x: 0, y: 0 };
+      state.players.P2.pos = { x: 12, y: 0 };
+      state.players.P2.parry = 1;
+      state.players.P2.guardDir = { x: -1, y: 0 };
+    },
+    inputForFrame: specialInput,
+    semanticCheck: (state) => {
+      if (state.players.P2.stunned <= 0 || state.players.P2.parry > 0) {
+        return { pass: false, message: 'Reel did not catch through the guard.' };
+      }
+      if (state.players.P2.pos.x >= 10) {
+        return { pass: false, message: 'Reel did not haul the target in.' };
+      }
+      return { pass: true, message: 'Reel catch behavior is stable.' };
+    },
+  },
 ];
 
 function runFixtureForProfile(profileId: string, fixture: MatchupSmokeFixture): MatchupSmokeFixtureResult {
