@@ -29,6 +29,7 @@ describe('character package discovery', () => {
       '../../content/characters/abyssal/abyssal.character.package.json',
       '../../content/characters/duelist/duelist.character.package.json',
       '../../content/characters/vanguard/vanguard.character.package.json',
+      '../../content/characters/void_seer/void_seer.character.package.json',
     ]);
   });
 
@@ -43,7 +44,7 @@ describe('character package discovery', () => {
     };
     const loaded = loadCharacterPackagesFromModules(modules);
 
-    expect(loaded.map((character) => character.id)).toEqual(['abyssal', 'duelist', 'scout', 'vanguard']);
+    expect(loaded.map((character) => character.id)).toEqual(['abyssal', 'duelist', 'scout', 'vanguard', 'void_seer']);
     expect(loaded.find((character) => character.id === 'scout')?.package?.source)
       .toBe('../../content/characters/scout/scout.character.package.json');
   });

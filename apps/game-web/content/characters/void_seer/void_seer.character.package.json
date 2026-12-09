@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "gw.character-package.v1",
+  "id": "void_seer",
+  "displayName": "Void Seer",
+  "blurb": "Fragile assassin that steps through the void behind a careless opponent and kills from the angle it left open.",
+  "mechanicsTag": "void assassin",
+  "metadata": {
+    "author": "Gravity Well Team",
+    "version": "0.1.0",
+    "tags": ["alpha", "assassin", "mobility"]
+  },
+  "ai": {
+    "neutralApproachMultiplier": 1,
+    "neutralBoostDistanceOffset": 0,
+    "postControlSpacingFrames": 0
+  },
+  "stats": {
+    "fuelCapacityMultiplier": 0.9,
+    "moveAccelMultiplier": 1.18,
+    "boostSpeedMultiplier": 1.06,
+    "superBoostSpeedMultiplier": 1.04,
+    "launchBasePowerMultiplier": 0.92,
+    "launchChainBonusMultiplier": 1.2,
+    "launchDurationTakenMultiplier": 1.12,
+    "naturalRecoveryResetMultiplier": 1,
+    "specialFuelCostMultiplier": 1,
+    "superFuelMultiplier": 1,
+    "dunkRecoveryFuelMultiplier": 1.08
+  },
+  "visuals": {
+    "presentation": "sprite",
+    "modelId": null,
+    "animationSetId": "character_void_seer_animset",
+    "vfxProfileId": "character_void_seer_vfx",
+    "projectileVisualId": null,
+    "hudPortraitId": "character_void_seer_portrait"
+  },
+  "audio": {
+    "sfxProfileId": null,
+    "voiceProfileId": "character_void_seer_voice",
+    "musicThemeId": null
+  },
+  "moves": {
+    "launch": {
+      "startupFrames": 5,
+      "activeFrames": 3,
+      "recoveryOnHitFrames": 24,
+      "recoveryOnWhiffFrames": 32,
+      "reach": 3.4
+    },
+    "dunk": {
+      "startupFrames": 28,
+      "activeFrames": 4,
+      "recoveryOnHitFrames": 22,
+      "recoveryOnWhiffFrames": 60,
+      "hitRange": 7.6,
+      "startupPursuitSpeed": 64,
+      "startupTracking": 0.2
+    },
+    "parry": {
+      "startupFrames": 0,
+      "activeFrames": 11,
+      "recoveryFrames": 13,
+      "counterStunFrames": 45
+    },
+    "break": {
+      "startupFrames": 0,
+      "activeFrames": 1,
+      "recoveryFrames": 24,
+      "velocityRetain": 0.3
+    },
+    "movement": {
+      "fuelPerSecond": 0.65
+    },
+    "special": {
+      "id": "void_step",
+      "label": "Void Step",
+      "behaviorId": "special.void_step.v1",
+      "kind": "teleport",
+      "fuelCost": 8,
+      "timing": {
+        "startupFrames": 10,
+        "activeFrames": 16,
+        "recoveryFrames": 10,
+        "cooldownFrames": 70
+      },
+      "size": {
+        "range": 13,
+        "radius": 1.2,
+        "width": 1.4,
+        "length": 13
+      },
+      "voidStep": {
+        "voidFrames": 8,
+        "behindGap": 2.2,
+        "recoveryOnWhiffFrames": 36
+      }
+    },
+    "boost": {
+      "holdSpeedMultiplier": 1.04,
+      "holdFuelPerSecond": 0
+    },
+    "superBoost": {
+      "holdSpeedMultiplier": 1.06,
+      "steerLerpMultiplier": 1.3,
+      "velocityBlendMultiplier": 1.12,
+      "startFuelCost": 6,
+      "travelFuelPerDistance": 0.05,
+      "nonCommitPenalty": 2.6,
+      "turnPenaltyGainMultiplier": 0.8
+    }
+  },
+  "specials": [
+    {
+      "id": "void_step",
+      "label": "Void Step",
+      "enabled": true
+    },
+    {
+      "id": "special_beta",
+      "label": "Special Beta",
+      "enabled": false
+    }
+  ]
+}

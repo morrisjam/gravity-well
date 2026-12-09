@@ -156,7 +156,7 @@ const CORE_CHARACTERS: CharacterDefinition[] = [
   makePlaceholderCharacter('warden', 'Warden', 'future: control kit'),
 ];
 
-const DEFAULT_CHARACTER_ORDER = ['vanguard', 'duelist', 'abyssal', 'ace', 'warden'];
+const DEFAULT_CHARACTER_ORDER = ['vanguard', 'duelist', 'abyssal', 'void_seer', 'ace', 'warden'];
 
 function mergeCharacters(
   coreCharacters: CharacterDefinition[],

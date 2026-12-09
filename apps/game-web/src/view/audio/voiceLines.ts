@@ -71,6 +71,9 @@ const VOICE_PACKS: Record<string, VoicePackByLocale> = {
   character_abyssal_voice: {
     'en-US': buildVoiceLines('abyssal', 'en-US', 260),
   },
+  character_void_seer_voice: {
+    'en-US': buildVoiceLines('void_seer', 'en-US', 410),
+  },
   character_ace_voice: {
     'en-US': buildVoiceLines('ace', 'en-US', 342),
     'fr-FR': buildVoiceLines('ace', 'fr-FR', 336),

@@ -43,6 +43,7 @@ describe('sprite animation sets', () => {
       'character_abyssal_animset',
       'character_duelist_animset',
       'character_vanguard_animset',
+      'character_void_seer_animset',
     ]);
     for (const set of sets) {
       expect(validateSpriteAnimationSet(set)).toEqual([]);

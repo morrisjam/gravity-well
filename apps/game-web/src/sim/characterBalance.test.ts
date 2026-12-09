@@ -100,6 +100,17 @@ describe('local character balance configuration', () => {
     expect(CHARACTER_BY_ID.abyssal.moves.special.reel?.stunFrames).not.toBe(55);
   });
 
+  test('sanitises the Void Step\'s data, keeping an arrival inside its active frames', () => {
+    const seer = createCharacterBalanceConfig('void_seer');
+    expect(seer.moves.special.voidStep).toBeDefined();
+    seer.moves.special.voidStep!.voidFrames = 99.6;
+    seer.moves.special.voidStep!.behindGap = -3;
+    const sanitised = sanitiseCharacterBalanceConfig('void_seer', seer);
+    expect(sanitised.moves.special.voidStep?.voidFrames).toBe(sanitised.moves.special.timing.activeFrames - 1);
+    expect(sanitised.moves.special.voidStep?.behindGap).toBe(0);
+    expect(CHARACTER_BY_ID.void_seer.moves.special.voidStep?.voidFrames).not.toBe(99.6);
+  });
+
   test('ignores unknown character ids and fingerprints exact rules', () => {
     const base = createCharacterBalanceConfig('vanguard');
     const edited = cloneCharacterBalanceConfig(base);

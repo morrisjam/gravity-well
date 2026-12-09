@@ -824,6 +824,168 @@ describe('Abyssal Reel', () => {
   });
 });
 
+describe('Void Seer Void Step', () => {
+  const STEP = createCharacterBalanceConfig('void_seer').moves.special;
+  const VOID = STEP.voidStep!;
+  /** Frames from pressing the special to its first active frame, where it vanishes. */
+  const TO_VANISH = STEP.timing.startupFrames + 1;
+  const ARRIVAL_FRAMES = STEP.timing.activeFrames - VOID.voidFrames;
+  const BEHIND = 4.5 + VOID.behindGap;
+
+  /** The Seer steps from (0, 0) at an opponent `distance` along +x, from `seat`. */
+  const stepAt = (distance: number, opponent: CharacterId = 'vanguard', seat: PlayerId = 'P1') => {
+    const other: PlayerId = seat === 'P1' ? 'P2' : 'P1';
+    const state = createInitialState({
+      seed: 41,
+      loadout: { [seat]: 'void_seer', [other]: opponent } as Record<PlayerId, CharacterId>,
+    });
+    state.players[seat].pos = { x: 0, y: 0 };
+    state.players[other].pos = { x: distance, y: 0 };
+    const input = neutralInput();
+    input[seat === 'P1' ? 'p1' : 'p2'].special = true;
+    step(state, input, FIXED_DT);
+    return { state, seer: state.players[seat], target: state.players[other] };
+  };
+
+  test('vanishes after its tell, untouchable, and reappears behind the target', () => {
+    expect(STEP.behaviorId).toBe('special.void_step.v1');
+    expect(VOID.voidFrames).toBeLessThan(STEP.timing.activeFrames);
+    const { state, seer, target } = stepAt(10);
+    // The tell: still where it was, and on the render snapshot.
+    expect(getRenderSnapshot(state).players.P1.voidStep).toEqual({ phase: 'tell', dir: { x: 0, y: 0 } });
+    runSteps(state, neutralInput(), TO_VANISH - 1);
+    expect(seer.specialDidConnect).toBe(false);
+    expect(seer.pos).toEqual({ x: 0, y: 0 });
+    step(state, neutralInput(), FIXED_DT);
+    // Gone: held behind the target on the far side, and shown as the void.
+    expect(seer.specialDidConnect).toBe(true);
+    expect(seer.specialDir).toEqual({ x: 1, y: 0 });
+    expect(seer.pos.x).toBeCloseTo(10 + BEHIND, 6);
+    expect(seer.pos.y).toBeCloseTo(0, 6);
+    expect(getRenderSnapshot(state).players.P1.voidStep).toEqual({ phase: 'void', dir: { x: 1, y: 0 } });
+    // A launch active on it in the void passes through.
+    target.launchStartup = 0;
+    target.launchActive = framesToSeconds(3);
+    runSteps(state, neutralInput(), 3);
+    expect(seer.helpless).toBe(0);
+    expect(target.chain).toBe(0);
+    // It follows the target through the void, and comes back for its arrival.
+    target.pos = { x: 10, y: 3 };
+    runSteps(state, neutralInput(), VOID.voidFrames - 4);
+    expect(getRenderSnapshot(state).players.P1.voidStep?.phase).toBe('void');
+    step(state, neutralInput(), FIXED_DT);
+    expect(getRenderSnapshot(state).players.P1.voidStep?.phase).toBe('arrive');
+    expect(seer.pos.x).toBeCloseTo(10 + BEHIND, 6);
+    expect(seer.pos.y).toBeCloseTo(3, 6);
+    // Without a follow-up the arrival runs out into its recovery.
+    runSteps(state, neutralInput(), ARRIVAL_FRAMES - 1);
+    expect(seer.specialActive).toBe(0);
+    expect(seer.endLag).toBeCloseTo(framesToSeconds(STEP.timing.recoveryFrames - 1), 6);
+    expect(getRenderSnapshot(state).players.P1.voidStep).toBeUndefined();
+  });
+
+  test('a launch cancels its arrival, and lands from behind through a raised Bastion', () => {
+    const { state, seer, target } = stepAt(10);
+    runSteps(state, neutralInput(), TO_VANISH + VOID.voidFrames - 1);
+    // Vanguard raised a Bastion facing where the Seer was.
+    target.parry = framesToSeconds(30);
+    target.guardDir = { x: -1, y: 0 };
+    const lunge = neutralInput();
+    lunge.p1.launch = true;
+    step(state, lunge, FIXED_DT);
+    expect(seer.launchStartup).toBeGreaterThan(0);
+    expect(seer.specialActive).toBe(0);
+    expect(seer.specialDidConnect).toBe(false);
+    expect(seer.cool.special).toBeGreaterThanOrEqual(framesToSeconds(STEP.timing.cooldownFrames) - 1e-9);
+    runSteps(state, neutralInput(), CHARACTER_BY_ID.void_seer.moves.launch.startupFrames + 1);
+    // From behind the guard's arc, the launch breaks it and lands.
+    expect(target.helpless).toBeGreaterThan(0);
+    expect(seer.stunned).toBe(0);
+    expect(target.guardDir).toEqual({ x: 0, y: 0 });
+  });
+
+  test('finds no one out of range or launched, and ends at once in its whiff recovery', () => {
+    const far = stepAt(STEP.size.range + 2);
+    runSteps(far.state, neutralInput(), TO_VANISH);
+    expect(far.seer.specialDidConnect).toBe(false);
+    expect(far.seer.specialActive).toBe(0);
+    expect(far.seer.pos).toEqual({ x: 0, y: 0 });
+    expect(far.seer.endLag).toBeCloseTo(framesToSeconds(VOID.recoveryOnWhiffFrames - 1), 6);
+    expect(VOID.recoveryOnWhiffFrames).toBeGreaterThan(STEP.timing.recoveryFrames);
+
+    const launched = stepAt(10);
+    runSteps(launched.state, neutralInput(), TO_VANISH - 1);
+    launched.target.helpless = 1;
+    launched.target.vel = { x: 60, y: 0 };
+    step(launched.state, neutralInput(), FIXED_DT);
+    expect(launched.seer.specialDidConnect).toBe(false);
+    expect(launched.seer.pos).toEqual({ x: 0, y: 0 });
+  });
+
+  test('its tell can be hit, which stops it', () => {
+    const { state, seer, target } = stepAt(7, 'duelist');
+    target.launchStartup = 0;
+    target.launchActive = framesToSeconds(3);
+    step(state, neutralInput(), FIXED_DT);
+    expect(seer.helpless).toBeGreaterThan(0);
+    runSteps(state, neutralInput(), TO_VANISH);
+    expect(seer.specialDidConnect).toBe(false);
+    expect(seer.specialStartup).toBe(0);
+    expect(seer.specialActive).toBe(0);
+  });
+
+  test('turns round the target to stay inside the arena wall', () => {
+    const state = createInitialState({ seed: 43, loadout: { P1: 'void_seer', P2: 'vanguard' } });
+    state.players.P1.pos = { x: ARENA_RADIUS - 12, y: 0.5 };
+    state.players.P2.pos = { x: ARENA_RADIUS - 3, y: 0 };
+    const input = neutralInput();
+    input.p1.special = true;
+    step(state, input, FIXED_DT);
+    runSteps(state, neutralInput(), TO_VANISH);
+    const { pos } = state.players.P1;
+    expect(state.players.P1.specialDidConnect).toBe(true);
+    expect(Math.hypot(pos.x, pos.y)).toBeLessThanOrEqual(ARENA_RADIUS - 0.5 + 1e-6);
+    expect(Math.hypot(pos.x - (ARENA_RADIUS - 3), pos.y)).toBeCloseTo(BEHIND, 6);
+    // It turns toward the side it came from (just above the line), never back through.
+    expect(pos.y).toBeLessThan(0);
+    expect(pos.x).toBeGreaterThan(ARENA_RADIUS - 3);
+  });
+
+  test('steps the same from either seat, deterministically, and two steps at once tangle', () => {
+    const fromSeat = (seat: PlayerId) => {
+      const { state, seer, target } = stepAt(10, 'abyssal', seat);
+      runSteps(state, neutralInput(), TO_VANISH + VOID.voidFrames + 2);
+      return { seer, target };
+    };
+    const fromP1 = fromSeat('P1');
+    const fromP2 = fromSeat('P2');
+    expect(fromP1.seer.pos).toEqual(fromP2.seer.pos);
+    expect(fromP1.seer.specialActive).toBe(fromP2.seer.specialActive);
+
+    // A snapshot taken in the void and restored carries on exactly as the original.
+    const original = stepAt(10);
+    runSteps(original.state, neutralInput(), TO_VANISH + 2);
+    const restored = restoreStateFromSnapshot(createStateSnapshot(original.state));
+    runSteps(original.state, neutralInput(), 12);
+    runSteps(restored, neutralInput(), 12);
+    expect(computeStateChecksum(restored)).toBe(computeStateChecksum(original.state));
+
+    const mirror = createInitialState({ seed: 44, loadout: { P1: 'void_seer', P2: 'void_seer' } });
+    mirror.players.P1.pos = { x: -5, y: 0 };
+    mirror.players.P2.pos = { x: 5, y: 0 };
+    const both = neutralInput();
+    both.p1.special = true;
+    both.p2.special = true;
+    step(mirror, both, FIXED_DT);
+    runSteps(mirror, neutralInput(), TO_VANISH);
+    for (const id of ['P1', 'P2'] as const) {
+      expect(mirror.players[id].specialDidConnect).toBe(false);
+      expect(mirror.players[id].endLag).toBeCloseTo(framesToSeconds(VOID.recoveryOnWhiffFrames - 1), 6);
+    }
+    expect(mirror.players.P1.pos.x).toBeCloseTo(-5, 1);
+  });
+});
+
 describe('super boost commit tracking', () => {
   test('applies non-commit penalty only when launch or dunk was not attempted', () => {
     const noCommitState = createInitialState();

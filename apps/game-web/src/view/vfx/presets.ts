@@ -368,6 +368,43 @@ export const COMBAT_VFX_PRESET_LIBRARY: CombatVfxPresetMap = {
       gain: 0.026,
     },
   },
+  // The Void Step: a violet smear where it vanished, streaking through the target.
+  special_void_seer_step: {
+    particles: {
+      color: '#b45cff',
+      lifetimeSeconds: 0.3,
+      startScale: 1.4,
+      endScale: 2.6,
+      startOpacity: 0.86,
+      endOpacity: 0.03,
+      driftAlongDirection: 16,
+      driftVertical: 0.2,
+    },
+    trail: {
+      color: '#9b3dff',
+      width: 0.8,
+      length: 12,
+      lifetimeSeconds: 0.24,
+      startOpacity: 0.78,
+      endOpacity: 0.02,
+    },
+    flash: {
+      color: '#ead6ff',
+      radius: 2.2,
+      thickness: 0.16,
+      lifetimeSeconds: 0.22,
+      startScale: 0.7,
+      endScale: 2.1,
+      startOpacity: 0.9,
+      endOpacity: 0.04,
+    },
+    sound: {
+      waveform: 'triangle',
+      frequencyHz: 520,
+      durationSeconds: 0.12,
+      gain: 0.022,
+    },
+  },
   break_burst: {
     particles: {
       color: '#ffb15f',
@@ -499,6 +536,9 @@ export const CHARACTER_VFX_EVENT_OVERRIDES: Record<string, Partial<Record<Combat
   },
   character_abyssal_vfx: {
     special: 'special_abyssal_reel',
+  },
+  character_void_seer_vfx: {
+    special: 'special_void_seer_step',
   },
   character_ace_vfx: {
     launch: 'launch_arcane',
