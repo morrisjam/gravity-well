@@ -49,10 +49,12 @@ const HIT_CALLS: Partial<Record<FighterOutcome, AnnouncerLine>> = {
 const HIT_SOUNDS: Partial<Record<FighterOutcome, AudioEvent['type']>> = {
   launch_hit: 'combat.launch', dunk_hit: 'combat.dunk', parried: 'combat.parry', launch_break: 'combat.break', clash: 'combat.clash',
 };
+/** The announcer's "<fighter> wins"; a fighter without one (the Abyssal, so far) gets none. */
 const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = { vanguard: 'vanguard_wins', duelist: 'hollow_wins' };
 /**
  * Each fighter's character layers, under the shared sound in the flavoured profiles
- * (soundProfile.ts): on its wind-ups, its landed hits and its boosts.
+ * (soundProfile.ts): on its wind-ups, its landed hits and its boosts. The Abyssal has none
+ * of its own yet and plays the shared sound alone.
  */
 export const CHARACTER_LAYERS: Partial<Record<CharacterId, { swing: AudioEvent['type']; hit: AudioEvent['type']; boost: AudioEvent['type'] }>> = {
   vanguard: { swing: 'layer.vanguard_servo', hit: 'layer.vanguard_metal', boost: 'layer.vanguard_servo' },

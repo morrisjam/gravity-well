@@ -106,6 +106,14 @@ describe('sound director', () => {
     for (let now = 3.1; now < 6; now += 0.1) director.update({ now, snapshot: null, roundCall: null, paused: false });
     expect(lines()).not.toContain('perfect');
   });
+
+  test('names no winner for a fighter without a win line, but still calls "Perfect"', () => {
+    const { director, lines } = harness();
+    director.startMatch();
+    director.announceMatchWinner('P2', 'abyssal');
+    for (let now = 1; now < 4; now += 0.1) director.update({ now, snapshot: null, roundCall: null, paused: false });
+    expect(lines()).toEqual(['perfect']);
+  });
 });
 
 describe('sound profiles', () => {
@@ -144,6 +152,14 @@ describe('music', () => {
     expect(roundMusicTrack('duelist', 'vanguard', 0, 0, 3)).toBe('hollow_theme');
     expect(roundMusicTrack('duelist', 'vanguard', 2, 2, 3)).toBe('battle_theme');
     expect(roundMusicTrack('someone_new', 'duelist', 0, 0, 2)).toBe('battle_theme');
+  });
+
+  test('the Abyssal\'s rounds play its theme, the battle theme, and so does the decider', () => {
+    const tracks = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([p1, p2]) => roundMusicTrack('vanguard', 'abyssal', p1, p2, 2));
+    expect(tracks).toEqual(['vanguard_theme', 'battle_theme', 'battle_theme', 'battle_theme']);
+    expect(roundMusicTrack('abyssal', 'duelist', 0, 0, 2)).toBe('battle_theme');
+    expect(roundMusicTrack('abyssal', 'duelist', 1, 0, 2)).toBe('hollow_theme');
+    expect(MUSIC_TRACKS.abyssal).toBe(MUSIC_TRACKS.battle);
   });
 
   test('plays the track from the top, keeps it running, and fades it out with none', () => {

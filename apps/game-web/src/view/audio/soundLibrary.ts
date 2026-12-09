@@ -140,10 +140,14 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   ],
 };
 
-/** Music tracks, loaded when first played rather than up front, since each is large. */
+/**
+ * Music tracks, loaded when first played rather than up front, since each is large. The
+ * battle theme is also the Abyssal's own (James, 2026-12-09).
+ */
 export const MUSIC_TRACKS = {
   vanguard: 'vanguard_theme',
   duelist: 'hollow_theme',
+  abyssal: 'battle_theme',
   battle: 'battle_theme',
   titleA: 'title_theme_a',
   titleB: 'title_theme_b',
@@ -196,7 +200,9 @@ export function pickTitleTrack(storage: Pick<Storage, 'getItem' | 'setItem'> | u
 
 /**
  * The track for a round: the first fighter's theme on odd rounds, the second's on even
- * rounds, and the battle theme on the deciding round (James's picks, 2026-12-08).
+ * rounds, and the battle theme on the deciding round (James's picks, 2026-12-08). The
+ * Abyssal's theme is the battle theme, so its rounds and the decider share a track; when
+ * they follow one another it plays on rather than starting again at the drop.
  */
 export function roundMusicTrack(
   p1CharacterId: string,
@@ -205,7 +211,7 @@ export function roundMusicTrack(
   p2Wins: number,
   roundsToWin: number,
 ): MusicTrackId {
-  const theme = (characterId: string): MusicTrackId => MUSIC_TRACKS[characterId as 'vanguard' | 'duelist'] ?? MUSIC_TRACKS.battle;
+  const theme = (characterId: string): MusicTrackId => MUSIC_TRACKS[characterId as 'vanguard' | 'duelist' | 'abyssal'] ?? MUSIC_TRACKS.battle;
   if (roundsToWin > 1 && p1Wins === roundsToWin - 1 && p2Wins === roundsToWin - 1) return MUSIC_TRACKS.battle;
   return (p1Wins + p2Wins) % 2 === 0 ? theme(p1CharacterId) : theme(p2CharacterId);
 }
