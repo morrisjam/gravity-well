@@ -183,6 +183,24 @@ const OUTLINE_FRAGMENT = /* glsl */ `
   }
 `;
 
+/**
+ * An afterimage of a posed fighter (the Void Seer's Void Step): every part one flat colour,
+ * additive and see-through, skinned from its own frozen copy of the bone palette so it
+ * holds the pose it was left in. `uOpacity` fades it.
+ */
+export function createAfterimageMaterial(boneMatrices: THREE.Matrix4[], colour: THREE.Color): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: 'fighter-afterimage',
+    defines: { BONE_COUNT: boneMatrices.length },
+    uniforms: { uBones: { value: boneMatrices }, uColor: { value: colour.clone() }, uOpacity: { value: 0 }, uExposure: { value: 0 } },
+    vertexShader: FLAT_VERTEX,
+    fragmentShader: FLAT_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+}
+
 /** One fighter's materials. Uniforms are shared so a single update reaches every part. */
 export class FighterMaterials {
   readonly outline: THREE.ShaderMaterial;

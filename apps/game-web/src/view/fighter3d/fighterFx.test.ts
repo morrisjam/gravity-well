@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { FighterFx, Ribbon } from './fighterFx';
-import { ABYSSAL_PALETTES, VANGUARD_PALETTES } from './palettes';
+import { ABYSSAL_PALETTES, VANGUARD_PALETTES, VOID_SEER_PALETTES } from './palettes';
 
 /** Number of ribbon points currently drawn (segments with any alpha). */
 function drawnPoints(ribbon: Ribbon): number {
@@ -54,6 +54,44 @@ describe('the Abyssal Reel\'s line', () => {
     fx.setReelLine(null);
     fx.update(1 / 60, 'AB_idle', 1, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), view);
     expect(tether.visible).toBe(false);
+    fx.dispose();
+  });
+});
+
+describe('the Void Step\'s effects', () => {
+  const view = new THREE.Vector3(0, 0, 60);
+  const forward = new THREE.Vector3(1, 0, 0);
+  const up = new THREE.Vector3(0, 1, 0);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('cloaked, the anchored glows hide while the smear runs from the vanish to the arrival', () => {
+    const context = { createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, fillStyle: '' };
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
+    const fx = new FighterFx(new THREE.Group(), { fps: 24, clips: {} }, VOID_SEER_PALETTES[0]);
+    const flowing = () => fx.group.children.filter((child) => (
+      child instanceof THREE.Mesh && 'uFlow' in ((child.material as THREE.ShaderMaterial).uniforms ?? {}) && child.visible
+    )) as THREE.Mesh[];
+    const shownSprites = () => fx.group.children.filter((child) => child instanceof THREE.Sprite && child.visible).length;
+    fx.update(1 / 60, 'VS_idle', 1, forward, up, view);
+    const before = shownSprites();
+    expect(flowing()).toHaveLength(0);
+    fx.setCloaked(true);
+    fx.voidVanish(new THREE.Vector3(0, 0, 0), forward);
+    fx.setVoidSmear(new THREE.Vector3(0, 0, 0), new THREE.Vector3(10, 0, 0));
+    fx.update(1 / 60, 'VS_idle', 1, forward, up, view);
+    const smear = flowing();
+    expect(smear).toHaveLength(1);
+    expect(new THREE.Vector3(1, 0, 0).applyMatrix4(smear[0].matrix).x).toBeCloseTo(10, 5);
+    // The eyes, blade and thruster glows are gone; the vanish flash shows.
+    expect(shownSprites()).toBeLessThan(before);
+    expect(fx.glowIntensity).toBe(0);
+    fx.setCloaked(false);
+    fx.setVoidSmear(null, null);
+    fx.update(1 / 60, 'VS_idle', 1, forward, up, view);
+    expect(flowing()).toHaveLength(0);
     fx.dispose();
   });
 });

@@ -252,7 +252,7 @@ What each command does:
 - The review script composes the sheets, strips, GIFs and the showcase frames.
 - `--encode` makes the 1080p review and 720p share MP4s.
 
-`--export-glb` writes `apps/game-web/src/view/fighter3d/generated/void-seer-v1.glb` and `void-seer-v1.fx.json`. Nothing loads them yet: integration registers them in `fighterRig.ts`, `clipMapping.ts` and `palettes.ts`.
+`--export-glb` writes `apps/game-web/src/view/fighter3d/generated/void-seer-v1.glb` and `void-seer-v1.fx.json`, which the game loads (`fighterRig.ts`, `clipMapping.ts` `VOID_SEER_SEGMENTS`, `palettes.ts`). In the game the Void Step's `active` segment (10-16) plays through the void with the body hidden, and its reappearance is split: 16-26 over the arrival and 26-40 over the recovery.
 
 ### Posing from a pilot (the opening's mirrored t'ai chi)
 

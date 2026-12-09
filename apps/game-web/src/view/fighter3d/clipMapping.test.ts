@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import type { PlayerRenderSnapshot } from '../../sim/types';
-import { ABYSSAL_SEGMENTS, advanceClipMemory, CLIP_SEGMENTS, createClipMemory, DUELIST_SEGMENTS, moveLayers, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS } from './clipMapping';
+import { ABYSSAL_SEGMENTS, advanceClipMemory, CLIP_SEGMENTS, createClipMemory, DUELIST_SEGMENTS, moveLayers, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS, VOID_SEER_SEGMENTS } from './clipMapping';
 
 const timings = phaseTimingsFromMoves(CHARACTER_BY_ID.vanguard.moves);
 
@@ -108,6 +108,25 @@ describe('rigged fighter clip mapping', () => {
     expect(shoot.current).toEqual({ clip: 'AB_reel', frame: ABYSSAL_SEGMENTS.special.active[1] });
     const reelIn = advanceClipMemory(memory, snapshot('attack_recovery', 'recovery', 0), 2.2, abyssal, ABYSSAL_SEGMENTS);
     expect(reelIn.current).toEqual({ clip: 'AB_reel', frame: ABYSSAL_SEGMENTS.special.recovery[0] });
+  });
+});
+
+describe('the Void Seer Void Step', () => {
+  it('plays the smear through the void, then the reappearance through the arrival', () => {
+    expect(CLIP_SEGMENTS.void_seer).toBe(VOID_SEER_SEGMENTS);
+    const moves = CHARACTER_BY_ID.void_seer.moves;
+    const seer = phaseTimingsFromMoves(moves);
+    expect(seer.specialVoid).toBeCloseTo(moves.special.voidStep!.voidFrames / 60, 6);
+    const { special } = VOID_SEER_SEGMENTS;
+    const memory = createClipMemory();
+    const voidEnd = poseForState(snapshot('special', 'active', seer.specialVoid - 1e-6), seer.specialVoid - 1e-6, 0, memory, seer, VOID_SEER_SEGMENTS);
+    expect(voidEnd.frame).toBeCloseTo(special.active[1], 3);
+    const arrived = poseForState(snapshot('special', 'active', seer.specialVoid), seer.specialVoid, 0, memory, seer, VOID_SEER_SEGMENTS);
+    expect(arrived).toEqual({ clip: 'VS_void_step', frame: special.arrive![0] });
+    const arrivalEnd = poseForState(snapshot('special', 'active', seer.specialActive), seer.specialActive, 0, memory, seer, VOID_SEER_SEGMENTS);
+    expect(arrivalEnd.frame).toBe(special.arrive![1]);
+    // Other specials keep one active segment.
+    expect(phaseTimingsFromMoves(CHARACTER_BY_ID.abyssal.moves).specialVoid).toBe(0);
   });
 });
 

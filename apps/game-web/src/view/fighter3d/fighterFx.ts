@@ -712,6 +712,15 @@ export class FighterFx {
   private readonly reelEnd = new THREE.Vector3();
   private reelStrength = 0;
   private reelHauling = false;
+  /**
+   * The Void Step (setCloaked, voidVanish, voidArrive, setVoidSmear): the body is gone, so
+   * its anchored glows hide; a smear runs from where it vanished to where it will arrive.
+   */
+  private cloaked = false;
+  private readonly smear: Tether;
+  private readonly smearFrom = new THREE.Vector3();
+  private readonly smearTo = new THREE.Vector3();
+  private smearStrength = 0;
   /** Anchors over the body, and their world positions, for the wall skim. */
   private readonly probes: THREE.Object3D[];
   private readonly probePoints: THREE.Vector3[];
@@ -742,6 +751,8 @@ export class FighterFx {
     if (this.ink) this.group.add(this.ink.points);
     this.tether = new Tether(main);
     this.group.add(this.tether.mesh);
+    this.smear = new Tether(main);
+    this.group.add(this.smear.mesh);
     this.wall = energyField('diamond', main);
     model.traverse((node: THREE.Object3D) => { if (node.name.startsWith('fx_')) this.anchors.set(node.name, node); });
     this.probes = WALL_PROBES.flatMap((name) => this.anchors.get(name) ?? []);
@@ -785,6 +796,7 @@ export class FighterFx {
     this.comet.setColour(hot);
     this.jet.setColour(main);
     this.tether.setColour(main);
+    this.smear.setColour(main);
     for (const jet of this.footJets) jet.setColour(main);
     for (const line of this.speedLines) line.jet.setColour(hot);
     for (const flash of this.flashes) (flash.sprite.material as THREE.SpriteMaterial).color.copy(css(hot));
@@ -978,6 +990,49 @@ export class FighterFx {
     this.shake = Math.max(this.shake, 0.3);
   }
 
+  /** Gone from sight (the Void Step's void): the eyes, blade and thruster glows hide and stop shedding sparks. */
+  setCloaked(cloaked: boolean): void {
+    this.cloaked = cloaked;
+  }
+
+  /**
+   * The Void Step's smear from `from` (where it vanished) toward `to` (where it arrives),
+   * in world space; `strength` (0..1) fades it, and null hides it.
+   */
+  setVoidSmear(from: THREE.Vector3 | null, to: THREE.Vector3 | null, strength = 1): void {
+    this.smearStrength = from && to ? Math.max(0, Math.min(1, strength)) : 0;
+    if (from) this.smearFrom.copy(from);
+    if (to) this.smearTo.copy(to);
+  }
+
+  /** Into the void: a flash, an inward ring and sparks sucked toward where the body was. */
+  voidVanish(at: THREE.Vector3, toward: THREE.Vector3): void {
+    const s = this.readScale;
+    const { hot, main } = this.colours;
+    this.flash(at, 4 * s, 0.16);
+    this.shockwave(at, SCREEN_NORMAL, 3.2 * s, 0.22);
+    for (let i = 0; i < 30; i += 1) {
+      const offset = jitter(1).normalize().multiplyScalar(random(1.2, 2.4) * this.size);
+      const life = random(0.12, 0.2);
+      this.particles.emit(at.clone().add(offset), offset.clone().multiplyScalar(-1 / (life * this.size)).addScaledVector(toward, random(4, 10)), life, random(0.3, 0.55) * s, hot, main, 0);
+    }
+  }
+
+  /** Back behind the target: a flash at the eye, a ring and a fan of sparks thrown on along the step. */
+  voidArrive(at: THREE.Vector3, along: THREE.Vector3): void {
+    const s = this.readScale;
+    const { hot, main } = this.colours;
+    const eye = this.anchor(this.anchors.has('fx_eye') ? 'fx_eye' : 'fx_eye_l', new THREE.Vector3());
+    this.flash(eye, 3.2 * s, 0.24);
+    this.flash(at, 4.5 * s, 0.2);
+    this.shockwave(at, SCREEN_NORMAL, 4 * s, 0.28);
+    for (let i = 0; i < 26; i += 1) {
+      this.particles.emit(at, along.clone().multiplyScalar(random(4, 12)).add(jitter(5)), random(0.18, 0.36), random(0.3, 0.55) * s, hot, main, 3);
+    }
+    this.rimFlash = 1;
+    this.shake = Math.max(this.shake, 0.2);
+  }
+
   /** World positions of anchors over the body (head, chest, back, feet, wing, weapon), for the wall skim. */
   bodyPoints(): readonly THREE.Vector3[] {
     this.probes.forEach((node, i) => node.getWorldPosition(this.probePoints[i]));
@@ -1050,6 +1105,7 @@ export class FighterFx {
     this.ash?.clear();
     this.ink?.clear();
     this.reelStrength = 0;
+    this.smearStrength = 0;
     for (const trail of [this.lanceTrail, this.wingTrail, ...this.footTrails]) trail.clear();
     this.skim = null;
     this.skimClock = 0;
@@ -1124,7 +1180,7 @@ export class FighterFx {
       (eye.material as THREE.SpriteMaterial).opacity = 0.9 * (1 - exposure * 0.5 * (0.6 + 0.4 * Math.sin(this.elapsed * 13)));
     }
     this.emberClock += dt;
-    if (this.emberClock > 0.09) {
+    if (this.emberClock > 0.09 && !this.cloaked) {
       this.emberClock = 0;
       // Embers rise from a live blade and fall from a guttering one.
       const rise = exposure > 0.3 ? -random(0.4, 1.4) : random(0.4, 1.2);
@@ -1295,6 +1351,10 @@ export class FighterFx {
 
     // The Reel's line, from the club tip out along its aim or onto its catch.
     this.tether.place(tip, this.reelEnd, 0.7 * size * this.readScale, this.reelStrength, this.reelHauling ? -1 : 1, this.elapsed, viewPosition);
+    // The Void Step's smear, and while it is gone nothing glows where the body isn't.
+    this.smear.place(this.smearFrom, this.smearTo, 1.1 * size * this.readScale, this.smearStrength, 1, this.elapsed, viewPosition);
+    for (const sprite of [...this.eyeGlows, this.bladeGlow, this.backGlow]) sprite.visible = !this.cloaked;
+    if (this.cloaked) this.glowIntensity = 0;
     if (this.reelStrength > 0.5 && Math.random() < dt * 30) {
       const along = tip.clone().lerp(this.reelEnd, Math.random());
       this.particles.emit(along, jitter(2), random(0.15, 0.3), random(0.25, 0.45), hot, main, 2);

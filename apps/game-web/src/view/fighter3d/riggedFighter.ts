@@ -72,6 +72,11 @@ const REEL_SHOOT_SECONDS = 0.07;
 const REEL_SNAP_SECONDS = 0.14;
 const REEL_CATCH_HIT_STOP = 0.06;
 /**
+ * The Void Step (updateVoidStep): the smear from where the Seer vanished to where it will
+ * arrive builds over the void and fades over this long after it arrives.
+ */
+const VOID_SMEAR_FADE_SECONDS = 0.18;
+/**
  * The wall skim (wallSkim.ts): how thick the body counts round its anchors when testing
  * them against the well's wall, in world units at the closest camera (it grows with the
  * view scale), so armour and limbs meet the wall about where the model does.
@@ -121,6 +126,12 @@ class MatchFighter implements RiggedFighterRuntime {
   private reelSnap: { end: THREE.Vector3; at: number } | null = null;
   private reelCaught = false;
   private reeled = false;
+  /** The Void Step: last frame's phase, where it vanished, and when it arrived. */
+  private voidPhase: 'tell' | 'void' | 'arrive' | null = null;
+  private readonly voidFrom = new THREE.Vector3();
+  private readonly lastCentre = { at: new THREE.Vector3(), valid: false };
+  private voidArrivedAt: number | null = null;
+  private readonly effectColour: THREE.Color;
   private readonly wallSkim = new WallSkim();
   private readonly wallContact = createWallContact();
 
@@ -132,6 +143,7 @@ class MatchFighter implements RiggedFighterRuntime {
     this.memory = createClipMemory(playerId === 'P2' ? P2_IDLE_OFFSET : 0);
     this.aim = new FighterAim(playerId === 'P1' ? 1 : -1);
     this.glowColour = new THREE.Color(palette.energy);
+    this.effectColour = new THREE.Color(palette.effect ?? palette.trim);
   }
 
   get node(): THREE.Object3D {
@@ -162,6 +174,9 @@ class MatchFighter implements RiggedFighterRuntime {
       this.reelCaught = false;
       this.reeled = false;
       this.wallSkim.reset();
+      this.voidPhase = null;
+      this.voidArrivedAt = null;
+      this.lastCentre.valid = false;
     }
     this.trackVelocity(own, dt);
     // Moving under its own power, the body leans and sways into the movement and the
@@ -177,8 +192,10 @@ class MatchFighter implements RiggedFighterRuntime {
     const orbit: OrbitView | null = usesOrbitOrientation()
       ? { elevation: rig.orbitElevation, pitch: fighterView.pitch, sideTurn: FIGHTER_SIDE_TURN }
       : null;
-    if (orbit) aim.updateOrbit(aimX, aimY, rig.thrustDirection(blend.current.clip), snap, dt, orbit, sway.intent.x, sway.intent.y);
-    else aim.update(aimX, aimY, rig.thrustAngle(blend.current.clip), snap, dt, sway.intent.x, sway.intent.y);
+    // Back out of a Void Step, it is already turned to the target it passed through.
+    const turnAtOnce = snap || (own.voidStep !== undefined && own.voidStep.phase !== 'tell' && this.voidPhase !== 'arrive');
+    if (orbit) aim.updateOrbit(aimX, aimY, rig.thrustDirection(blend.current.clip), turnAtOnce, dt, orbit, sway.intent.x, sway.intent.y);
+    else aim.update(aimX, aimY, rig.thrustAngle(blend.current.clip), turnAtOnce, dt, sway.intent.x, sway.intent.y);
     const shown = aim.shown;
     // Dunked: driven down into the well back first, turned to the camera, tipped toward
     // its fall and spinning over backward, then righting itself to climb back out.
@@ -249,6 +266,7 @@ class MatchFighter implements RiggedFighterRuntime {
     }
     this.previous = current;
     this.updateReel(own, opponent, gameTime, blend.current);
+    this.updateVoidStep(own, gameTime, dt, snap);
     this.updateWallSkim(dt);
 
     // The match camera looks down -Z from in front of the arena; aim view-facing effects there.
@@ -292,6 +310,46 @@ class MatchFighter implements RiggedFighterRuntime {
       this.hold = { until: Math.max(this.hold?.until ?? 0, gameTime + REEL_CATCH_HIT_STOP), frame: this.hold?.frame ?? pose };
     }
     this.reeled = reeled;
+  }
+
+  /**
+   * The Void Step, read from the snapshots. In the void the simulation already holds the
+   * Seer where it will arrive, so the body hides, an afterimage holds the last pose seen
+   * where it vanished, and a smear runs from there to the arrival; it reappears with a flash.
+   */
+  private updateVoidStep(own: PlayerRenderSnapshot, gameTime: number, dt: number, snap: boolean): void {
+    const { rig } = this;
+    const { fx } = rig;
+    const phase = own.voidStep?.phase ?? null;
+    const gone = phase === 'void';
+    const centre = rig.centre(this.ownCentre);
+    if (gone && this.voidPhase !== 'void' && !snap) {
+      rig.leaveAfterimage(this.effectColour);
+      this.voidFrom.copy(this.lastCentre.valid ? this.lastCentre.at : centre);
+      fx.voidVanish(this.voidFrom, centre.clone().sub(this.voidFrom).normalize());
+    } else if (gone && snap) {
+      this.voidFrom.copy(centre);
+    }
+    if (!gone && this.voidPhase === 'void' && !snap) {
+      const along = centre.clone().sub(this.voidFrom);
+      fx.voidArrive(centre, along.lengthSq() > 1e-6 ? along.normalize() : rig.forward.clone());
+      this.voidArrivedAt = gameTime;
+    }
+    rig.setCloaked(gone);
+    rig.updateAfterimage(dt, snap);
+    if (gone) {
+      fx.setVoidSmear(this.voidFrom, centre, 1);
+    } else if (this.voidArrivedAt !== null && gameTime - this.voidArrivedAt < VOID_SMEAR_FADE_SECONDS) {
+      fx.setVoidSmear(this.voidFrom, centre, 1 - (gameTime - this.voidArrivedAt) / VOID_SMEAR_FADE_SECONDS);
+    } else {
+      fx.setVoidSmear(null, null);
+      this.voidArrivedAt = null;
+    }
+    this.voidPhase = phase;
+    if (!gone) {
+      this.lastCentre.at.copy(centre);
+      this.lastCentre.valid = true;
+    }
   }
 
   /**

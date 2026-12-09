@@ -30,8 +30,12 @@ export interface ClipSegments {
   helpless: { clip: string; frames: number };
   launch: { clip: string; startup: Range; active: Range; recovery: Range };
   dunk: { clip: string; startup: Range; active: Range; recovery: Range };
-  /** `guard` holds a block special (Vanguard's Bastion); movement specials have none. */
-  special: { clip: string; startup: Range; active: Range; guard?: Range; recovery: Range };
+  /**
+   * `guard` holds a block special (Vanguard's Bastion); movement specials have none.
+   * `arrive` splits a Void Step's active frames: `active` plays through the void (the body
+   * hidden) and `arrive` through the rest, the reappearance behind the target.
+   */
+  special: { clip: string; startup: Range; active: Range; guard?: Range; arrive?: Range; recovery: Range };
   parry: { clip: string; active: Range; hold: Range };
   break: { clip: string; active: Range };
   dunked: { clip: string; range: Range };
@@ -86,11 +90,30 @@ export const ABYSSAL_SEGMENTS: ClipSegments = {
   move: { forward: 'AB_move_forward', back: 'AB_move_back', up: 'AB_move_up', down: 'AB_move_down', frames: 24 },
 };
 
+/**
+ * Frame ranges for the Void Seer's rig (art/source/blender/void_seer_model_v1.py). The
+ * Void Step's reappearance (16-40 in the clip) is split between the arrival and the recovery.
+ */
+export const VOID_SEER_SEGMENTS: ClipSegments = {
+  idle: { clip: 'VS_idle', frames: 48 },
+  boost: { clip: 'VS_boost', frames: 24 },
+  helpless: { clip: 'VS_helpless', frames: 48 },
+  launch: { clip: 'VS_launch', startup: [3, 8], active: [8, 12], recovery: [12, 32] },
+  dunk: { clip: 'VS_dunk', startup: [2, 18], active: [18, 22], recovery: [22, 48] },
+  special: { clip: 'VS_void_step', startup: [1, 10], active: [10, 16], arrive: [16, 26], recovery: [26, 40] },
+  parry: { clip: 'VS_parry', active: [1, 12], hold: [12, 26] },
+  break: { clip: 'VS_break', active: [1, 14] },
+  dunked: { clip: 'VS_dunked', range: [1, 17] },
+  recover: { clip: 'VS_recover', range: [1, 18] },
+  move: { forward: 'VS_move_forward', back: 'VS_move_back', up: 'VS_move_up', down: 'VS_move_down', frames: 24 },
+};
+
 /** Clip segments for each character with a rigged model. */
 export const CLIP_SEGMENTS: Readonly<Record<string, ClipSegments>> = {
   vanguard: VANGUARD_SEGMENTS,
   duelist: DUELIST_SEGMENTS,
   abyssal: ABYSSAL_SEGMENTS,
+  void_seer: VOID_SEER_SEGMENTS,
 };
 
 /** Phase lengths in seconds, from the character's move frame data. */
@@ -104,6 +127,8 @@ export interface PhaseTimings {
   parryActive: number;
   specialStartup: number;
   specialActive: number;
+  /** A Void Step's void, the first part of its active frames; 0 for other specials. */
+  specialVoid: number;
   specialGuard: number;
   specialRecovery: number;
 }
@@ -111,6 +136,7 @@ export interface PhaseTimings {
 export function phaseTimingsFromMoves(moves: MoveFrameData): PhaseTimings {
   const seconds = (frames: number) => Math.max(1, frames) / SIMULATION_FRAME_RATE_HZ;
   const guardFrames = moves.special.block?.guardFrames ?? moves.special.timing.activeFrames;
+  const specialWhiffFrames = moves.special.reel?.recoveryOnWhiffFrames ?? moves.special.voidStep?.recoveryOnWhiffFrames;
   return {
     launchStartup: seconds(moves.launch.startupFrames),
     launchActive: seconds(moves.launch.activeFrames),
@@ -121,10 +147,11 @@ export function phaseTimingsFromMoves(moves: MoveFrameData): PhaseTimings {
     parryActive: seconds(moves.parry.activeFrames),
     specialStartup: seconds(moves.special.timing.startupFrames),
     specialActive: seconds(moves.special.timing.activeFrames),
+    specialVoid: moves.special.voidStep ? seconds(moves.special.voidStep.voidFrames) : 0,
     specialGuard: seconds(guardFrames - moves.special.timing.activeFrames),
-    // A reel recovers longer after a whiff than a catch; like the launch, play between.
-    specialRecovery: seconds(moves.special.reel
-      ? (moves.special.timing.recoveryFrames + moves.special.reel.recoveryOnWhiffFrames) / 2
+    // A reel or a Void Step recovers longer after a whiff than a catch; like the launch, play between.
+    specialRecovery: seconds(specialWhiffFrames !== undefined
+      ? (moves.special.timing.recoveryFrames + specialWhiffFrames) / 2
       : moves.special.timing.recoveryFrames),
   };
 }
@@ -211,6 +238,10 @@ export function poseForState(
     case 'special.startup':
       return { clip: s.special.clip, frame: through(s.special.startup, elapsed / timings.specialStartup) };
     case 'special.active':
+      if (s.special.arrive && timings.specialVoid > 0 && timings.specialVoid < timings.specialActive) {
+        if (elapsed < timings.specialVoid) return { clip: s.special.clip, frame: through(s.special.active, elapsed / timings.specialVoid) };
+        return { clip: s.special.clip, frame: through(s.special.arrive, (elapsed - timings.specialVoid) / (timings.specialActive - timings.specialVoid)) };
+      }
       return { clip: s.special.clip, frame: through(s.special.active, elapsed / timings.specialActive) };
     case 'parry.active':
     case 'parry.startup':

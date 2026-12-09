@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEFAULT_FX_STYLE, FighterFx, type FxStyle, type FxTimeline } from './fighterFx';
-import { FighterMaterials, isOutlined } from './toonMaterials';
+import { FighterMaterials, createAfterimageMaterial, isOutlined } from './toonMaterials';
 import type { FighterPalette } from './palettes';
 import { CLIP_FPS, type ClipFrame } from './clipMapping';
 import { orbitModelTurn, type BodyDirection } from './aim';
@@ -11,6 +11,8 @@ import duelistModelUrl from './generated/duelist-v1.glb?url';
 import duelistCuesUrl from './generated/duelist-v1.fx.json?url';
 import abyssalModelUrl from './generated/abyssal-v1.glb?url';
 import abyssalCuesUrl from './generated/abyssal-v1.fx.json?url';
+import voidSeerModelUrl from './generated/void-seer-v1.glb?url';
+import voidSeerCuesUrl from './generated/void-seer-v1.fx.json?url';
 
 // A rigged fighter instance: its own node hierarchy over shared geometry, cel materials
 // with outline shells, poses sampled straight from the baked clips, and its effects.
@@ -62,9 +64,19 @@ const ABYSSAL_SWAY_BONES: BoneList<[number, number, number]> = [
   ['fin.L', 6, 0, 0], ['fin.R', 6, 0, 0],
   ['mantle_2', -2, 0, 0], ['mantle_3', -2, 0, 0],
 ];
-const SWAY_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_SWAY_BONES };
+/**
+ * The Void Seer moves like the humanoids, with its two pairs of fin-vanes sweeping back and
+ * its tail trailing, rising and falling against the climb.
+ */
+const VOID_SEER_SWAY_BONES: BoneList<[number, number, number]> = [
+  ...HUMANOID_SWAY_BONES.filter(([name]) => !name.startsWith('wing_root')),
+  ['fin_upper_1.L', 8, 4, -6], ['fin_upper_1.R', 8, 4, -6],
+  ['fin_lower_1.L', 6, 3, -4], ['fin_lower_1.R', 6, 3, -4],
+  ['tail_1', -6, 4, -6], ['tail_3', -5, 4, -5], ['tail_5', -4, 3, -4],
+];
+const SWAY_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_SWAY_BONES, void_seer: VOID_SEER_SWAY_BONES };
 /** Bones that hold a weapon stay out of the sway, by character. */
-const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R'] };
+const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R'], void_seer: ['upper_arm.R'] };
 /**
  * Idle life on top of the clip (see setDrift): each bone drifts about the view axis by up
  * to the given degrees, at its own rate in cycles per second and phase in turns, so a
@@ -90,30 +102,46 @@ const ABYSSAL_DRIFT_BONES: BoneList<[number, number, number]> = [
   ...[1, 2, 3, 4, 5, 6].flatMap((k) => [2, 3, 4].map((j) => [`tentacle_${k}_${j}`, 2 + j * 1.5, 0.3 + k * 0.015, k / 6 + (j - 2) * 0.12] as const)),
   ['whip.L_6', 3, 0.33, 0.25], ['whip.L_7', 3, 0.33, 0.4], ['whip.L_8', 3, 0.33, 0.55], ['club.L', 3, 0.33, 0.7],
 ];
-const DRIFT_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_DRIFT_BONES };
+/**
+ * The Void Seer hovers coiled: the humanoid breath, the vanes feathering out of step with
+ * each other, and the tail swaying in a slow wave down its length.
+ */
+const VOID_SEER_DRIFT_BONES: BoneList<[number, number, number]> = [
+  ...HUMANOID_DRIFT_BONES.filter(([name]) => !name.startsWith('wing_')),
+  ['fin_upper_1.L', 3, 0.24, 0.3], ['fin_upper_2.L', 3.5, 0.24, 0.42], ['fin_upper_1.R', 3, 0.26, 0.8], ['fin_upper_2.R', 3.5, 0.26, 0.92],
+  ['fin_lower_1.L', 2.5, 0.29, 0.1], ['fin_lower_1.R', 2.5, 0.31, 0.6],
+  ...[2, 3, 4, 5, 6, 7, 8].map((k) => [`tail_${k}`, 1.5 + k * 0.6, 0.27, k * 0.09] as const),
+];
+const DRIFT_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_DRIFT_BONES, void_seer: VOID_SEER_DRIFT_BONES };
 /**
  * Bones kept out of the drift, by character: Vanguard's lance arm holds its line, and the
- * Abyssal's right whip, whose club carries its strikes (fx_lance_tip).
+ * Abyssal's right whip, whose club carries its strikes (fx_lance_tip), and the Void Seer's
+ * talon arm.
  */
 const DRIFT_EXCLUDED: Readonly<Record<string, readonly string[]>> = {
   vanguard: ['upper_arm.R', 'forearm.R', 'hand.R'],
   abyssal: ['whip.R_1', 'whip.R_2', 'whip.R_3', 'whip.R_4', 'whip.R_5', 'whip.R_6', 'whip.R_7', 'whip.R_8', 'club.R'],
+  void_seer: ['upper_arm.R', 'forearm.R', 'hand.R'],
 };
 /**
  * Degrees each fighter leans head toward the camera and feet down into the well, so it
  * reads as a body in the cone rather than a flat 2D sprite. It is about the body's own
  * side axis, inside its roll, so it holds whichever way the fighter points; the vortex
  * camera pitches 18 degrees, which this first has to undo. The Duelist's hunch already
- * carries some of it, and the Abyssal's idle already tilts its mantle up 18 degrees.
+ * carries some of it, and the Abyssal's idle already tilts its mantle up 18 degrees. The
+ * Void Seer's coiled crouch and back-swept helm sit between Vanguard and the Hollow.
  */
-const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26, abyssal: 22 };
+const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26, abyssal: 22, void_seer: 28 };
 /**
  * Orbit orientation (aim.ts) stands fighters up in the camera's frame instead, so there is
  * no pitch to undo: degrees each one's up tips toward the viewer. More than the well lean
  * leaves once the vortex camera's pitch is undone, for a view from a little above, with the
  * same differences between characters.
  */
-const ORBIT_ELEVATION_DEGREES: Readonly<Record<string, number>> = { vanguard: 25, duelist: 19, abyssal: 15 };
+const ORBIT_ELEVATION_DEGREES: Readonly<Record<string, number>> = { vanguard: 25, duelist: 19, abyssal: 15, void_seer: 21 };
+/** The Void Step's afterimage: how long it takes to fade, and how bright it starts. */
+const AFTERIMAGE_SECONDS = 0.32;
+const AFTERIMAGE_OPACITY = 0.7;
 const SIDE_AXIS = new THREE.Vector3(1, 0, 0);
 const FLASH_COLOUR = new THREE.Color('#ffb020');
 const VIEW_AXIS = new THREE.Vector3(0, 0, 1);
@@ -123,12 +151,13 @@ const MODEL_URLS: Record<string, { model: string; cues: string }> = {
   vanguard: { model: vanguardModelUrl, cues: vanguardCuesUrl },
   duelist: { model: duelistModelUrl, cues: duelistCuesUrl },
   abyssal: { model: abyssalModelUrl, cues: abyssalCuesUrl },
+  void_seer: { model: voidSeerModelUrl, cues: voidSeerCuesUrl },
 };
 
 /** Characters with a rigged model, in roster order. */
 export const RIGGED_MODEL_IDS: readonly string[] = Object.keys(MODEL_URLS);
 
-/** Effect styles by character: the Hollow (Duelist) burns and sheds ash; the Abyssal inks. */
+/** Effect styles by character: the Hollow (Duelist) burns and sheds ash; the Abyssal inks; the Void Seer's are clean energy, like Vanguard's. */
 const FX_STYLES: Readonly<Record<string, FxStyle>> = {
   duelist: { guard: 'ember', ash: true },
   abyssal: { guard: 'hex', ash: false, ink: true },
@@ -245,6 +274,13 @@ export class FighterRig {
   private swayRise = 0;
   /** Directional movement loops blended over the clip, from setMoveLayers. */
   private readonly moveLayers: { clip: FighterClipData; time: number; weight: number }[] = [];
+  /**
+   * The Void Step's afterimage (setCloaked, leaveAfterimage): the last pose seen before the
+   * fighter vanished, and the ghost left holding it, built on first use.
+   */
+  private readonly lastSeen = { skin: new THREE.Matrix4(), bones: [] as THREE.Matrix4[], valid: false };
+  private afterimage: { group: THREE.Group; material: THREE.ShaderMaterial; age: number } | null = null;
+  private cloaked = false;
   private readonly lookAxis = { relative: new THREE.Matrix4(), rotation: new THREE.Quaternion(), axis: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3(), position: new THREE.Vector3() };
 
   constructor(private readonly asset: FighterAsset, palette: FighterPalette) {
@@ -564,8 +600,66 @@ export class FighterRig {
     this.fx.setPalette(palette);
   }
 
+  /**
+   * Gone from sight (the Void Step's void): the body and its anchored glows hide, the
+   * effects already in the air play on. While visible, each pose is kept so an afterimage
+   * can hold the last one seen.
+   */
+  setCloaked(cloaked: boolean): void {
+    this.cloaked = cloaked;
+    this.facingGroup.visible = !cloaked;
+    this.fx.setCloaked(cloaked);
+    if (cloaked) return;
+    const { lastSeen } = this;
+    this.skinSpace.updateWorldMatrix(true, false);
+    lastSeen.skin.copy(this.skinSpace.matrixWorld);
+    this.boneMatrices.forEach((matrix, i) => (lastSeen.bones[i] ??= new THREE.Matrix4()).copy(matrix));
+    lastSeen.valid = true;
+  }
+
+  get isCloaked(): boolean {
+    return this.cloaked;
+  }
+
+  /** Leave a ghost of the last pose seen where it was, in `colour`, fading over AFTERIMAGE_SECONDS. */
+  leaveAfterimage(colour: THREE.Color): void {
+    if (!this.lastSeen.valid) return;
+    if (!this.afterimage) {
+      const material = createAfterimageMaterial(this.lastSeen.bones, colour);
+      const group = new THREE.Group();
+      group.name = 'void-afterimage';
+      group.matrixAutoUpdate = false;
+      for (const primitive of this.asset.data.primitives) {
+        if (!this.materials.get(primitive.material)) continue;
+        const mesh = new THREE.Mesh(primitive.geometry, material);
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 9;
+        group.add(mesh);
+      }
+      this.afterimage = { group, material, age: AFTERIMAGE_SECONDS };
+    }
+    const { group, material } = this.afterimage;
+    if (group.parent !== this.fx.group) this.fx.group.add(group);
+    (material.uniforms.uColor.value as THREE.Color).copy(colour);
+    this.fx.group.updateMatrixWorld();
+    group.matrix.copy(this.fx.group.matrixWorld).invert().multiply(this.lastSeen.skin);
+    group.matrixWorldNeedsUpdate = true;
+    this.afterimage.age = 0;
+  }
+
+  /** Fade the afterimage; `reset` drops it at once (rewinds and seeks). */
+  updateAfterimage(dt: number, reset = false): void {
+    const ghost = this.afterimage;
+    if (!ghost) return;
+    ghost.age = reset ? AFTERIMAGE_SECONDS : ghost.age + dt;
+    const t = Math.min(1, ghost.age / AFTERIMAGE_SECONDS);
+    ghost.group.visible = t < 1;
+    ghost.material.uniforms.uOpacity.value = AFTERIMAGE_OPACITY * (1 - t) ** 1.5;
+  }
+
   /** Geometry belongs to the shared asset and is never disposed here. */
   dispose(): void {
+    this.afterimage?.material.dispose();
     this.fx.group.removeFromParent();
     this.fx.dispose();
     this.materials.dispose();

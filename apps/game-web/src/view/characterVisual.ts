@@ -870,6 +870,10 @@ const spriteAdapter: CharacterVisualAdapter = {
     // The rim doubles as the readability layer on dark stages: keep a strong
     // team-color silhouette floor and let actions push it brighter.
     rimMaterial.opacity = THREE.MathUtils.clamp(0.42 + actionPulse * 0.5, 0.4, 0.85);
+    // Gone into a Void Step's void: the sprite hides until it arrives.
+    const gone = context.own.voidStep?.phase === 'void';
+    runtime.body.visible = !gone;
+    runtime.rim.visible = !gone;
 
     if (runtime.ghostFadeRemaining > 0) {
       runtime.ghostFadeRemaining = Math.max(0, runtime.ghostFadeRemaining - dt);

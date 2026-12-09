@@ -151,11 +151,57 @@ export const ABYSSAL_PALETTES: readonly FighterPalette[] = [
   },
 ];
 
+// The Void Seer (art/reference/void_seer/README.md): dark bottle-green armour with violet
+// seams, eye and talon, from the model's own colours. The other names are working
+// colour names, not houses. Roles: armor the plate, armorDark the cuirass and helm shadows,
+// undersuit the body under the plate, steel the claws and toe caps, steelDark the joints,
+// trim the engraved crests, glow the seams and vane veins, eye the great eye, energy the
+// talon and halo its glow and the vanes' membranes.
+export const VOID_SEER_PALETTES: readonly FighterPalette[] = [
+  {
+    id: 'void_seer',
+    label: 'Void Seer',
+    armor: '#2d4a3a', armorDark: '#18291f', undersuit: '#0d1411', steel: '#aeb8b2', steelDark: '#262d29',
+    trim: '#97a89d', glow: '#9d4dff', eye: '#b066ff', energy: '#c8a0ff', halo: '#7a33ff', effect: '#9d4dff',
+  },
+  {
+    id: 'pale',
+    label: 'Pale',
+    armor: '#cfd2c8', armorDark: '#7d8478', undersuit: '#1c1f24', steel: '#e6e8e2', steelDark: '#3a3e44',
+    trim: '#8f9a92', glow: '#5ae0ff', eye: '#9af0ff', energy: '#8aeaff', halo: '#2a9cff', effect: '#5ae0ff',
+  },
+  {
+    id: 'blood_moon',
+    label: 'Blood Moon',
+    armor: '#4a1c22', armorDark: '#2a0e12', undersuit: '#12080a', steel: '#b9aaa6', steelDark: '#3a2a2a',
+    trim: '#a88a7a', glow: '#ff3a3a', eye: '#ff6a5a', energy: '#ff7a6a', halo: '#c01020', effect: '#ff3a3a',
+  },
+  {
+    id: 'viper',
+    label: 'Viper',
+    armor: '#3a4a1c', armorDark: '#1f2a0e', undersuit: '#0e1208', steel: '#c0c8a8', steelDark: '#2e3424',
+    trim: '#a8b878', glow: '#c8ff3a', eye: '#e0ff7a', energy: '#dcff7a', halo: '#78c010', effect: '#c8ff3a',
+  },
+  {
+    id: 'gilded',
+    label: 'Gilded',
+    armor: '#1c1a24', armorDark: '#0e0d14', undersuit: '#08080c', steel: '#d8c8a0', steelDark: '#3a3428',
+    trim: '#c8a050', glow: '#ffc040', eye: '#ffe08a', energy: '#ffd880', halo: '#e08a10', effect: '#ffc040',
+  },
+  {
+    id: 'ashen',
+    label: 'Ashen',
+    armor: '#5a5c60', armorDark: '#2e3034', undersuit: '#141518', steel: '#c8cacc', steelDark: '#303236',
+    trim: '#9a9ca0', glow: '#ff5ad8', eye: '#ff9ae8', energy: '#ff9ae8', halo: '#c02aa8', effect: '#ff5ad8',
+  },
+];
+
 /** Palettes for each character with a rigged model; all have the same count. */
 export const FIGHTER_PALETTES: Readonly<Record<string, readonly FighterPalette[]>> = {
   vanguard: VANGUARD_PALETTES,
   duelist: DUELIST_PALETTES,
   abyssal: ABYSSAL_PALETTES,
+  void_seer: VOID_SEER_PALETTES,
 };
 
 export function resolveFighterPalette(characterId: string, index: number): FighterPalette {
