@@ -1,0 +1,29 @@
+{
+  "Abyssal": {
+    "width": 0.868,
+    "length": 2.367,
+    "height": 1.537,
+    "bottom": -0.055,
+    "top": 1.482,
+    "boxVolume": 3.156,
+    "gameViewReachFromPivot": 1.433
+  },
+  "Vanguard": {
+    "width": 1.362,
+    "length": 1.711,
+    "height": 2.518,
+    "bottom": -0.475,
+    "top": 2.043,
+    "boxVolume": 5.867,
+    "gameViewReachFromPivot": 1.602
+  },
+  "Hollow": {
+    "width": 0.897,
+    "length": 1.744,
+    "height": 1.304,
+    "bottom": 0.478,
+    "top": 1.782,
+    "boxVolume": 2.04,
+    "gameViewReachFromPivot": 1.043
+  }
+}

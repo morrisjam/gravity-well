@@ -1,0 +1,99 @@
+{
+  "assetId": "abyssal_model_v1",
+  "blenderVersion": "5.2.0 LTS",
+  "parts": 207,
+  "bones": 53,
+  "viewportTriangles": 12588,
+  "clips": {
+    "idle": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "coiled hover: mantle up at the opponent, whips cocked forward under the arrowhead, tentacles undulating"
+    },
+    "boost": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "mantle-first dart: level, fins folded, tentacles and whips streamlined behind, buffeting"
+    },
+    "move_forward": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "swimming at the opponent: mantle level, a crown stroke and a jet pulse per loop"
+    },
+    "move_back": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "backing off: reared up, clubs raised, the crown sweeping forward to shove it back"
+    },
+    "move_up": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "climbing: mantle steeply up, tentacles stroking down beneath it"
+    },
+    "move_down": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "dropping: mantle tipped down, tentacles streaming up behind"
+    },
+    "launch": {
+      "frames": 36,
+      "fps": 24,
+      "loop": false,
+      "notes": "Lash: whips draw back low as it rears, then crack forward, the loop rolling under the body into a straight line; the clubs snap up past the target"
+    },
+    "dunk": {
+      "frames": 48,
+      "fps": 24,
+      "loop": false,
+      "notes": "Embrace: a dip, then it lunges up and over with the tentacles thrown open like an umbrella; arms and tentacles clamp round the target under its head and the mantle drives down toward the Well; then it lets go"
+    },
+    "reel": {
+      "frames": 48,
+      "fps": 24,
+      "loop": false,
+      "notes": "Abyssal Reel: arms rear back high (telegraph), shoot to full telescoped length, the hooks catch, then it hauls the target in to its front"
+    },
+    "parry": {
+      "frames": 28,
+      "fps": 24,
+      "loop": false,
+      "notes": "Ink Shroud: every arm snaps forward round the head into a closed bud, tips meeting on the mantle; then it slowly opens"
+    },
+    "break": {
+      "frames": 14,
+      "fps": 24,
+      "loop": false,
+      "notes": "Jet Burst: all three jets fire at once, the tentacles flare wide and the whips are flung out"
+    },
+    "helpless": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "launched: tumbling end over end, arms flung loose"
+    },
+    "dunked": {
+      "frames": 17,
+      "fps": 24,
+      "loop": false,
+      "notes": "dunked: jackknifed mantle-down, arms flung up at the dunker, spinning as it plunges, then curling in"
+    },
+    "recover": {
+      "frames": 18,
+      "fps": 24,
+      "loop": false,
+      "notes": "recover: the jets swing down and fire, the arms flare and it rights itself into the hover"
+    },
+    "tentacle_cycle": {
+      "frames": 96,
+      "fps": 24,
+      "loop": false,
+      "notes": "review only: every chain curls up, down, sideways and twists, to check the skinning"
+    }
+  }
+}

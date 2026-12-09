@@ -6,11 +6,14 @@ import { cleanupRender } from '../view/render';
 import { ONLINE_ALPHA_STAGE_ATMOSPHERE_ID, STAGE_ATMOSPHERE_OPTIONS } from '../view/stageAtmosphere';
 import { FighterAim } from '../view/fighter3d/aim';
 import type { FighterOutcome } from '../view/fighter3d/outcomes';
-import { FighterRig, RIGGED_MODEL_IDS, loadFighterAsset, type FacingMode } from '../view/fighter3d/fighterRig';
+import { FighterRig, RIGGED_MODEL_IDS, loadFighterAsset, type FacingMode, type FighterAsset } from '../view/fighter3d/fighterRig';
 import { CLIP_FPS, type ClipFrame } from '../view/fighter3d/clipMapping';
 import { DEFAULT_OUTLINE_THICKNESS } from '../view/fighter3d/toonMaterials';
-import { FIGHTER_PALETTES, resolveFighterPalette } from '../view/fighter3d/palettes';
+import { FIGHTER_PALETTES, resolveFighterPalette, type FighterPalette } from '../view/fighter3d/palettes';
+import { mergePrimitivesByMaterial, parseFighterGlb, type FighterTrackData } from '../view/fighter3d/fighterGlb';
 import { CHARACTER_BY_ID, type CharacterId } from '../sim/characters';
+import abyssalModelUrl from '../view/fighter3d/generated/abyssal-v1.glb?url';
+import abyssalCuesUrl from '../view/fighter3d/generated/abyssal-v1.fx.json?url';
 
 // Workshop for the rigged 3D fighters: the same rigs, cel materials, outlines and effects
 // the match renderer uses, rendered in the game's own scene, with free clip playback.
@@ -18,6 +21,51 @@ import { CHARACTER_BY_ID, type CharacterId } from '../sim/characters';
 
 const FIGHTER_X = 9;
 const CROSSFADE_SECONDS = 0.15;
+
+// Workshop-only: the Abyssal (art/source/blender/abyssal_model_v1.py) before it is wired
+// into the runtime. It loads exactly as loadFighterAsset does, with one review colourway.
+const WORKSHOP_MODELS: Record<string, { model: string; cues: string; palettes: readonly FighterPalette[] }> = {
+  abyssal: {
+    model: abyssalModelUrl,
+    cues: abyssalCuesUrl,
+    palettes: [{
+      id: 'abyssal', label: 'Abyssal',
+      armor: '#59636e', armorDark: '#2c323a', undersuit: '#141b1f', steel: '#aab3bb', steelDark: '#383f48',
+      trim: '#a3b8b6', glow: '#2cf0b0', eye: '#62ffc6', energy: '#3df5c0', halo: '#12b88e', effect: '#2cf0b0',
+    }],
+  },
+};
+const MODEL_IDS = [...RIGGED_MODEL_IDS, ...Object.keys(WORKSHOP_MODELS)];
+const PATH_INDEX = { translation: 0, rotation: 1, scale: 2 } as const;
+const workshopAssets = new Map<string, Promise<FighterAsset>>();
+
+function loadAsset(characterId: string): Promise<FighterAsset> {
+  const urls = WORKSHOP_MODELS[characterId];
+  if (!urls) return loadFighterAsset(characterId);
+  let pending = workshopAssets.get(characterId);
+  if (!pending) {
+    pending = Promise.all([
+      fetch(urls.model).then((response) => response.arrayBuffer()),
+      fetch(urls.cues).then((response) => response.json() as Promise<FighterAsset['timeline']>),
+    ]).then(([buffer, timeline]) => {
+      const data = parseFighterGlb(buffer);
+      data.primitives = mergePrimitivesByMaterial(data);
+      const trackIndex = new Map<string, Map<number, FighterTrackData>>();
+      for (const clip of data.clips.values()) {
+        trackIndex.set(clip.name, new Map(clip.tracks.map((track) => [track.node * 3 + PATH_INDEX[track.path], track])));
+      }
+      return { characterId, data, timeline, trackIndex };
+    });
+    workshopAssets.set(characterId, pending);
+  }
+  return pending;
+}
+
+const palettesFor = (characterId: string): readonly FighterPalette[] => WORKSHOP_MODELS[characterId]?.palettes ?? FIGHTER_PALETTES[characterId] ?? [];
+function paletteFor(characterId: string, index: number): FighterPalette {
+  const local = WORKSHOP_MODELS[characterId]?.palettes;
+  return local ? local[((Math.trunc(index) % local.length) + local.length) % local.length] : resolveFighterPalette(characterId, index);
+}
 
 const canvas = document.querySelector<HTMLCanvasElement>('#stage')!;
 const status = document.querySelector<HTMLElement>('#status')!;
@@ -47,15 +95,16 @@ const selectStage = (): void => { applyStageAtmospherePreset(context, stagePrese
 selectStage();
 stagePreset.addEventListener('change', selectStage);
 for (const select of characterSelects) {
-  for (const id of RIGGED_MODEL_IDS) select.add(new Option(CHARACTER_BY_ID[id as CharacterId]?.displayName ?? id, id));
+  for (const id of MODEL_IDS) select.add(new Option(CHARACTER_BY_ID[id as CharacterId]?.displayName ?? id, id));
 }
 characterSelects[1].value = RIGGED_MODEL_IDS[1] ?? RIGGED_MODEL_IDS[0];
 
 function fillPalettes(index: number): void {
   const select = paletteSelects[index];
   const keep = select.value || (index === 1 && characterSelects[0].value === characterSelects[1].value ? '1' : '0');
-  select.replaceChildren(...(FIGHTER_PALETTES[characterSelects[index].value] ?? []).map((palette, n) => new Option(palette.label, String(n))));
-  select.value = keep;
+  const palettes = palettesFor(characterSelects[index].value);
+  select.replaceChildren(...palettes.map((palette, n) => new Option(palette.label, String(n))));
+  select.value = Number(keep) < palettes.length ? keep : '0';
 }
 fillPalettes(0);
 fillPalettes(1);
@@ -105,7 +154,7 @@ function play(fighter: WorkshopFighter, kind: string): void {
 function applyPalette(index: number): void {
   const fighter = fighters[index];
   if (!fighter) return;
-  const palette = resolveFighterPalette(fighter.characterId, Number(paletteSelects[index].value));
+  const palette = paletteFor(fighter.characterId, Number(paletteSelects[index].value));
   fighter.rig.setPalette(palette);
   fighter.glow.set(palette.energy);
 }
@@ -200,8 +249,8 @@ function animate(now: number): void {
 /** Build (or rebuild, on a character change) one side's rig, keeping its place and clip. */
 async function buildFighter(index: number): Promise<void> {
   const characterId = characterSelects[index].value;
-  const asset = await loadFighterAsset(characterId);
-  const palette = resolveFighterPalette(characterId, Number(paletteSelects[index].value));
+  const asset = await loadAsset(characterId);
+  const palette = paletteFor(characterId, Number(paletteSelects[index].value));
   const rig = new FighterRig(asset, palette);
   rig.root.position.set(index === 0 ? -FIGHTER_X : FIGHTER_X, 0, 0);
   rig.materials.setOutlineThickness(Number(outline.value) / 10000);
@@ -219,11 +268,12 @@ async function buildFighter(index: number): Promise<void> {
 }
 
 async function start(): Promise<void> {
-  await Promise.all([...RIGGED_MODEL_IDS.map((id) => loadFighterAsset(id)), loadStageModelAssets(context.stageBackgroundModel)]);
+  const [assets] = await Promise.all([Promise.all(MODEL_IDS.map((id) => loadAsset(id))), loadStageModelAssets(context.stageBackgroundModel)]);
   selectStage();
   await buildFighter(0);
   await buildFighter(1);
-  const kinds = [...new Set(fighters.flatMap((fighter) => fighter.rig.clipNames.map(kindOf)))].sort();
+  // Every model's moves, so a character's own clips (the Abyssal's reel) are listed too.
+  const kinds = [...new Set(assets.flatMap((asset) => [...asset.data.clips.keys()].map(kindOf)))].sort();
   for (const kind of kinds) clipSelect.add(new Option(kind.replace('_', ' '), kind));
   clipSelect.value = 'idle';
   characterSelects.forEach((select, index) => select.addEventListener('change', () => {

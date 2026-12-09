@@ -125,3 +125,52 @@ Effect cues reuse Vanguard's cue types, and the runtime's anchor names map onto 
 blender --background --factory-startup --python art/source/blender/duelist_model_v1.py -- --stills --no-save
 blender --background --factory-startup --python art/source/blender/duelist_model_v1.py -- --check --export-glb --no-save
 ```
+
+## Abyssal model v1 (rigged 3D, the third fighter)
+
+`abyssal_model_v1.py` builds the Abyssal, concept Abyssal B (`art/reference/abyssal/README.md`): an armoured cephalopod war-machine that hunts mantle-first. Rigid plates ride smoothly skinned cores:
+
+- the mantle is three faceted armour segments that step out over each other like stacked cones, crest-etched on both flanks, ending in a harpoon head: two canted, swept fins plus fixed dorsal and ventral barbs;
+- a cluster of seven sea-green eyes sits on each flank of the head, between the mantle's rim and the crown collar;
+- three jet nozzles emerge from a spiked dorsal shroud, each with a glowing core and a translucent pilot flame;
+- two whip arms (eight bones and a club) end in grapnel hook-clubs;
+- six tentacles (four bones each) carry two overlapping armour collars per bone.
+
+Parts carry no subdivision, so the whole fighter is about 12,600 triangles (the shared budget allows about 16,000). The rig has 53 bones: `root`, `body` at the eye cluster, `eyes`, `mantle_1`–`3`, `fin.L` / `fin.R`, `jet.C` / `jet.L` / `jet.R`, `whip.L_1`–`8` and `club.L` (mirrored for `.R`), and `tentacle_1_1`–`tentacle_6_4`. Tentacles 1–3 are the left side (dorsal to ventral), 4–6 the right.
+
+Chains are posed with a curve-following solver: each bone aims at the point one bone length along a curve given in the body's own space, so the arms keep their shape whatever the body's pitch. The whip arms telescope for the Reel. `_reach.L` / `_reach.R` slide each whip bone along its parent, opening the collars over the core, and bake as bone translation (the runtime already samples translation tracks). The script points the shared module's `apply_pose` at its own version so the clipping check and baking see the slide. Springs run stiff at the roots and loose at the tips.
+
+Clips bake as `AB_<name>`:
+
+- movement: `idle`, `boost`, `move_forward`, `move_back`, `move_up`, `move_down`;
+- attacks: `launch` (the Lash), `dunk` (the Embrace), `reel` (the Abyssal Reel), `parry` (Ink Shroud);
+- reactions: `break` (Jet Burst), `helpless`, `dunked`, `recover`;
+- review: `tentacle_cycle`.
+
+Effect cues reuse Vanguard's cue types. The runtime's anchor names map onto the squid:
+
+- `fx_lance_tip` / `fx_lance_butt`: the near (right) club's hook and the whip root;
+- `fx_back`: the central jet;
+- `fx_foot_l` / `fx_foot_r`: the flank jets;
+- `fx_wing_*`: the near fin;
+- `fx_chest`: the eye-cluster core;
+- `fx_eye_*`: each cluster's big lens.
+
+`fx_club_l`, `fx_whip_root_l` and `fx_mantle_tip` are extras.
+
+`--check` samples every frame. It ignores the first 12 cm of each chain, which sit inside the body by design, and takes its baseline from the rest pose with the whips parted. It lists hero frames per clip in `abyssal_model_v1.clipping.json`, which must stay clean. `--stills` also imports the Vanguard and Hollow GLBs (read-only) for the size comparison and writes `abyssal_model_v1.sizes.json`.
+
+```bash
+blender --background --factory-startup --python art/source/blender/abyssal_model_v1.py
+blender --background --factory-startup --python art/source/blender/abyssal_model_v1.py -- --poses bud,reel_shoot --no-save
+blender --background --factory-startup --python art/source/blender/abyssal_model_v1.py -- --check --clips reel --no-save
+blender --background --factory-startup --python art/source/blender/abyssal_model_v1.py -- --export-glb --no-save
+python3 art/source/blender/abyssal_model_v1_review.py
+```
+
+The first command writes `art/source/blender/abyssal_model_v1.blend`, runs the clipping check and renders everything under `art/review/abyssal_model_v1/`. The review script composes:
+
+- `concept.png`, `views.png`, `rest.png`, `details.png`, `silhouette.png`, `sizes.png`, `poses.png` and `clip_strips.png`;
+- `clips/<clip>.gif` and `clips/<clip>_strip.png`.
+
+`--export-glb` writes `apps/game-web/src/view/fighter3d/generated/abyssal-v1.glb` and `abyssal-v1.fx.json`. The workshop page lists the Abyssal with a workshop-local loader and colourway (`src/assetWorkshop/character3dMain.ts`). It isn't in the game runtime yet.

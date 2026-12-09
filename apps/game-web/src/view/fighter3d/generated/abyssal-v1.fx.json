@@ -1,0 +1,157 @@
+{
+  "fps": 24,
+  "clips": {
+    "AB_idle": [],
+    "AB_boost": [
+      {
+        "type": "boost",
+        "start": 1,
+        "end": 24
+      }
+    ],
+    "AB_move_forward": [],
+    "AB_move_back": [],
+    "AB_move_up": [],
+    "AB_move_down": [],
+    "AB_launch": [
+      {
+        "type": "charge",
+        "start": 3,
+        "end": 8
+      },
+      {
+        "type": "thrust",
+        "start": 8,
+        "end": 13
+      },
+      {
+        "type": "impact",
+        "frame": 10
+      },
+      {
+        "type": "exposed",
+        "start": 14,
+        "end": 30
+      }
+    ],
+    "AB_dunk": [
+      {
+        "type": "charge",
+        "start": 4,
+        "end": 18
+      },
+      {
+        "type": "lift",
+        "start": 8,
+        "end": 17
+      },
+      {
+        "type": "thrust",
+        "start": 18,
+        "end": 23
+      },
+      {
+        "type": "impact",
+        "frame": 20
+      },
+      {
+        "type": "exposed",
+        "start": 26,
+        "end": 46
+      }
+    ],
+    "AB_reel": [
+      {
+        "type": "charge",
+        "start": 1,
+        "end": 13
+      },
+      {
+        "type": "thrust",
+        "start": 13,
+        "end": 19
+      },
+      {
+        "type": "impact",
+        "frame": 16
+      },
+      {
+        "type": "exposed",
+        "start": 22,
+        "end": 46
+      }
+    ],
+    "AB_parry": [
+      {
+        "type": "shield",
+        "start": 3,
+        "end": 24
+      },
+      {
+        "type": "flare",
+        "frame": 4
+      }
+    ],
+    "AB_break": [
+      {
+        "type": "boost",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "type": "shatter",
+        "frame": 3
+      },
+      {
+        "type": "exposed",
+        "start": 4,
+        "end": 14
+      }
+    ],
+    "AB_helpless": [
+      {
+        "type": "tumble",
+        "start": 1,
+        "end": 48
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "AB_dunked": [
+      {
+        "type": "slam",
+        "frame": 2
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 17
+      }
+    ],
+    "AB_recover": [
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 3
+      },
+      {
+        "type": "boost",
+        "start": 3,
+        "end": 12
+      },
+      {
+        "type": "unfurl",
+        "frame": 4
+      },
+      {
+        "type": "trail",
+        "start": 5,
+        "end": 14
+      }
+    ],
+    "AB_tentacle_cycle": []
+  }
+}
