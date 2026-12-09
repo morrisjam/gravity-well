@@ -380,3 +380,67 @@ The 25 saved files (16 kept, 9 alternates) account for 39 credits. The GPT pilot
 ## What is committed
 
 The repository holds 1024 px JPEG copies (quality 90) of the 16 kept portraits, `<character>/<expression>.jpg`, made with Pillow's Lanczos filter. The 2048 px PNG originals and the alternates are kept locally and ignored by git (see `.gitignore`); the result URLs and SHA-256 hashes above identify them. The game uses 256 px crops of the kept portraits in `apps/game-web/public/assets/pilots/`.
+
+## Kept: the Abyssal's pilot (added 2026-12-09)
+
+James chose the heavyset pilot from the concept document as the Abyssal's pilot on 2026-12-09. Higgsfield's sign-in had expired, so this set was made with the ElevenLabs MCP (`creative_generate_image`, the same Seedream 5.5 model). Everything is on the flow "Gravity Well – opening cutscene storyboard" (`7HEStLnaCAybJG3V2EB4`).
+
+### Method
+
+- **Settings:** `bytedance-seedream-5.5`, aspect ratio 1:1, resolution 2K, giving 2048 × 2048 PNGs. Each call made four variations; the kept one is listed and the rest are in `abyssal-pilot/alternates/` as `<expression>-take<n>.png`.
+- **`focused`:** two references, wired to node `n9QTwh9MYhAGSzxihypo`:
+  - for the likeness, `art/reference/concept/pilot-heavy-bald-man.jpg`;
+  - for the style, framing and scale only, `vanguard-pilot/focused.png`, re-saved as a 1536 px JPEG.
+- **The other seven:** each is an edit of the kept `focused` image. That image was pinned as asset node `mLeJJFWT60FnIsPqvJWS` and passed as the only reference.
+- **Style wording:** these prompts describe the ink style without naming an artist. The style reference is the Vanguard portrait, whose prompt did name Yoji Shinkawa, so the licensing note above applies to this set too.
+
+### Cost
+
+- `focused`: 156.348 credits an image (two references), so 625.4 for the call.
+- Each expression: 127.26 an image (one reference), so 509.0 a call and 3,563.3 for all seven.
+- In total, 4,188.7 credits at list price. The account counter went from 36,707 to 42,411. That 5,704 also covers 1,527.1 for the opening's oil-lake keyframes, which leaves a measured 4,177 for the portraits.
+
+### Kept portraits
+
+| Expression | Node | Kept take | Generation | SHA-256 of `abyssal-pilot/<expression>.png` |
+|---|---|---|---|---|
+| focused | `n9QTwh9MYhAGSzxihypo` | 3 | `kyAVcRbJG8odtjlZsD2f` | `c0156208f0abd2c7fbb86c0fd5a0ccfe3a6a88b760c5717bad12baab69a971cc` |
+| straining | `HyKsRks1wb19NtPwvclM` | 4 | `joAu7GoyZwNaRdfbHsgS` | `849729ff6297b10601793674fba4ef38975e68b6b359ec3e8c548b6a1f886a3b` |
+| fierce | `WV02ZdI36cYqMbOVkqey` | 2 | `sND5Hkm6DV0nAV8xK2tL` | `646ee0081f2af1c44095155639fc5204a51603fc9da44994b5310e9275ebde41` |
+| hurt | `BIpNzWdTSLxdLKKQ0MoT` | 2 | `fcAUCyNBXeXGo2TmfWS9` | `dd4cdc669e2e33ee79436f92adddaa29d94f585fc53f2538b76f982966d1e86f` |
+| desperate | `nAXw5den2JAR4Ox4kLCU` | 1 | `YI0HiUbJZlYKkiTPnmJk` | `dbac84eb0bc9731bfc8c43fedf0b21da8587b31c5228cb2d9ff50088d03fe86e` |
+| shocked | `oEVJPAStmdarN0060VFO` | 2 | `U7vrARtuvYkmWtMMYIq7` | `eb1a6bef9eb38d1caf32385a2a47428f36dc09f1755298cbdfbf86a4a4d2b261` |
+| triumphant | `F3VnpLBhl5Qdk9OyaPkW` | 4 | `URLS7dmfPZozN5mFzh1t` | `10a9b9ad9df5ea4c2d091950bc485f3e1c1cc6782da472c37c939b7295b48a1a` |
+| defeated | `EV9adtzQU13UAgJnXDPZ` | 1 | `wWEdEElLQC53fnU6LEda` | `ab7913122a39b82144d7ae25c45ea0fa578e602ebffa75b4a044d2297703b0d3` |
+
+The alternates' generation IDs can be read from each node's history on the flow.
+
+### Prompts (verbatim)
+
+**`focused`:**
+
+> Use the first reference image only for the man's face, head and build, and keep his likeness. Use the second reference image only for the drawing style, the paper, the framing and the scale. Character portrait in loose sumi-e ink brushwork: dry-brush strokes, ink splatter and drips, bold gestural linework, high contrast. Near-monochrome palette: warm ink black on an off-white rice-paper ground, with one restrained accent of sea-green. Subject: the same massively obese, bald man as in the first reference: a huge pale bald head, heavy brow ridge, small hooded heavy-lidded eyes, broad flat nose, thick sagging jowls and a double chin, a downturned mouth. He wears a dark ribbed biomechanical pilot suit with thick segmented cables coiled at the collar and a round port at the centre of the chest. Head-and-shoulders bust, facing the viewer straight on, face centred and filling about 60% of the square frame. Expression: focused, cold and contemptuous, heavy-lidded eyes forward, mouth set. Plain empty background. No frame, no border, no text, no signature, no scanlines.
+
+**The expression edits** all begin:
+
+> Edit this ink portrait. Keep everything else identical: the same massively obese bald man with the same face, heavy brow, hooded eyes, broad flat nose and sagging jowls; the same dark ribbed biomechanical suit, coiled cables and round chest port with its small sea-green accent; the same loose sumi-e ink style with dry-brush strokes and ink splatter; the same off-white paper ground; the same head-and-shoulders framing, scale, head position and straight-on angle, face centred. Change only his expression to: …
+
+and end "No frame, no text, no scanlines." Two prompts shorten the framing clause:
+- `hurt` drops "and straight-on angle".
+- `defeated` ends the keep list at "the same head-and-shoulders framing, scale and shoulders" and opens its change with "Change only:".
+
+The changes:
+- **straining:** straining with effort, teeth gritted and bared, jowls trembling, brows knotted hard, veins standing out on his bald scalp and temples.
+- **fierce:** a fierce, cruel roar mid-attack, mouth wide open, brows driven down, eyes blazing, jowls shaking.
+- **hurt:** hurt and flinching from a hit, eyes squeezed shut, face screwed up in pain, teeth clenched, head tilted only slightly aside, a small cut on his bald scalp.
+- **desperate:** desperate fear, his small eyes stretched wide with whites showing all round, brows pushed up and pinched together, heavy streaks of sweat running down his bald scalp, jowls and cheeks, mouth open gasping.
+- **shocked:** stunned shock, eyes wide open, brows shot up high, mouth hanging open, jowls slack.
+- **triumphant:** a slow, cruel, self-satisfied smile, thick lips curled up at one corner, heavy-lidded eyes narrowed with contempt and pleasure, chin raised slightly, gloating and not friendly.
+- **defeated:** his head bowed forward and down in defeat, both eyes fully closed, face slack and exhausted, a dark trickle of ink-black blood running from his bald scalp down his temple.
+
+### What is committed
+
+As for the other sets:
+- 1024 px JPEG copies (quality 90, Lanczos) are in `abyssal-pilot/<expression>.jpg`.
+- The 2048 px originals and the alternates stay local.
+- The game's 256 px crops (quality 85) are in `apps/game-web/public/assets/pilots/abyssal/`. Each is the 1536 px square at (256, 128). The exception is `focused`, cut from the 1328 px square at (352, 160) so its scale matches the edits, which came out slightly closer in.

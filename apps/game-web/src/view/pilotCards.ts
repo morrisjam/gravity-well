@@ -22,13 +22,14 @@ interface PilotProfile {
 
 const ALL_EXPRESSIONS: readonly PilotExpression[] = ['focused', 'straining', 'fierce', 'hurt', 'desperate', 'shocked', 'triumphant', 'defeated'];
 
-// Drawn sets: Shinkawa-style ink portraits generated with Higgsfield (Seedream 5.5),
-// sources and provenance in art/reference/portraits/generated/.
+// Drawn sets: Shinkawa-style ink portraits generated with Seedream 5.5 (Higgsfield for
+// Vanguard and the Hollow, ElevenLabs for the Abyssal's pilot), sources and provenance in
+// art/reference/portraits/generated/.
 const PILOTS: Readonly<Record<string, PilotProfile>> = {
   vanguard: { subtitle: 'Valenholm', folder: 'vanguard', drawn: ALL_EXPRESSIONS },
   duelist: { subtitle: 'The Hollow', folder: 'duelist', drawn: ALL_EXPRESSIONS },
-  // No drawn set yet: every expression treats the concept-art stand-in. Its house is undecided.
-  abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: [] },
+  // The heavyset pilot from the concept doc (James, 2026-12-09). His house is undecided.
+  abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: ALL_EXPRESSIONS },
 };
 
 /** One fuel segment per dunk survived: a dunk recovery costs this share of the tank. */
