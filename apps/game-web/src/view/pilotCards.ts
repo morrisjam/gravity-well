@@ -30,9 +30,8 @@ const PILOTS: Readonly<Record<string, PilotProfile>> = {
   duelist: { subtitle: 'The Hollow', folder: 'duelist', drawn: ALL_EXPRESSIONS },
   // The heavyset pilot from the concept doc (James, 2026-12-09). His house is undecided.
   abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: ALL_EXPRESSIONS },
-  // Its pilot, name and house are undecided, so no portraits yet: the no-signal face that
-  // any fighter without them shows.
-  void_seer: { subtitle: 'Assassin', folder: null, drawn: [] },
+  // Drawn portraits approved by James (2026-12-09); its name and house are undecided.
+  void_seer: { subtitle: 'Assassin', folder: 'void_seer', drawn: ALL_EXPRESSIONS },
 };
 
 /** One fuel segment per dunk survived: a dunk recovery costs this share of the tank. */

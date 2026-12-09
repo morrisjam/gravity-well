@@ -6,7 +6,8 @@ The HUD shows each fighter's portrait and swaps it by expression (src/view/pilot
 The drawn sets (`<expression>.jpg`, 256 px crops) are Shinkawa-style ink portraits, eight expressions each:
 
 - Vanguard's pilot and the Hollow (Duelist), generated with Higgsfield (Seedream 5.5) on 2026-12-08;
-- the Abyssal's pilot, the heavyset pilot from the concept doc, generated with ElevenLabs (Seedream 5.5) on 2026-12-09.
+- the Abyssal's pilot, the heavyset pilot from the concept doc, generated with ElevenLabs (Seedream 5.5) on 2026-12-09;
+- the Void Seer's pilot, after the concept doc's young woman in an organic cockpit, generated with ElevenLabs (Seedream 5.5) on 2026-12-09 (provenance in art/reference/portraits/generated/PROVENANCE.md). Its set covers every expression, so it has no `standin.jpg`.
 
 The Abyssal's crops are the 1536 px square at (256, 128) of each 2048 px original, scaled to 256 px, which matches the framing of the other two sets. The exception is `focused`, cropped to the 1328 px square at (352, 160), because the expression edits came out slightly closer in than it; this keeps his head the same size when the HUD swaps between them. The full-size sources, alternates and provenance (model, prompt, job IDs, credits) are in art/reference/portraits/generated/.
 
