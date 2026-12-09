@@ -64,18 +64,20 @@ export interface ProjectileMoveData {
   visualId: string;
 }
 
-export type SpecialMoveKind = 'projectile' | 'command_grab' | 'movement' | 'block';
+export type SpecialMoveKind = 'projectile' | 'command_grab' | 'movement' | 'block' | 'reel';
 export type SpecialMoveBehaviorId =
   | 'special.projectile.v1'
   | 'special.command_grab.v1'
   | 'special.movement_dash.v1'
-  | 'special.block_guard.v1';
+  | 'special.block_guard.v1'
+  | 'special.reel_grab.v1';
 
 export const SPECIAL_MOVE_BEHAVIOR_IDS: SpecialMoveBehaviorId[] = [
   'special.projectile.v1',
   'special.command_grab.v1',
   'special.movement_dash.v1',
   'special.block_guard.v1',
+  'special.reel_grab.v1',
 ];
 
 export interface SpecialTimingData {
@@ -110,6 +112,22 @@ export interface SpecialBlockData {
   counterLaunchStartupFrames: number;
 }
 
+/**
+ * A ranged grab (the Abyssal Reel): it aims where the opponent is as it starts, catches
+ * within `size.range` of the body's centre on its first active frame, and hauls the catch
+ * in over the rest of the active frames. Parries and guards don't stop it.
+ */
+export interface SpecialReelData {
+  /** Half-angle (degrees) of the arc it catches in, about the way it aimed; 180 is all round. */
+  arcDegrees: number;
+  /** Stun on the fighter it catches, from the catch. */
+  stunFrames: number;
+  /** The gap the haul leaves between the two bodies, in arena units. */
+  pullGap: number;
+  /** Recovery after a reel that catches nothing; `timing.recoveryFrames` follows a catch. */
+  recoveryOnWhiffFrames: number;
+}
+
 export interface SpecialMoveData {
   id: string;
   label: string;
@@ -122,6 +140,7 @@ export interface SpecialMoveData {
   commandGrab?: SpecialCommandGrabData;
   movement?: SpecialMovementData;
   block?: SpecialBlockData;
+  reel?: SpecialReelData;
 }
 
 export interface MoveFrameData {

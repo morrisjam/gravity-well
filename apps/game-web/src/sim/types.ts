@@ -146,6 +146,11 @@ export interface PlayerState {
   specialDidResolve: boolean;
   specialDir: Vec2;
   /**
+   * A ranged grab special (the Abyssal Reel) caught its target and is hauling it in, until
+   * the special's active frames end. Older saved states may lack it.
+   */
+  specialDidConnect?: boolean;
+  /**
    * The way a block special's guard (Guard Bastion) faces, fixed as it rises; zero when no
    * such guard is up. Older saved states may lack it.
    */
@@ -226,6 +231,11 @@ export interface PlayerRenderSnapshot {
   atRest?: boolean;
   /** Where a block special's guard faces while it is up (Guard Bastion); absent otherwise. */
   guardDir?: Vec2;
+  /**
+   * A ranged grab special under way (the Abyssal Reel), through its startup and active
+   * frames: the way its arms aim, and whether they caught and are hauling the opponent in.
+   */
+  reel?: { dir: Vec2; caught: boolean };
 }
 
 export interface ProjectileRenderSnapshot {

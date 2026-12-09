@@ -16,7 +16,7 @@ export interface CharacterBalanceConfig {
 export type CharacterBalanceOverrides = Partial<Record<CharacterId, CharacterBalanceConfig>>;
 
 function cloneSpecialMove(special: SpecialMoveData): SpecialMoveData {
-  const { projectile, commandGrab, movement, block, ...base } = special;
+  const { projectile, commandGrab, movement, block, reel, ...base } = special;
   return {
     ...base,
     timing: { ...special.timing },
@@ -25,6 +25,7 @@ function cloneSpecialMove(special: SpecialMoveData): SpecialMoveData {
     ...(commandGrab ? { commandGrab: { ...commandGrab } } : {}),
     ...(movement ? { movement: { ...movement } } : {}),
     ...(block ? { block: { ...block } } : {}),
+    ...(reel ? { reel: { ...reel } } : {}),
   };
 }
 
@@ -109,6 +110,7 @@ export function sanitiseCharacterBalanceConfig(
   const specialCommandGrab = asRecord(special.commandGrab);
   const specialMovement = asRecord(special.movement);
   const specialBlock = asRecord(special.block);
+  const specialReel = asRecord(special.reel);
   const boost = asRecord(moves.boost);
   const superBoost = asRecord(moves.superBoost);
 
@@ -195,6 +197,12 @@ export function sanitiseCharacterBalanceConfig(
     config.moves.special.block.arcDegrees = readNumber(specialBlock.arcDegrees, base.moves.special.block.arcDegrees, 0, 180, false);
     config.moves.special.block.moveMultiplier = readNumber(specialBlock.moveMultiplier, base.moves.special.block.moveMultiplier, 0, 1, false);
     config.moves.special.block.counterLaunchStartupFrames = readNumber(specialBlock.counterLaunchStartupFrames, base.moves.special.block.counterLaunchStartupFrames, 0, 600, true);
+  }
+  if (config.moves.special.reel && base.moves.special.reel) {
+    config.moves.special.reel.arcDegrees = readNumber(specialReel.arcDegrees, base.moves.special.reel.arcDegrees, 0, 180, false);
+    config.moves.special.reel.stunFrames = readNumber(specialReel.stunFrames, base.moves.special.reel.stunFrames, 0, 1200, true);
+    config.moves.special.reel.pullGap = readNumber(specialReel.pullGap, base.moves.special.reel.pullGap, 0, 100, false);
+    config.moves.special.reel.recoveryOnWhiffFrames = readNumber(specialReel.recoveryOnWhiffFrames, base.moves.special.reel.recoveryOnWhiffFrames, 0, 1200, true);
   }
   config.moves.boost.holdSpeedMultiplier = readNumber(boost.holdSpeedMultiplier, base.moves.boost.holdSpeedMultiplier, 0.1, 5);
   config.moves.boost.holdFuelPerSecond = readNumber(boost.holdFuelPerSecond, base.moves.boost.holdFuelPerSecond, 0, 100);

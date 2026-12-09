@@ -29,6 +29,7 @@ import type {
   PlayerId,
   PlayerPresentationAction,
   PlayerPresentationPhase,
+  PlayerRenderSnapshot,
   PlayerState,
   PlayersById,
   ProjectileState,
@@ -188,6 +189,7 @@ function clearSpecialAttempt(player: PlayerState): void {
   player.specialActive = 0;
   player.specialDidResolve = false;
   player.specialDir = { x: 0, y: 0 };
+  player.specialDidConnect = false;
 }
 
 function resetChain(player: PlayerState): void {
@@ -335,6 +337,7 @@ function createPlayer(
     specialActive: 0,
     specialDidResolve: false,
     specialDir: { x: 0, y: 0 },
+    specialDidConnect: false,
     guardDir: { x: 0, y: 0 },
     cool: {
       special: 0,
@@ -460,6 +463,7 @@ function clonePlayerState(player: PlayerState): PlayerState {
     specialActive: player.specialActive,
     specialDidResolve: player.specialDidResolve,
     specialDir: player.specialDir ? cloneVec2(player.specialDir) : { x: 0, y: 0 },
+    specialDidConnect: player.specialDidConnect ?? false,
     guardDir: player.guardDir ? cloneVec2(player.guardDir) : { x: 0, y: 0 },
     cool: cloneCooldowns(player.cool),
   };
@@ -1080,6 +1084,76 @@ function spawnSpecialProjectile(state: GameState, attacker: PlayerState, target:
   return true;
 }
 
+/**
+ * Whether a reel from the attacker catches the target now: within its range of the body's
+ * centre and inside its arc about the way it aimed as it started. A parry or guard doesn't
+ * stop it, but a launched or dunked fighter is out of its reach.
+ */
+function reelCatches(state: GameState, attacker: PlayerState, target: PlayerState): boolean {
+  const specialMove = getCharacterMoves(state, attacker).special;
+  const reel = specialMove.reel;
+  if (!reel || target.helpless > 0 || target.recovering > 0) {
+    return false;
+  }
+  const dx = target.pos.x - attacker.pos.x;
+  const dy = target.pos.y - attacker.pos.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > specialMove.size.range) {
+    return false;
+  }
+  if (reel.arcDegrees >= 180 || distance <= 0.001) {
+    return true;
+  }
+  const aim = attacker.specialDir;
+  return (dx * aim.x + dy * aim.y) / distance >= cosDegrees(reel.arcDegrees);
+}
+
+/** The attacker's reel resolves this frame: its first active frame, with it still in control. */
+function reelResolvesNow(state: GameState, attacker: PlayerState): boolean {
+  return getCharacterMoves(state, attacker).special.behaviorId === 'special.reel_grab.v1'
+    && attacker.specialStartup <= 0
+    && attacker.specialActive > 0
+    && !attacker.specialDidResolve
+    && attacker.stunned <= 0
+    && attacker.helpless <= 0
+    && attacker.recovering <= 0
+    && !state.winner;
+}
+
+/** The arms catch: the target is stunned and its parry or guard torn away, and the haul begins. */
+function catchWithReel(state: GameState, attacker: PlayerState, target: PlayerState, stunFrames: number): void {
+  setStunned(state, target, framesToSeconds(stunFrames));
+  target.parry = 0;
+  dropGuard(target);
+  target.vel.x = 0;
+  target.vel.y = 0;
+  attacker.specialDidConnect = true;
+}
+
+/**
+ * Haul a reel's catch in along the line between the two, arriving just in front of the
+ * attacker on the last active frame. It never pushes a catch that is already that close.
+ */
+function haulReelCatch(state: GameState, attacker: PlayerState, target: PlayerState, dt: number): void {
+  const reel = getCharacterMoves(state, attacker).special.reel;
+  if (!reel || target.stunned <= 0 || target.recovering > 0) {
+    return;
+  }
+  const dx = target.pos.x - attacker.pos.x;
+  const dy = target.pos.y - attacker.pos.y;
+  const distance = Math.hypot(dx, dy);
+  const front = attacker.radius + target.radius + reel.pullGap;
+  target.vel.x = 0;
+  target.vel.y = 0;
+  if (distance <= front || distance <= 0.001) {
+    return;
+  }
+  const share = attacker.specialActive > dt ? dt / attacker.specialActive : 1;
+  const next = distance + (front - distance) * share;
+  target.pos.x = attacker.pos.x + (dx / distance) * next;
+  target.pos.y = attacker.pos.y + (dy / distance) * next;
+}
+
 function executeSpecial(
   state: GameState,
   attacker: PlayerState,
@@ -1116,6 +1190,13 @@ function executeSpecial(
       }
       attacker.parry = Math.max(attacker.parry, framesToSeconds(specialMove.block.guardFrames));
       attacker.guardDir = normalise(target.pos.x - attacker.pos.x, target.pos.y - attacker.pos.y);
+      return true;
+    }
+    case 'special.reel_grab.v1': {
+      if (!specialMove.reel || !reelCatches(state, attacker, target)) {
+        return false;
+      }
+      catchWithReel(state, attacker, target, specialMove.reel.stunFrames);
       return true;
     }
     default:
@@ -1157,7 +1238,10 @@ function startSpecialAttempt(
     && inputAuthority > 0
     && Math.hypot(inputDir.x, inputDir.y) > 0
     ? resolveCommittedLocomotionDirection(player, target, playerInput, inputAuthority)
-    : { x: 0, y: 0 };
+    // A reel aims where the opponent is as it starts; its telegraph is the time to leave.
+    : specialMove.behaviorId === 'special.reel_grab.v1'
+      ? normalise(target.pos.x - player.pos.x, target.pos.y - player.pos.y)
+      : { x: 0, y: 0 };
   player.specialFlash = SPECIAL_FLASH_SECONDS;
 
   const startupAndActiveSeconds = framesToSeconds(
@@ -1200,10 +1284,17 @@ function advanceSpecialAttempt(
     executeSpecial(state, attacker, target);
     attacker.specialDidResolve = true;
   }
+  if (attacker.specialDidConnect) {
+    haulReelCatch(state, attacker, target, dt);
+  }
 
   attacker.specialActive = decrementSimulationTimer(attacker.specialActive, dt);
   if (attacker.specialActive <= 0) {
-    const recoverySeconds = framesToSeconds(specialMove.timing.recoveryFrames);
+    // A reel that caught nothing takes its longer whiff recovery.
+    const recoveryFrames = specialMove.reel && !attacker.specialDidConnect
+      ? specialMove.reel.recoveryOnWhiffFrames
+      : specialMove.timing.recoveryFrames;
+    const recoverySeconds = framesToSeconds(recoveryFrames);
     attacker.endLag = Math.max(attacker.endLag, recoverySeconds);
     attacker.cool.special = Math.max(
       attacker.cool.special,
@@ -2089,17 +2180,27 @@ export function step(
       combatBoostStepState.P2,
       observer,
     );
-    if (!p1BrokeLaunch) {
-      advanceCommittedSpecial(state, 'P1', dt);
+    const brokeLaunch: PlayersById<boolean> = { P1: p1BrokeLaunch, P2: p2BrokeLaunch };
+    // A reel that catches resolves first in the same way, so the fighter it catches drops
+    // its own special from either seat; two that would catch each other at once tangle,
+    // and both miss.
+    const p1Reels = !p1BrokeLaunch && reelResolvesNow(state, state.players.P1)
+      && reelCatches(state, state.players.P1, state.players.P2);
+    const p2Reels = !p2BrokeLaunch && reelResolvesNow(state, state.players.P2)
+      && reelCatches(state, state.players.P2, state.players.P1);
+    if (p1Reels && p2Reels) {
+      state.players.P1.specialDidResolve = true;
+      state.players.P2.specialDidResolve = true;
     }
-    if (!p2BrokeLaunch) {
-      advanceCommittedSpecial(state, 'P2', dt);
+    for (const id of p2Reels && !p1Reels ? (['P2', 'P1'] as const) : (['P1', 'P2'] as const)) {
+      if (!brokeLaunch[id]) {
+        advanceCommittedSpecial(state, id, dt);
+      }
     }
     // The launch that lands resolves first, so the fighter it launches drops its own attempt
     // the same way from either seat; fighters' reaches differ, so only one may land.
     const p2LandsAlone = launchConnectsNow(state, state.players.P2, state.players.P1)
       && !launchConnectsNow(state, state.players.P1, state.players.P2);
-    const brokeLaunch: PlayersById<boolean> = { P1: p1BrokeLaunch, P2: p2BrokeLaunch };
     for (const id of p2LandsAlone ? (['P2', 'P1'] as const) : (['P1', 'P2'] as const)) {
       if (!brokeLaunch[id]) {
         advanceCommittedLaunch(state, input, id, launchFrameStart[OPPONENT_BY_ID[id]], dt, observer);
@@ -2233,6 +2334,16 @@ function guardPresentation(player: PlayerState): { guardDir?: Vec2 } {
   return guardUp(player) ? { guardDir: cloneVec2(player.guardDir!) } : {};
 }
 
+function reelPresentation(state: GameState, player: PlayerState): Pick<PlayerRenderSnapshot, 'reel'> {
+  if (
+    getCharacterMoves(state, player).special.behaviorId !== 'special.reel_grab.v1'
+    || (player.specialStartup <= 0 && player.specialActive <= 0)
+  ) {
+    return {};
+  }
+  return { reel: { dir: cloneVec2(player.specialDir), caught: player.specialDidConnect ?? false } };
+}
+
 export function getRenderSnapshot(state: GameState): RenderSnapshot {
   const p1RecoveryProgress = state.players.P1.recovering > 0 && state.players.P1.recoveryDuration > 0
     ? 1 - (state.players.P1.recovering / state.players.P1.recoveryDuration)
@@ -2266,6 +2377,7 @@ export function getRenderSnapshot(state: GameState): RenderSnapshot {
         recoveryProgress: p1RecoveryProgress,
         ...getPlayerPresentation(state, state.players.P1),
         ...guardPresentation(state.players.P1),
+        ...reelPresentation(state, state.players.P1),
       },
       P2: {
         id: 'P2',
@@ -2287,6 +2399,7 @@ export function getRenderSnapshot(state: GameState): RenderSnapshot {
         recoveryProgress: p2RecoveryProgress,
         ...getPlayerPresentation(state, state.players.P2),
         ...guardPresentation(state.players.P2),
+        ...reelPresentation(state, state.players.P2),
       },
     },
     projectiles: state.projectiles.map((projectile) => ({

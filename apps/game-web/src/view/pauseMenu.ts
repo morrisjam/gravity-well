@@ -497,6 +497,10 @@ const CHARACTER_TUNING_FIELDS: CharacterTuningField[] = [
   { id: 'special-guard-arc', section: 'Special', label: 'Special Guard Arc (half, degrees)', step: 5, min: 0, max: 180, path: ['moves', 'special', 'block', 'arcDegrees'] },
   { id: 'special-guard-move', section: 'Special', label: 'Special Guard Movement', step: 0.05, min: 0, max: 1, path: ['moves', 'special', 'block', 'moveMultiplier'] },
   { id: 'special-guard-counter', section: 'Special', label: 'Special Guard Counter Startup', step: 1, min: 0, max: 600, path: ['moves', 'special', 'block', 'counterLaunchStartupFrames'] },
+  { id: 'special-reel-arc', section: 'Special', label: 'Reel Catch Arc (half, degrees)', step: 5, min: 0, max: 180, path: ['moves', 'special', 'reel', 'arcDegrees'] },
+  { id: 'special-reel-stun', section: 'Special', label: 'Reel Catch Stun Frames', step: 1, min: 0, max: 1200, path: ['moves', 'special', 'reel', 'stunFrames'] },
+  { id: 'special-reel-gap', section: 'Special', label: 'Reel Haul Gap', step: 0.25, min: 0, max: 100, path: ['moves', 'special', 'reel', 'pullGap'] },
+  { id: 'special-reel-whiff', section: 'Special', label: 'Reel Whiff Recovery', step: 1, min: 0, max: 1200, path: ['moves', 'special', 'reel', 'recoveryOnWhiffFrames'] },
 ];
 
 export const CHARACTER_TUNING_FIELD_IDS: readonly string[] = CHARACTER_TUNING_FIELDS.map(

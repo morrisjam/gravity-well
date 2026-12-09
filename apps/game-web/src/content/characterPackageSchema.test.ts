@@ -219,6 +219,22 @@ describe('character package schema', () => {
     expect(() => parseCharacterPackage(invalid)).toThrowError(CharacterPackageValidationError);
   });
 
+  test('reads a reel special, which needs its reel data and the reel kind', () => {
+    const payload = makeValidPackage();
+    const special = (payload.moves as Record<string, Record<string, unknown>>).special;
+    special.behaviorId = 'special.reel_grab.v1';
+    special.kind = 'reel';
+    delete special.projectile;
+    expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
+    special.reel = { arcDegrees: 35, stunFrames: 40, pullGap: 4.4, recoveryOnWhiffFrames: 40 };
+    expect(parseCharacterPackage(payload).moves.special.reel).toEqual(special.reel);
+    special.kind = 'command_grab';
+    expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
+    special.kind = 'reel';
+    (special.reel as Record<string, unknown>).arcDegrees = 200;
+    expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
+  });
+
   test('rejects payload when special behavior id is not allow-listed', () => {
     const invalid = makeValidPackage();
     const moves = invalid.moves as Record<string, unknown>;

@@ -451,10 +451,11 @@ function validateMoves(
   const specialCommandGrab = readOptionalObject(special, 'commandGrab', 'moves.special.commandGrab', issues);
   const specialMovement = readOptionalObject(special, 'movement', 'moves.special.movement', issues);
   const specialBlock = readOptionalObject(special, 'block', 'moves.special.block', issues);
+  const specialReel = readOptionalObject(special, 'reel', 'moves.special.reel', issues);
 
-  const allowedKinds = new Set(['projectile', 'command_grab', 'movement', 'block']);
+  const allowedKinds = new Set(['projectile', 'command_grab', 'movement', 'block', 'reel']);
   if (specialKind && !allowedKinds.has(specialKind)) {
-    pushIssue(issues, 'moves.special.kind', 'must be one of: projectile, command_grab, movement, block.');
+    pushIssue(issues, 'moves.special.kind', 'must be one of: projectile, command_grab, movement, block, reel.');
   }
   const allowedBehaviorIds = new Set<string>(SPECIAL_MOVE_BEHAVIOR_IDS);
   if (specialBehaviorId && !allowedBehaviorIds.has(specialBehaviorId)) {
@@ -469,6 +470,7 @@ function validateMoves(
     'special.command_grab.v1': 'command_grab',
     'special.movement_dash.v1': 'movement',
     'special.block_guard.v1': 'block',
+    'special.reel_grab.v1': 'reel',
   };
   if (specialBehaviorId && specialKind && specialBehaviorId in expectedKindByBehaviorId) {
     const expectedKind = expectedKindByBehaviorId[specialBehaviorId as SpecialMoveBehaviorId];
@@ -547,6 +549,14 @@ function validateMoves(
         counterLaunchStartupFrames: readOptionalNumber(specialBlock, 'counterLaunchStartupFrames', 'moves.special.block.counterLaunchStartupFrames', issues, 0, { min: 0, max: 600 }),
       }
       : undefined,
+    reel: specialReel
+      ? {
+        arcDegrees: readNumber(specialReel, 'arcDegrees', 'moves.special.reel.arcDegrees', issues, { min: 0, max: 180 }),
+        stunFrames: readNumber(specialReel, 'stunFrames', 'moves.special.reel.stunFrames', issues, { min: 0, max: 1200 }),
+        pullGap: readNumber(specialReel, 'pullGap', 'moves.special.reel.pullGap', issues, { min: 0, max: 100 }),
+        recoveryOnWhiffFrames: readNumber(specialReel, 'recoveryOnWhiffFrames', 'moves.special.reel.recoveryOnWhiffFrames', issues, { min: 0, max: 1200 }),
+      }
+      : undefined,
   };
 
   const hasCriticalNull =
@@ -587,6 +597,10 @@ function validateMoves(
     pushIssue(issues, 'moves.special.block', 'is required when behaviorId is special.block_guard.v1.');
     return null;
   }
+  if (specialData.behaviorId === 'special.reel_grab.v1' && !specialData.reel) {
+    pushIssue(issues, 'moves.special.reel', 'is required when behaviorId is special.reel_grab.v1.');
+    return null;
+  }
 
   if (specialData.projectile && Object.values(specialData.projectile).some((value) => value === null)) {
     return null;
@@ -598,6 +612,9 @@ function validateMoves(
     return null;
   }
   if (specialData.block && Object.values(specialData.block).some((value) => value === null)) {
+    return null;
+  }
+  if (specialData.reel && Object.values(specialData.reel).some((value) => value === null)) {
     return null;
   }
 
