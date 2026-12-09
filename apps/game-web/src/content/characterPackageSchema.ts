@@ -452,10 +452,11 @@ function validateMoves(
   const specialMovement = readOptionalObject(special, 'movement', 'moves.special.movement', issues);
   const specialBlock = readOptionalObject(special, 'block', 'moves.special.block', issues);
   const specialReel = readOptionalObject(special, 'reel', 'moves.special.reel', issues);
+  const specialVoidStep = readOptionalObject(special, 'voidStep', 'moves.special.voidStep', issues);
 
-  const allowedKinds = new Set(['projectile', 'command_grab', 'movement', 'block', 'reel']);
+  const allowedKinds = new Set(['projectile', 'command_grab', 'movement', 'block', 'reel', 'teleport']);
   if (specialKind && !allowedKinds.has(specialKind)) {
-    pushIssue(issues, 'moves.special.kind', 'must be one of: projectile, command_grab, movement, block, reel.');
+    pushIssue(issues, 'moves.special.kind', 'must be one of: projectile, command_grab, movement, block, reel, teleport.');
   }
   const allowedBehaviorIds = new Set<string>(SPECIAL_MOVE_BEHAVIOR_IDS);
   if (specialBehaviorId && !allowedBehaviorIds.has(specialBehaviorId)) {
@@ -471,6 +472,7 @@ function validateMoves(
     'special.movement_dash.v1': 'movement',
     'special.block_guard.v1': 'block',
     'special.reel_grab.v1': 'reel',
+    'special.void_step.v1': 'teleport',
   };
   if (specialBehaviorId && specialKind && specialBehaviorId in expectedKindByBehaviorId) {
     const expectedKind = expectedKindByBehaviorId[specialBehaviorId as SpecialMoveBehaviorId];
@@ -557,6 +559,13 @@ function validateMoves(
         recoveryOnWhiffFrames: readNumber(specialReel, 'recoveryOnWhiffFrames', 'moves.special.reel.recoveryOnWhiffFrames', issues, { min: 0, max: 1200 }),
       }
       : undefined,
+    voidStep: specialVoidStep
+      ? {
+        voidFrames: readNumber(specialVoidStep, 'voidFrames', 'moves.special.voidStep.voidFrames', issues, { min: 1, max: 600 }),
+        behindGap: readNumber(specialVoidStep, 'behindGap', 'moves.special.voidStep.behindGap', issues, { min: 0, max: 100 }),
+        recoveryOnWhiffFrames: readNumber(specialVoidStep, 'recoveryOnWhiffFrames', 'moves.special.voidStep.recoveryOnWhiffFrames', issues, { min: 0, max: 1200 }),
+      }
+      : undefined,
   };
 
   const hasCriticalNull =
@@ -615,6 +624,23 @@ function validateMoves(
     return null;
   }
   if (specialData.reel && Object.values(specialData.reel).some((value) => value === null)) {
+    return null;
+  }
+  if (specialData.behaviorId === 'special.void_step.v1') {
+    if (!specialData.voidStep) {
+      pushIssue(issues, 'moves.special.voidStep', 'is required when behaviorId is special.void_step.v1.');
+      return null;
+    }
+    if (Object.values(specialData.voidStep).some((value) => value === null)) {
+      return null;
+    }
+    // The arrival (the active frames after the void) is where its follow-up starts.
+    if ((specialData.voidStep.voidFrames as number) >= (specialData.timing!.activeFrames as number)) {
+      pushIssue(issues, 'moves.special.voidStep.voidFrames', 'must be fewer than moves.special.timing.activeFrames.');
+      return null;
+    }
+  }
+  if (specialData.voidStep && Object.values(specialData.voidStep).some((value) => value === null)) {
     return null;
   }
 

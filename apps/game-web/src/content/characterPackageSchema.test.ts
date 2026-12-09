@@ -235,6 +235,23 @@ describe('character package schema', () => {
     expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
   });
 
+  test('reads a Void Step special, which needs its data, the teleport kind and an arrival', () => {
+    const payload = makeValidPackage();
+    const special = (payload.moves as Record<string, Record<string, unknown>>).special;
+    special.behaviorId = 'special.void_step.v1';
+    special.kind = 'teleport';
+    delete special.projectile;
+    (special.timing as Record<string, unknown>).activeFrames = 16;
+    expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
+    special.voidStep = { voidFrames: 8, behindGap: 2.2, recoveryOnWhiffFrames: 36 };
+    expect(parseCharacterPackage(payload).moves.special.voidStep).toEqual(special.voidStep);
+    special.kind = 'movement';
+    expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
+    special.kind = 'teleport';
+    (special.voidStep as Record<string, unknown>).voidFrames = 16;
+    expect(() => parseCharacterPackage(payload)).toThrowError(CharacterPackageValidationError);
+  });
+
   test('rejects payload when special behavior id is not allow-listed', () => {
     const invalid = makeValidPackage();
     const moves = invalid.moves as Record<string, unknown>;

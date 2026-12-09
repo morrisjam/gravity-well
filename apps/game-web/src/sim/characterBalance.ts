@@ -16,7 +16,7 @@ export interface CharacterBalanceConfig {
 export type CharacterBalanceOverrides = Partial<Record<CharacterId, CharacterBalanceConfig>>;
 
 function cloneSpecialMove(special: SpecialMoveData): SpecialMoveData {
-  const { projectile, commandGrab, movement, block, reel, ...base } = special;
+  const { projectile, commandGrab, movement, block, reel, voidStep, ...base } = special;
   return {
     ...base,
     timing: { ...special.timing },
@@ -26,6 +26,7 @@ function cloneSpecialMove(special: SpecialMoveData): SpecialMoveData {
     ...(movement ? { movement: { ...movement } } : {}),
     ...(block ? { block: { ...block } } : {}),
     ...(reel ? { reel: { ...reel } } : {}),
+    ...(voidStep ? { voidStep: { ...voidStep } } : {}),
   };
 }
 
@@ -111,6 +112,7 @@ export function sanitiseCharacterBalanceConfig(
   const specialMovement = asRecord(special.movement);
   const specialBlock = asRecord(special.block);
   const specialReel = asRecord(special.reel);
+  const specialVoidStep = asRecord(special.voidStep);
   const boost = asRecord(moves.boost);
   const superBoost = asRecord(moves.superBoost);
 
@@ -203,6 +205,13 @@ export function sanitiseCharacterBalanceConfig(
     config.moves.special.reel.stunFrames = readNumber(specialReel.stunFrames, base.moves.special.reel.stunFrames, 0, 1200, true);
     config.moves.special.reel.pullGap = readNumber(specialReel.pullGap, base.moves.special.reel.pullGap, 0, 100, false);
     config.moves.special.reel.recoveryOnWhiffFrames = readNumber(specialReel.recoveryOnWhiffFrames, base.moves.special.reel.recoveryOnWhiffFrames, 0, 1200, true);
+  }
+  if (config.moves.special.voidStep && base.moves.special.voidStep) {
+    // The void must leave at least one arrival frame inside the active frames.
+    const maxVoidFrames = Math.max(1, config.moves.special.timing.activeFrames - 1);
+    config.moves.special.voidStep.voidFrames = Math.min(maxVoidFrames, readNumber(specialVoidStep.voidFrames, base.moves.special.voidStep.voidFrames, 1, 600, true));
+    config.moves.special.voidStep.behindGap = readNumber(specialVoidStep.behindGap, base.moves.special.voidStep.behindGap, 0, 100, false);
+    config.moves.special.voidStep.recoveryOnWhiffFrames = readNumber(specialVoidStep.recoveryOnWhiffFrames, base.moves.special.voidStep.recoveryOnWhiffFrames, 0, 1200, true);
   }
   config.moves.boost.holdSpeedMultiplier = readNumber(boost.holdSpeedMultiplier, base.moves.boost.holdSpeedMultiplier, 0.1, 5);
   config.moves.boost.holdFuelPerSecond = readNumber(boost.holdFuelPerSecond, base.moves.boost.holdFuelPerSecond, 0, 100);

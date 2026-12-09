@@ -146,8 +146,9 @@ export interface PlayerState {
   specialDidResolve: boolean;
   specialDir: Vec2;
   /**
-   * A ranged grab special (the Abyssal Reel) caught its target and is hauling it in, until
-   * the special's active frames end. Older saved states may lack it.
+   * A ranged grab special (the Abyssal Reel) caught its target and is hauling it in, or a
+   * Void Step found its target and went, until the special's active frames end. Older saved
+   * states may lack it.
    */
   specialDidConnect?: boolean;
   /**
@@ -236,6 +237,12 @@ export interface PlayerRenderSnapshot {
    * frames: the way its arms aim, and whether they caught and are hauling the opponent in.
    */
   reel?: { dir: Vec2; caught: boolean };
+  /**
+   * A Void Step under way (the Void Seer): its tell (startup), the void (gone: unseen and
+   * untouchable, held behind the target) and its arrival behind the target. `dir` is the way
+   * it went through the target, fixed as it vanished; zero during the tell.
+   */
+  voidStep?: { phase: 'tell' | 'void' | 'arrive'; dir: Vec2 };
 }
 
 export interface ProjectileRenderSnapshot {

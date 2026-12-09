@@ -501,6 +501,9 @@ const CHARACTER_TUNING_FIELDS: CharacterTuningField[] = [
   { id: 'special-reel-stun', section: 'Special', label: 'Reel Catch Stun Frames', step: 1, min: 0, max: 1200, path: ['moves', 'special', 'reel', 'stunFrames'] },
   { id: 'special-reel-gap', section: 'Special', label: 'Reel Haul Gap', step: 0.25, min: 0, max: 100, path: ['moves', 'special', 'reel', 'pullGap'] },
   { id: 'special-reel-whiff', section: 'Special', label: 'Reel Whiff Recovery', step: 1, min: 0, max: 1200, path: ['moves', 'special', 'reel', 'recoveryOnWhiffFrames'] },
+  { id: 'special-void-frames', section: 'Special', label: 'Void Step Void Frames', step: 1, min: 1, max: 600, path: ['moves', 'special', 'voidStep', 'voidFrames'] },
+  { id: 'special-void-gap', section: 'Special', label: 'Void Step Behind Gap', step: 0.25, min: 0, max: 100, path: ['moves', 'special', 'voidStep', 'behindGap'] },
+  { id: 'special-void-whiff', section: 'Special', label: 'Void Step Whiff Recovery', step: 1, min: 0, max: 1200, path: ['moves', 'special', 'voidStep', 'recoveryOnWhiffFrames'] },
 ];
 
 export const CHARACTER_TUNING_FIELD_IDS: readonly string[] = CHARACTER_TUNING_FIELDS.map(

@@ -722,6 +722,8 @@ function resolveLaunchClash(
 
 function startLaunchAttempt(state: GameState, player: PlayerState): boolean {
   const launchFrameData = getCharacterMoves(state, player).launch;
+  // A Void Step's arrival comes out with the weapon drawn: a launch cancels it.
+  const fromArrival = voidStepArriving(state, player);
   if (
     player.cool.launch > 0
     || player.parryStartup > 0
@@ -730,10 +732,14 @@ function startLaunchAttempt(state: GameState, player: PlayerState): boolean {
     || player.launchActive > 0
     || player.dunkStartup > 0
     || player.dunkActive > 0
-    || player.specialStartup > 0
-    || player.specialActive > 0
+    || (!fromArrival && (player.specialStartup > 0 || player.specialActive > 0))
   ) {
     return false;
+  }
+  if (fromArrival) {
+    const specialTiming = getCharacterMoves(state, player).special.timing;
+    player.cool.special = Math.max(player.cool.special, framesToSeconds(specialTiming.cooldownFrames));
+    clearSpecialAttempt(player);
   }
   player.launchStartup = framesToSeconds(launchFrameData.startupFrames);
   player.launchActive = player.launchStartup > 0 ? 0 : framesToSeconds(launchFrameData.activeFrames);
@@ -810,10 +816,14 @@ function advanceParryStartup(state: GameState, player: PlayerState, dt: number):
   }
 }
 
-/** The attacker's active launch reaches the target: the bodies plus its reach. */
+/**
+ * The attacker's active launch reaches the target: the bodies plus its reach. A fighter gone
+ * into a Void Step can't be reached.
+ */
 function launchInRange(state: GameState, attacker: PlayerState, target: PlayerState): boolean {
   const reach = getCharacterMoves(state, attacker).launch.reach;
-  return distanceVec2(attacker.pos, target.pos) <= attacker.radius + target.radius + reach;
+  return !inVoid(state, target)
+    && distanceVec2(attacker.pos, target.pos) <= attacker.radius + target.radius + reach;
 }
 
 /** A launch that lands this frame unless the other lands too (a clash). */
@@ -1018,7 +1028,8 @@ function advanceDunkAttempt(
     return;
   }
 
-  const inRange = distanceVec2(attacker.pos, target.pos) <= dunkFrameData.hitRange;
+  const inRange = !inVoid(state, target)
+    && distanceVec2(attacker.pos, target.pos) <= dunkFrameData.hitRange;
   if (inRange && defenceHolds(state, target, attacker)) {
     // A parry or guard turns a dunk aside as it does a launch (James, 2026-12-08).
     resolveDefence(state, target, attacker);
@@ -1081,7 +1092,7 @@ function spawnSpecialProjectile(state: GameState, attacker: PlayerState, target:
 function reelCatches(state: GameState, attacker: PlayerState, target: PlayerState): boolean {
   const specialMove = getCharacterMoves(state, attacker).special;
   const reel = specialMove.reel;
-  if (!reel || target.helpless > 0 || target.recovering > 0) {
+  if (!reel || target.helpless > 0 || target.recovering > 0 || inVoid(state, target)) {
     return false;
   }
   const dx = target.pos.x - attacker.pos.x;
@@ -1143,6 +1154,110 @@ function haulReelCatch(state: GameState, attacker: PlayerState, target: PlayerSt
   target.pos.y = attacker.pos.y + (dy / distance) * next;
 }
 
+const VOID_STEP_BEHAVIOR_ID = 'special.void_step.v1';
+/** A Void Step never lands its fighter closer than this to the arena wall. */
+const VOID_STEP_WALL_MARGIN = 0.5;
+
+/**
+ * The fighter is gone into a Void Step: unseen and untouchable, held behind its target, for
+ * the step's void frames from the vanish (counted with half a frame's margin, so the timer's
+ * float steps never shift it).
+ */
+function inVoid(state: GameState, player: PlayerState): boolean {
+  if (!player.specialDidConnect || player.specialActive <= 0) {
+    return false;
+  }
+  const special = getCharacterMoves(state, player).special;
+  if (special.behaviorId !== VOID_STEP_BEHAVIOR_ID || !special.voidStep) {
+    return false;
+  }
+  const arrivalFrames = special.timing.activeFrames - special.voidStep.voidFrames;
+  return player.specialActive > framesToSeconds(arrivalFrames - 0.5);
+}
+
+/** The fighter is back from a Void Step, in its arrival: the rest of its active frames. */
+function voidStepArriving(state: GameState, player: PlayerState): boolean {
+  return player.specialDidConnect === true
+    && player.specialActive > 0
+    && getCharacterMoves(state, player).special.behaviorId === VOID_STEP_BEHAVIOR_ID
+    && !inVoid(state, player);
+}
+
+/**
+ * Whether a Void Step from the attacker finds its target now: within its range of the body's
+ * centre, and not launched, dunked or gone into a Void Step of its own.
+ */
+function voidStepReaches(state: GameState, attacker: PlayerState, target: PlayerState): boolean {
+  const specialMove = getCharacterMoves(state, attacker).special;
+  return specialMove.voidStep !== undefined
+    && target.helpless <= 0
+    && target.recovering <= 0
+    && !inVoid(state, target)
+    && distanceVec2(attacker.pos, target.pos) <= specialMove.size.range;
+}
+
+/** The attacker's Void Step resolves this frame: its first active frame, with it still in control. */
+function voidStepResolvesNow(state: GameState, attacker: PlayerState): boolean {
+  return getCharacterMoves(state, attacker).special.behaviorId === VOID_STEP_BEHAVIOR_ID
+    && attacker.specialStartup <= 0
+    && attacker.specialActive > 0
+    && !attacker.specialDidResolve
+    && attacker.stunned <= 0
+    && attacker.helpless <= 0
+    && attacker.recovering <= 0
+    && !state.winner;
+}
+
+/**
+ * Where a Void Step holds its fighter: behind the target on the far side from where it
+ * vanished (along `specialDir`), the bodies `behindGap` apart. Where that would be past the
+ * arena wall it turns round the target, toward the side it was already on, just as far as it
+ * must to stay inside. Arithmetic and square roots only, so every engine agrees.
+ */
+function voidStepLanding(state: GameState, attacker: PlayerState, target: PlayerState): Vec2 {
+  const voidStep = getCharacterMoves(state, attacker).special.voidStep;
+  const reach = attacker.radius + target.radius + (voidStep?.behindGap ?? 0);
+  const limit = ARENA_RADIUS - VOID_STEP_WALL_MARGIN;
+  let ux = attacker.specialDir.x;
+  let uy = attacker.specialDir.y;
+  const tx = target.pos.x;
+  const ty = target.pos.y;
+  const ex = tx + ux * reach;
+  const ey = ty + uy * reach;
+  const targetFromCentre = Math.hypot(tx, ty);
+  if (ex * ex + ey * ey > limit * limit && targetFromCentre > 1e-6 && reach > 1e-6) {
+    // Every direction u with |target + u * reach| <= limit has (target . u) <= k.
+    const k = (limit * limit - targetFromCentre * targetFromCentre - reach * reach) / (2 * reach);
+    const along = clamp(k / targetFromCentre, -1, 1);
+    const outX = tx / targetFromCentre;
+    const outY = ty / targetFromCentre;
+    const side = ux * -outY + uy * outX >= 0 ? 1 : -1;
+    const across = Math.sqrt(Math.max(0, 1 - along * along)) * side;
+    ux = outX * along - outY * across;
+    uy = outY * along + outX * across;
+  }
+  return { x: tx + ux * reach, y: ty + uy * reach };
+}
+
+/** Hold a Void Step's fighter where it will reappear, still. */
+function holdInVoid(state: GameState, attacker: PlayerState, target: PlayerState): void {
+  attacker.pos = voidStepLanding(state, attacker, target);
+  attacker.vel.x = 0;
+  attacker.vel.y = 0;
+}
+
+/** The Void Step's vanish: it fixes the way through the target and goes. */
+function vanishIntoVoid(state: GameState, attacker: PlayerState, target: PlayerState): void {
+  const through = normalise(target.pos.x - attacker.pos.x, target.pos.y - attacker.pos.y);
+  attacker.specialDir = through.x === 0 && through.y === 0
+    ? { x: attacker.id === 'P1' ? 1 : -1, y: 0 }
+    : through;
+  attacker.specialDidConnect = true;
+  finishCommittedBoost(attacker, true);
+  finishSuperBoost(state, attacker);
+  holdInVoid(state, attacker, target);
+}
+
 function executeSpecial(
   state: GameState,
   attacker: PlayerState,
@@ -1153,7 +1268,8 @@ function executeSpecial(
     case 'special.projectile.v1':
       return spawnSpecialProjectile(state, attacker, target);
     case 'special.command_grab.v1': {
-      const inRange = distanceVec2(attacker.pos, target.pos) <= specialMove.size.range;
+      const inRange = !inVoid(state, target)
+        && distanceVec2(attacker.pos, target.pos) <= specialMove.size.range;
       if (!inRange || !specialMove.commandGrab) {
         return false;
       }
@@ -1186,6 +1302,13 @@ function executeSpecial(
         return false;
       }
       catchWithReel(state, attacker, target, specialMove.reel.stunFrames);
+      return true;
+    }
+    case 'special.void_step.v1': {
+      if (!voidStepReaches(state, attacker, target)) {
+        return false;
+      }
+      vanishIntoVoid(state, attacker, target);
       return true;
     }
     default:
@@ -1275,13 +1398,22 @@ function advanceSpecialAttempt(
   }
   if (attacker.specialDidConnect) {
     haulReelCatch(state, attacker, target, dt);
+    if (inVoid(state, attacker)) {
+      holdInVoid(state, attacker, target);
+    }
+  } else if (specialMove.voidStep) {
+    // A Void Step that found no one (or tangled with another) ends at once.
+    attacker.specialActive = 0;
   }
 
   attacker.specialActive = decrementSimulationTimer(attacker.specialActive, dt);
   if (attacker.specialActive <= 0) {
-    // A reel that caught nothing takes its longer whiff recovery.
-    const recoveryFrames = specialMove.reel && !attacker.specialDidConnect
-      ? specialMove.reel.recoveryOnWhiffFrames
+    // A reel that caught nothing, or a Void Step that found no one, takes its longer whiff
+    // recovery.
+    const whiffRecoveryFrames = specialMove.reel?.recoveryOnWhiffFrames
+      ?? specialMove.voidStep?.recoveryOnWhiffFrames;
+    const recoveryFrames = whiffRecoveryFrames !== undefined && !attacker.specialDidConnect
+      ? whiffRecoveryFrames
       : specialMove.timing.recoveryFrames;
     const recoverySeconds = framesToSeconds(recoveryFrames);
     attacker.endLag = Math.max(attacker.endLag, recoverySeconds);
@@ -1614,7 +1746,8 @@ function movement(
   const playerMoves = getCharacterMoves(state, player);
   const target = state.players[OPPONENT_BY_ID[playerId]];
 
-  if (player.recovering > 0 || player.stunned > 0 || player.helpless > 0 || state.winner) {
+  // Gone into a Void Step, a fighter has no say until it reappears.
+  if (player.recovering > 0 || player.stunned > 0 || player.helpless > 0 || state.winner || inVoid(state, player)) {
     finishCommittedBoost(player, true);
     finishSuperBoost(state, player);
     return;
@@ -1961,7 +2094,7 @@ function resolveCloseRangeSeparation(state: GameState): void {
   if (state.winner || p1.recovering > 0 || p2.recovering > 0) {
     return;
   }
-  if (p1.helpless > 0 || p2.helpless > 0) {
+  if (p1.helpless > 0 || p2.helpless > 0 || inVoid(state, p1) || inVoid(state, p2)) {
     return;
   }
   const p1InCommit = p1.parryStartup > 0 || p1.parry > 0
@@ -2110,7 +2243,7 @@ function updateProjectiles(state: GameState, dt: number): void {
     projectile.pos.y += projectile.vel.y * dt;
 
     const target = state.players[OPPONENT_BY_ID[projectile.ownerId]];
-    if (distanceVec2(projectile.pos, target.pos) < target.radius + projectile.hitRadius && target.parry <= 0) {
+    if (distanceVec2(projectile.pos, target.pos) < target.radius + projectile.hitRadius && target.parry <= 0 && !inVoid(state, target)) {
       setStunned(state, target, projectile.stunSeconds);
       if (target.helpless <= 0) {
         target.fuel = Math.max(0, target.fuel - projectile.fuelDamage);
@@ -2178,6 +2311,15 @@ export function step(
     const p2Reels = !p2BrokeLaunch && reelResolvesNow(state, state.players.P2)
       && reelCatches(state, state.players.P2, state.players.P1);
     if (p1Reels && p2Reels) {
+      state.players.P1.specialDidResolve = true;
+      state.players.P2.specialDidResolve = true;
+    }
+    // Two Void Steps that would go on the same frame tangle in the same way, and both miss.
+    if (
+      !p1BrokeLaunch && !p2BrokeLaunch
+      && voidStepResolvesNow(state, state.players.P1) && voidStepReaches(state, state.players.P1, state.players.P2)
+      && voidStepResolvesNow(state, state.players.P2) && voidStepReaches(state, state.players.P2, state.players.P1)
+    ) {
       state.players.P1.specialDidResolve = true;
       state.players.P2.specialDidResolve = true;
     }
@@ -2333,6 +2475,22 @@ function reelPresentation(state: GameState, player: PlayerState): Pick<PlayerRen
   return { reel: { dir: cloneVec2(player.specialDir), caught: player.specialDidConnect ?? false } };
 }
 
+function voidStepPresentation(state: GameState, player: PlayerState): Pick<PlayerRenderSnapshot, 'voidStep'> {
+  if (getCharacterMoves(state, player).special.behaviorId !== VOID_STEP_BEHAVIOR_ID) {
+    return {};
+  }
+  if (player.specialStartup > 0) {
+    return { voidStep: { phase: 'tell', dir: cloneVec2(player.specialDir) } };
+  }
+  if (inVoid(state, player)) {
+    return { voidStep: { phase: 'void', dir: cloneVec2(player.specialDir) } };
+  }
+  if (voidStepArriving(state, player)) {
+    return { voidStep: { phase: 'arrive', dir: cloneVec2(player.specialDir) } };
+  }
+  return {};
+}
+
 export function getRenderSnapshot(state: GameState): RenderSnapshot {
   const p1RecoveryProgress = state.players.P1.recovering > 0 && state.players.P1.recoveryDuration > 0
     ? 1 - (state.players.P1.recovering / state.players.P1.recoveryDuration)
@@ -2367,6 +2525,7 @@ export function getRenderSnapshot(state: GameState): RenderSnapshot {
         ...getPlayerPresentation(state, state.players.P1),
         ...guardPresentation(state.players.P1),
         ...reelPresentation(state, state.players.P1),
+        ...voidStepPresentation(state, state.players.P1),
       },
       P2: {
         id: 'P2',
@@ -2389,6 +2548,7 @@ export function getRenderSnapshot(state: GameState): RenderSnapshot {
         ...getPlayerPresentation(state, state.players.P2),
         ...guardPresentation(state.players.P2),
         ...reelPresentation(state, state.players.P2),
+        ...voidStepPresentation(state, state.players.P2),
       },
     },
     projectiles: state.projectiles.map((projectile) => ({

@@ -64,13 +64,14 @@ export interface ProjectileMoveData {
   visualId: string;
 }
 
-export type SpecialMoveKind = 'projectile' | 'command_grab' | 'movement' | 'block' | 'reel';
+export type SpecialMoveKind = 'projectile' | 'command_grab' | 'movement' | 'block' | 'reel' | 'teleport';
 export type SpecialMoveBehaviorId =
   | 'special.projectile.v1'
   | 'special.command_grab.v1'
   | 'special.movement_dash.v1'
   | 'special.block_guard.v1'
-  | 'special.reel_grab.v1';
+  | 'special.reel_grab.v1'
+  | 'special.void_step.v1';
 
 export const SPECIAL_MOVE_BEHAVIOR_IDS: SpecialMoveBehaviorId[] = [
   'special.projectile.v1',
@@ -78,6 +79,7 @@ export const SPECIAL_MOVE_BEHAVIOR_IDS: SpecialMoveBehaviorId[] = [
   'special.movement_dash.v1',
   'special.block_guard.v1',
   'special.reel_grab.v1',
+  'special.void_step.v1',
 ];
 
 export interface SpecialTimingData {
@@ -128,6 +130,24 @@ export interface SpecialReelData {
   recoveryOnWhiffFrames: number;
 }
 
+/**
+ * A teleport behind the target (the Void Seer's Void Step). After its startup (the tell) it
+ * vanishes on its first active frame if the target is within `size.range` of the body's
+ * centre and can be reached (not launched or dunked): for `voidFrames` it is gone, unseen
+ * and untouchable, held just behind the target on the far side from where it vanished.
+ * The rest of the active frames are the arrival, which a launch can cancel into; then
+ * `timing.recoveryFrames`. A step that finds no one ends at once in the longer whiff
+ * recovery.
+ */
+export interface SpecialVoidStepData {
+  /** Frames it is gone, counted from the vanish (its first active frame). */
+  voidFrames: number;
+  /** The gap it reappears at behind the target, between the two bodies, in arena units. */
+  behindGap: number;
+  /** Recovery after a step that finds no one in reach; `timing.recoveryFrames` follows an arrival. */
+  recoveryOnWhiffFrames: number;
+}
+
 export interface SpecialMoveData {
   id: string;
   label: string;
@@ -141,6 +161,7 @@ export interface SpecialMoveData {
   movement?: SpecialMovementData;
   block?: SpecialBlockData;
   reel?: SpecialReelData;
+  voidStep?: SpecialVoidStepData;
 }
 
 export interface MoveFrameData {
