@@ -48,6 +48,7 @@ const STAGE_TARGET = resolveVisualAlphaStageTarget(process.env.VISUAL_ALPHA_SMOK
 const EXPECTED_STAGE_ID = STAGE_TARGET.stageId;
 const EXPECTED_STAGE_MODEL_ID = STAGE_TARGET.modelId;
 const EXPECTED_CHARACTER_ATLAS_IDS = [
+  'character_abyssal_animset',
   'character_duelist_animset',
   'character_vanguard_animset',
 ] as const;
