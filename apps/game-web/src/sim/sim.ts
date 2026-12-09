@@ -18,7 +18,7 @@ import {
   type CharacterBalanceConfig,
   type CharacterBalanceOverrides,
 } from './characterBalance';
-import { cosDegrees, decrementSimulationTimer, framesToSeconds, SIMULATION_FRAME_RATE_HZ } from './moveData';
+import { cosDegrees, decrementSimulationTimer, framesToSeconds, SIMULATION_FRAME_RATE_HZ, voidStepGone } from './moveData';
 import { nextRngState, rngStateToUnitFloat, sanitiseSeed } from './rng';
 import { createDefaultTuning } from './tuning';
 import type {
@@ -1168,11 +1168,7 @@ function inVoid(state: GameState, player: PlayerState): boolean {
     return false;
   }
   const special = getCharacterMoves(state, player).special;
-  if (special.behaviorId !== VOID_STEP_BEHAVIOR_ID || !special.voidStep) {
-    return false;
-  }
-  const arrivalFrames = special.timing.activeFrames - special.voidStep.voidFrames;
-  return player.specialActive > framesToSeconds(arrivalFrames - 0.5);
+  return special.behaviorId === VOID_STEP_BEHAVIOR_ID && voidStepGone(special, player.specialActive);
 }
 
 /** The fighter is back from a Void Step, in its arrival: the rest of its active frames. */

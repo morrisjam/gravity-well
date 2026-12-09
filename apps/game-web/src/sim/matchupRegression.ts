@@ -288,6 +288,29 @@ const MATCHUP_SMOKE_FIXTURES: MatchupSmokeFixture[] = [
       return { pass: true, message: 'Reel catch behavior is stable.' };
     },
   },
+  {
+    id: 'special_void_step',
+    description: 'Void Seer Void Step vanishes and reappears behind its target, facing it.',
+    totalFrames: 24,
+    loadout: {
+      P1: 'void_seer',
+      P2: 'vanguard',
+    },
+    setup: (state) => {
+      state.players.P1.pos = { x: 0, y: 0 };
+      state.players.P2.pos = { x: 9, y: 0 };
+    },
+    inputForFrame: specialInput,
+    semanticCheck: (state) => {
+      if (state.players.P1.specialDidConnect !== true) {
+        return { pass: false, message: 'Void Step did not go.' };
+      }
+      if (state.players.P1.pos.x <= state.players.P2.pos.x) {
+        return { pass: false, message: 'Void Step did not land behind the target.' };
+      }
+      return { pass: true, message: 'Void Step behavior is stable.' };
+    },
+  },
 ];
 
 function runFixtureForProfile(profileId: string, fixture: MatchupSmokeFixture): MatchupSmokeFixtureResult {

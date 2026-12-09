@@ -310,6 +310,19 @@ export function decrementSimulationTimer(remaining: number, dt: number): number 
   return next <= 1e-9 ? 0 : next;
 }
 
+/**
+ * Whether a Void Step that went (it found its target) is still in its void at this active
+ * timer, rather than its arrival: the void's frames are counted from the vanish, with half a
+ * frame's margin so the timer's float steps never shift it. Shared by the sim and the AI.
+ */
+export function voidStepGone(special: SpecialMoveData, specialActive: number): boolean {
+  if (!special.voidStep || specialActive <= 0) {
+    return false;
+  }
+  const arrivalFrames = special.timing.activeFrames - special.voidStep.voidFrames;
+  return specialActive > framesToSeconds(arrivalFrames - 0.5);
+}
+
 /** cos of an angle in degrees, from basic arithmetic only so every engine agrees exactly. */
 export function cosDegrees(degrees: number): number {
   const clamped = Math.min(180, Math.max(0, degrees));

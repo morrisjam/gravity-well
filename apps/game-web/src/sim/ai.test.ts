@@ -3149,3 +3149,70 @@ describe('the Abyssal Reel', () => {
     expect(tick.decision.movementIntent).not.toBe('bait_evade');
   });
 });
+
+describe('the Void Seer Void Step', () => {
+  const STEP = createCharacterBalanceConfig('void_seer').moves.special;
+  const behaviorTuning = { ...createDefaultAiBehaviorTuning(), errorRateScale: 0 };
+  const ready = (seed: number, profileId: 'veteran' | 'ace' = 'veteran') => ({
+    ...createAiController({ seed, profileId, behaviorTuning }),
+    reactionFramesRemaining: 0,
+    decisionLockFrames: 0,
+  });
+
+  test('steps onto an opponent held in a long recovery out of launch reach, never in plain neutral', () => {
+    const held = createInitialState({ seed: 601, loadout: { P1: 'void_seer', P2: 'vanguard' } });
+    held.players.P1.pos = { x: -5, y: 0 };
+    held.players.P2.pos = { x: 5, y: 0 };
+    held.players.P2.endLag = framesToSeconds(44);
+    held.players.P1.cool.boost = 1;
+    let stepped = 0;
+    for (let seed = 1; seed <= 16; seed += 1) {
+      const tick = tickAiController(held, 'P1', {
+        ...ready(seed, 'ace'),
+        punishWindowFrames: 20,
+        punishAccepted: true,
+      });
+      if (tick.input.special) stepped += 1;
+    }
+    expect(stepped).toBeGreaterThan(8);
+
+    const neutral = createInitialState({ seed: 602, loadout: { P1: 'void_seer', P2: 'vanguard' } });
+    neutral.players.P1.pos = { x: -5, y: 0 };
+    neutral.players.P2.pos = { x: 5, y: 0 };
+    for (let seed = 1; seed <= 16; seed += 1) {
+      expect(tickAiController(neutral, 'P1', ready(seed, 'ace')).input.special).toBe(false);
+    }
+  });
+
+  test('launches straight out of its arrival behind an unguarded opponent', () => {
+    const state = createInitialState({ seed: 603, loadout: { P1: 'void_seer', P2: 'duelist' } });
+    state.players.P1.pos = { x: 6, y: 0 };
+    state.players.P2.pos = { x: 1.5, y: 0 };
+    state.players.P1.specialDidConnect = true;
+    state.players.P1.specialDir = { x: 1, y: 0 };
+    state.players.P1.specialActive = framesToSeconds(STEP.timing.activeFrames - STEP.voidStep!.voidFrames - 1);
+    const tick = tickAiController(state, 'P1', ready(11));
+    expect(tick.input.launch).toBe(true);
+    expect(tick.input.moveX).toBeLessThan(0);
+    expect(tick.decision.selectedReason).toBe('void_step_follow_up');
+  });
+
+  test('reads the arrival with a parry sometimes, and never launches into the void', () => {
+    const state = createInitialState({ seed: 604, loadout: { P1: 'void_seer', P2: 'vanguard' } });
+    state.players.P1.pos = { x: 6, y: 0 };
+    state.players.P2.pos = { x: 1.5, y: 0 };
+    state.players.P1.specialDidConnect = true;
+    state.players.P1.specialDir = { x: -1, y: 0 };
+    // Two frames before it arrives.
+    state.players.P1.specialActive = framesToSeconds(STEP.timing.activeFrames - STEP.voidStep!.voidFrames + 1);
+    let parried = 0;
+    // Spread seeds: xorshift's first draw from a small seed is small too.
+    for (let seed = 1; seed <= 24; seed += 1) {
+      const tick = tickAiController(state, 'P2', ready(seed * 7919 + 104729, 'ace'));
+      expect(tick.input.launch).toBe(false);
+      if (tick.input.parry) parried += 1;
+    }
+    expect(parried).toBeGreaterThan(4);
+    expect(parried).toBeLessThan(24);
+  });
+});

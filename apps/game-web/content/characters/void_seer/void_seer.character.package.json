@@ -15,17 +15,17 @@
     "postControlSpacingFrames": 0
   },
   "stats": {
-    "fuelCapacityMultiplier": 0.9,
-    "moveAccelMultiplier": 1.18,
-    "boostSpeedMultiplier": 1.06,
-    "superBoostSpeedMultiplier": 1.04,
+    "fuelCapacityMultiplier": 0.88,
+    "moveAccelMultiplier": 1.15,
+    "boostSpeedMultiplier": 1.0,
+    "superBoostSpeedMultiplier": 1.0,
     "launchBasePowerMultiplier": 0.92,
     "launchChainBonusMultiplier": 1.2,
-    "launchDurationTakenMultiplier": 1.12,
+    "launchDurationTakenMultiplier": 1.2,
     "naturalRecoveryResetMultiplier": 1,
     "specialFuelCostMultiplier": 1,
     "superFuelMultiplier": 1,
-    "dunkRecoveryFuelMultiplier": 1.08
+    "dunkRecoveryFuelMultiplier": 1.15
   },
   "visuals": {
     "presentation": "sprite",
@@ -42,11 +42,11 @@
   },
   "moves": {
     "launch": {
-      "startupFrames": 5,
+      "startupFrames": 7,
       "activeFrames": 3,
-      "recoveryOnHitFrames": 24,
-      "recoveryOnWhiffFrames": 32,
-      "reach": 3.4
+      "recoveryOnHitFrames": 28,
+      "recoveryOnWhiffFrames": 36,
+      "reach": 3.2
     },
     "dunk": {
       "startupFrames": 28,
@@ -82,10 +82,10 @@
         "startupFrames": 10,
         "activeFrames": 16,
         "recoveryFrames": 10,
-        "cooldownFrames": 70
+        "cooldownFrames": 90
       },
       "size": {
-        "range": 13,
+        "range": 12,
         "radius": 1.2,
         "width": 1.4,
         "length": 13
@@ -97,7 +97,7 @@
       }
     },
     "boost": {
-      "holdSpeedMultiplier": 1.04,
+      "holdSpeedMultiplier": 1.0,
       "holdFuelPerSecond": 0
     },
     "superBoost": {

@@ -11,11 +11,17 @@ import {
 } from './aiNeutral';
 import { ARENA_RADIUS } from './constants';
 import { fingerprintDeterministicValue } from './fingerprint';
-import { cosDegrees, framesToSeconds, secondsToFrames } from './moveData';
+import { cosDegrees, framesToSeconds, secondsToFrames, voidStepGone } from './moveData';
 import { nextRngState, rngStateToUnitFloat, sanitiseSeed } from './rng';
 import type { FrameInput, GameState, PlayerFrameInput, PlayerId, PlayerState } from './types';
 
 export type AiDifficultyId = 'rookie' | 'cadet' | 'veteran' | 'ace';
+/**
+ * Facing a Void Step: frames before its arrival at which a fighter rolls to read it with a
+ * parry, and the share of its whiff-read chance that reads it.
+ */
+const VOID_STEP_READ_LEAD_FRAMES = 2;
+const VOID_STEP_READ_SHARE = 0.6;
 
 export const AI_POLICY_REVISION = 'flow-v29';
 export const AI_RECOVERY_POLICY_IDS = ['legacy', 'spacing', 'evasive'] as const;
@@ -885,7 +891,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
   const specialMove = playerMoves.special;
   const specialCreatesStrikeCommitment = specialMove.behaviorId === 'special.projectile.v1'
     || specialMove.behaviorId === 'special.command_grab.v1'
-    || specialMove.behaviorId === 'special.reel_grab.v1';
+    || specialMove.behaviorId === 'special.reel_grab.v1'
+    || specialMove.behaviorId === 'special.void_step.v1';
   const specialFuelCost = specialMove.fuelCost * playerStats.specialFuelCostMultiplier;
   let rngState = controller.rngState;
   let recoveryRngState = controller.recoveryRngState
@@ -1227,6 +1234,44 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     && neutralGame.whiffReadChance >= 0.4
     ? opponentReelMove.size.range + 2
     : 0;
+  // The Void Step (sim.ts voidStepReaches) goes only where the forecast says the target is
+  // still in reach as the tell ends, since a step that finds no one recovers long; a riskier
+  // fighter steps nearer the edge of its range. It is a punish: once it is back behind the
+  // target, its follow-up launch needs the target unable to parry it.
+  const voidStepMove = specialMove.behaviorId === 'special.void_step.v1' ? specialMove.voidStep : undefined;
+  const voidStepTellFrames = specialMove.timing.startupFrames + 1;
+  const voidStepLands = voidStepMove !== undefined
+    && player.cool.special <= 0
+    && player.fuel >= specialFuelCost
+    && profile.actionWeights.special > 0
+    && forecastReelCatch(player, opponent, {
+      range: specialMove.size.range - (0.6 + (1 - profile.riskAppetite) * 1.6),
+      arcCos: -1,
+      aimX: dirX,
+      aimY: dirY,
+      frames: voidStepTellFrames,
+    });
+  /** Frames from pressing the Void Step to its follow-up launch landing, straight out of the arrival. */
+  const voidStepStrikeFrames = voidStepMove
+    ? voidStepTellFrames + voidStepMove.voidFrames + playerMoves.launch.startupFrames + 1
+    : Number.POSITIVE_INFINITY;
+  // Back from its own Void Step, in its arrival: the weapon is drawn and a launch cancels it.
+  const ownVoidStepArriving = voidStepMove !== undefined
+    && player.specialDidConnect === true
+    && player.specialActive > 0
+    && !voidStepGone(specialMove, player.specialActive);
+  // Facing a Void Seer: gone into its Void Step it can't be struck, and it comes back just
+  // behind on a beat that can be read; `opponentVoidFramesLeft` counts down to its arrival.
+  const opponentVoidMove = opponentMoves.special.behaviorId === 'special.void_step.v1'
+    ? opponentMoves.special
+    : null;
+  const opponentInVoid = opponentVoidMove !== null
+    && opponent.specialDidConnect === true
+    && voidStepGone(opponentVoidMove, opponent.specialActive);
+  const opponentVoidFramesLeft = opponentInVoid && opponentVoidMove.voidStep
+    ? secondsToFrames(opponent.specialActive)
+      - (opponentVoidMove.timing.activeFrames - opponentVoidMove.voidStep.voidFrames) + 1
+    : 0;
   // A launch that runs out (not broken or dunked) leaves the opponent in a
   // short release stagger before control returns: the window a chase plays for.
   if (opponent.helpless > 0) {
@@ -1324,6 +1369,7 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       opponentMoves.special.behaviorId === 'special.projectile.v1'
       || opponentMoves.special.behaviorId === 'special.command_grab.v1'
       || opponentMoves.special.behaviorId === 'special.reel_grab.v1'
+      || opponentMoves.special.behaviorId === 'special.void_step.v1'
     ) && (
       opponent.specialStartup > 0 || opponent.specialActive > 0
     ));
@@ -2817,6 +2863,54 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
     decisionLockFrames = Math.max(2, Math.round(2 + (1 - profile.riskAppetite) * 3));
     reactionFramesRemaining = profile.reactionDelayFrames;
   }
+  // Back from its own Void Step behind the opponent, a fighter launches straight out of the
+  // arrival, unless a parry, or a guard that faces it, would turn the launch aside: that it
+  // waits out.
+  let voidStepFollowUp = false;
+  if (ownVoidStepArriving && player.cool.launch <= 0 && profile.actionWeights.launch > 0) {
+    const toPlayerX = -dirX;
+    const toPlayerY = -dirY;
+    const guardDir = opponent.guardDir;
+    const guarded = guardDir !== undefined && (guardDir.x !== 0 || guardDir.y !== 0);
+    const defenceFaces = opponent.parry > 0 && (
+      !guarded
+      || guardDir!.x * toPlayerX + guardDir!.y * toPlayerY
+        >= cosDegrees(opponentMoves.special.block?.arcDegrees ?? 180)
+    );
+    if (
+      !defenceFaces
+      && opponent.helpless <= 0
+      && opponent.recovering <= 0
+      && distance <= neutralGeometry.contactRange + 1.2
+    ) {
+      voidStepFollowUp = true;
+      input.launch = true;
+      input.special = false;
+      input.dunk = false;
+      input.parry = false;
+      input.moveX = clampAxis(dirX);
+      input.moveY = clampAxis(dirY);
+    }
+  }
+  // Facing a Void Step, a fighter free to act may read its arrival: one roll per step, as the
+  // void is about to end, for a parry that covers the arrival and the launch out of it.
+  if (
+    opponentInVoid
+    && opponentVoidFramesLeft === VOID_STEP_READ_LEAD_FRAMES
+    && !shouldMakeMistake
+    && canChooseTacticalAction
+    && player.parry <= 0
+    && profile.actionWeights.parry > 0
+    && !input.launch
+    && !input.special
+    && !input.dunk
+  ) {
+    if (rollNeutral() < neutralGame.whiffReadChance * VOID_STEP_READ_SHARE) {
+      input.parry = true;
+      decisionLockFrames = Math.max(2, Math.round(2 + (1 - profile.riskAppetite) * 3));
+      reactionFramesRemaining = profile.reactionDelayFrames;
+    }
+  }
   let committedLaunchGuardRoll: number | null = null;
   let committedLaunchGuardTriggered = false;
   if (
@@ -2980,7 +3074,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       )
       && !incomingProjectileUrgent
       && !postRecoveryDefenseActive
-      && (!postControlSteeringActive || opponentLaunchThreatening);
+      && (!postControlSteeringActive || opponentLaunchThreatening)
+      && !opponentInVoid;
     // Boost outpaces the dash, whose recovery would also stall a chase.
     const movementDashSuppressed = (
       postControlSteeringActive
@@ -3106,6 +3201,19 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
                     ? 1.5
                     : beyondLaunchReach && opponentDrifting ? 0.25 : 0
               );
+            }
+            break;
+          case 'special.void_step.v1':
+            // Stepped only where its follow-up lands: as a punish (one read per opening, as for
+            // a launch) on an opponent held past the step and its launch, where no launch
+            // gets there in time.
+            if (voidStepLands && voidStepMove) {
+              const opponentHeldForStep = punishAccepted
+                && punishWindowFrames > profile.reactionDelayFrames
+                && opponentLockFrames >= voidStepStrikeFrames + 1;
+              specialWeight = opponentHeldForStep && !punishLaunchReady
+                ? profile.actionWeights.special * 1.6
+                : 0;
             }
             break;
           default:
@@ -3607,7 +3715,9 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
                 ? 'rush_read'
                 : specialMove.behaviorId
           : selectedAction === 'launch'
-            ? punishControl
+            ? voidStepFollowUp
+              ? 'void_step_follow_up'
+              : punishControl
               ? 'whiff_punish'
               : neutralLaunchControl && neutralLaunchReason
                 ? neutralLaunchReason
