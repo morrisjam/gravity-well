@@ -107,12 +107,40 @@ describe('sound director', () => {
     expect(lines()).not.toContain('perfect');
   });
 
-  test('names no winner for a fighter without a win line, but still calls "Perfect"', () => {
+  test('names the Abyssal as the winner', () => {
     const { director, lines } = harness();
     director.startMatch();
     director.announceMatchWinner('P2', 'abyssal');
+    for (let now = 1; now < 5; now += 0.1) director.update({ now, snapshot: null, roundCall: null, paused: false });
+    expect(lines()).toEqual(['abyssal_wins', 'perfect']);
+  });
+
+  test('names no winner for a fighter without a win line, but still calls "Perfect"', () => {
+    const { director, lines } = harness();
+    director.startMatch();
+    director.announceMatchWinner('P2', 'ace');
     for (let now = 1; now < 4; now += 0.1) director.update({ now, snapshot: null, roundCall: null, paused: false });
     expect(lines()).toEqual(['perfect']);
+  });
+
+  test('sounds a Reel catch once as it bites, at the fighter caught, in every profile', () => {
+    for (const profile of ['original', 'impact'] as const) {
+      const { director, events } = harness(profile);
+      const base = start();
+      const reeling = (caught: boolean): RenderSnapshot => ({
+        ...base,
+        players: { ...base.players, P1: { ...base.players.P1, reel: { dir: { x: 1, y: 0 }, caught } } },
+      });
+      director.update({ now: 1, snapshot: base, roundCall: null, paused: false });
+      director.update({ now: 1.02, snapshot: reeling(false), roundCall: null, paused: false });
+      expect(events.some((event) => event.type === 'combat.reel_catch')).toBe(false);
+      director.update({ now: 1.04, snapshot: reeling(true), roundCall: null, paused: false });
+      director.update({ now: 1.06, snapshot: reeling(true), roundCall: null, paused: false });
+      const catches = events.filter((event) => event.type === 'combat.reel_catch');
+      expect(catches).toHaveLength(1);
+      expect(catches[0].playerId).toBe('P1');
+      expect(catches[0].pan).toBeCloseTo(Math.max(-1, Math.min(1, base.players.P2.pos.x / 30)));
+    }
   });
 });
 

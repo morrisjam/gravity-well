@@ -700,3 +700,25 @@ None of the files has a clipped sample. Decoded lengths match the intended sampl
 - **"Match flaring" (v5, v7) gave the best balance** of crackle and breathy mid-range. But the model keeps the flame burning to the end of the clip, so the decay has to come from the trim and fade. Asking for 0.6 s (v8) did not turn it into a burst: those takes were flat, sub-heavy or 10 dB off-centre.
 - **Panning:** 10 of the 40 ember takes were more than 3 dB off centre, most of them from the match and "spray of sparks" prompts.
 - **Next time:** if the ember needs both a clean decay and mid-range breath in one take, layer it, as with `well_flash`. Combine an ember_1-style spark burst with a breath layer high-passed above about 300 Hz.
+
+## Addendum, 2026-12-09: `reel_catch` (the Abyssal Reel catching)
+
+James asked for a sound for the Reel catching ("gen them"). It plays once as the Reel's arms bite, panned to the fighter caught (`soundDirector.ts`), in every sound profile, since the catch has no effects event of its own. Kept files: `reel_catch/reel_catch_1..3.mp3`, also shipped in `apps/game-web/public/assets/audio/sfx/`. Untouched downloads of all 8 takes: `_source/reel_catch/`. Spectrograms of every take beside `launch_hit_1` and `dunk_slam_1`: `reel_catch/catch_spectra.png`.
+
+- **Tool and flow:** the hosted ElevenLabs MCP, two new sfx nodes on "Gravity Well SFX v1" `PuMf56JmzrBseqJ9VzTZ`, `eleven_text_to_sound_v3`, 1.2 s, prompt influence 0.5, loop off, 4 takes each.
+- **Cost:** 8 takes × 4 credits = 32 credits.
+
+| Prompt | Node | Takes (generation ID → use) |
+|---|---|---|
+| A: `Heavy armoured tentacle whip cracking tight around a metal mech: a barbed hook biting hard into steel plate with a sharp metallic clank, a wet rubbery snap, then a taut cable creak as the line pulls tight. Close, punchy, dry sci-fi combat impact, centred, no music, no voice.` | `HKngn2luBgOrcuyeFchU` | t1 `MHUsNCCWhg4lZjdWegCD` → **reel_catch_2**<br>t2 `LzQKHyVG00rkdmk1Vpdb`<br>t3 `xOfOVh7uHXH1I9mhIEby`<br>t4 `kLjfDd1DsoWUYdtYG0DE` → **reel_catch_1** |
+| B: `Sci-fi grappling catch: a fast whip crack, a hard metal clamp snapping shut on armour, then a deep strained cable-tension groan with a short electric energy buzz. Punchy video game impact, centred, dry, no reverb, no music, no voice.` | `ilHjjVLpfFZXeUhigcjb` | t1 `rEhsDSfkCSRVdiNhIoFE` → **reel_catch_3**<br>t2 `PuZ0tmtorrVwF0bCYRmo`<br>t3 `fefQQ7RTLoqYr8n9onPv`<br>t4 `vpEvmiJCGpYXArVU021y` |
+
+**How they were chosen** (no listening pass, as before; measured with Blender's `aud` and numpy, and read off the spectrograms):
+
+- **Kept:** A t4 (a crack, a ringing metallic overtone series, then creak clicks; L/R correlation 0.96), A t1 (crack and ring, correlation 0.84) and B t1 (a sharp bright clamp over a clean decay, centroid 1.5 kHz, correlation 0.94). Together they cover the heavy and the bright end of the brief.
+- **Dropped:** B t3 (a long sub-200 Hz drone, centroid 213 Hz, near-silent on small speakers); B t4 and B t2 (wide, L/R correlation 0.43 and 0.63); A t2 (slow swell to its peak at 0.19 s, less of a bite); A t3 (busy and long).
+- All 8 were within 0.6 dB of centre.
+
+**Processing:** the `hit` mode above (start 3 ms before −45 dB re peak with a 1.5 ms fade-in, end at the last 10 ms above −45 dB re peak with a 30 ms raised-cosine fade, 0.9 s cap), then 2,048 samples of silence and an encode at 192 kbps stereo. The silence is new: Blender's MP3 writer turned out to click on the last few samples of a file that ends mid-signal, even after a fade to zero (in a test tone it left a 0.53 peak in the last 20 samples; with the padding, 0.0). Peaks after decoding are −1.6 to −2.0 dBFS. Lengths 0.77–0.89 s.
+
+**In game:** one sample, `reel_catch`, with the three takes as variants; trims 0.861, 1.135 and 1.189 bring each to −18 dBFS over its active part, the level of `launch_hit`.

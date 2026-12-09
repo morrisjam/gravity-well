@@ -10,7 +10,8 @@ import type { AudioEvent, AudioLoopRequest } from './types';
 // Sound that follows what is on screen: the vortex bed and its lightning, each fighter's
 // thruster hum, attack wind-ups, the hits as they land (from the same outcome detection as
 // the HUD's callouts, so a launch or dunk sounds when it connects, not when it starts), the
-// round's countdown and finish, and the announcer (soundLibrary.ts). main.ts feeds it the
+// round's countdown and finish, the Abyssal Reel catching, and the announcer
+// (soundLibrary.ts). main.ts feeds it the
 // shown snapshot each frame; boosts, specials and projectiles come from the effects events.
 
 export interface SoundDirectorOutput {
@@ -37,7 +38,7 @@ export interface SoundDirectorFrame {
 const LINE_SECONDS: Readonly<Record<AnnouncerLine, number>> = {
   round_1: 1.1, round_2: 1.1, final_round: 1.25, engage: 1,
   launch: 1.02, dunk: 0.97, parry: 0.76, break: 0.81, clash: 0.91,
-  perfect: 1.02, vanguard_wins: 1.62, hollow_wins: 1.65, lost_to_the_well: 1.49,
+  perfect: 1.02, vanguard_wins: 1.62, hollow_wins: 1.65, abyssal_wins: 1.76, lost_to_the_well: 1.49,
 };
 const LINE_GAP_SECONDS = 0.12;
 /** Hit calls no closer than this, so a flurry doesn't chatter. */
@@ -49,8 +50,8 @@ const HIT_CALLS: Partial<Record<FighterOutcome, AnnouncerLine>> = {
 const HIT_SOUNDS: Partial<Record<FighterOutcome, AudioEvent['type']>> = {
   launch_hit: 'combat.launch', dunk_hit: 'combat.dunk', parried: 'combat.parry', launch_break: 'combat.break', clash: 'combat.clash',
 };
-/** The announcer's "<fighter> wins"; a fighter without one (the Abyssal, so far) gets none. */
-const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = { vanguard: 'vanguard_wins', duelist: 'hollow_wins' };
+/** The announcer's "<fighter> wins"; a fighter without one gets none. */
+const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = { vanguard: 'vanguard_wins', duelist: 'hollow_wins', abyssal: 'abyssal_wins' };
 /**
  * Each fighter's character layers, under the shared sound in the flavoured profiles
  * (soundProfile.ts): on its wind-ups, its landed hits and its boosts. The Abyssal has none
@@ -139,7 +140,10 @@ export class SoundDirector {
     }
     for (const id of PLAYER_IDS) {
       this.updateThruster(id, snapshot, previous, dt);
-      if (previous) this.updateSwing(id, snapshot, previous);
+      if (previous) {
+        this.updateSwing(id, snapshot, previous);
+        this.updateReelCatch(id, snapshot, previous);
+      }
     }
     if (previous) {
       this.updateHits(snapshot, previous, now);
@@ -228,6 +232,16 @@ export class SoundDirector {
       this.output.emit({ type: 'combat.launch_swing', playerId: id, pan });
       this.layer(snapshot.players[id].characterId, 'swing', pan);
     }
+  }
+
+  /**
+   * The Abyssal Reel catching, sounded once at the fighter caught, in every profile: the
+   * catch has no effects event of its own to sound it.
+   */
+  private updateReelCatch(id: PlayerId, snapshot: RenderSnapshot, previous: RenderSnapshot): void {
+    if (snapshot.players[id].reel?.caught !== true || previous.players[id].reel?.caught === true) return;
+    const target = snapshot.players[id === 'P1' ? 'P2' : 'P1'];
+    this.output.emit({ type: 'combat.reel_catch', playerId: id, pan: Math.max(-1, Math.min(1, target.pos.x / 30)) });
   }
 
   /**

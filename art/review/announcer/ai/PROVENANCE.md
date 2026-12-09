@@ -297,3 +297,15 @@ requests were rejected by ElevenLabs' queue limit (HTTP 429). `final_round`'s se
   (`KzDac09I02HTOqhsvM3w`) left by a zero-cost `estimate_only` call.
 - On the cockpit flow: the uploaded joined WAV (asset `8gQLdmerH1lgCXOpLpNw`, node
   `znxpS7cOI40wKJ7dgVIU`) and the Audio Effects node `Z3VMTbn8N3lGjeDLGV6X`.
+
+## Addendum, 2026-12-09: "The Abyssal wins."
+
+James asked for an "Abyssal wins" line for the third fighter ("gen them"). It is made the same way as the shipped `cockpit_robot` lines. Files: `abyssal_wins/abyssal_wins.mp3` (also shipped in `apps/game-web/public/assets/audio/announcer/`), with the untouched downloads of both takes and both robot passes in `abyssal_wins/_source/`. "The Abyssal" is the working name; if James renames it, regenerate the line.
+
+- **Voice and settings:** Gravity Well – Cockpit AI `QglAlUJH10mp2YBnmED6`, `eleven_v4`, default settings, prompt `[calm] The Abyssal wins.`, 2 takes. Speech node `W99qzIdabZ13xjJM6tqi` on the cockpit flow `XFnqU1rJneyBV8yRpsXd`: take 1 `TZsQPJHJkig6AI30fetB` (**kept**), take 2 `fEqAba3i6RRBnvKd0y4f`.
+- **Pick:** the calm rule from this round, the smaller pitch spread. Take 1 had an interquartile range of 4.10 semitones against 4.53, with the same timing (speech 0.18–1.70 s) and level.
+- **Robot pass:** Audio Effects (`eleven_audio_effects`, `filter_preset_id: robot`, distance 0) run on both takes, 0 credits: take 1 through the static node `1IzrXC2WlljHcZVtV2Kl` and the effects node `RIOhXBhenpSHCy1UCk19` (generation `2D9E3ujgBT262zOaRsE1`); take 2 through `MbHbiFcsFL2TIpFS4HMY` (`n79KtMtVfK72bX3r9SdY`).
+- **Blend:** as for `cockpit_robot`: the robot pass aligned to the dry take by cross-correlation (19 samples), gain-matched by speech level, mixed 60 % dry and 40 % robot, matched back to the dry speech level. Trimmed to 0.09 s before the −50 dBFS speech start and 0.12 s after its end, with a 30 ms fade; 2,048 samples of silence pad the end (Blender's MP3 writer clicks on a file's last samples otherwise; see the SFX provenance addendum). Encoded by Blender's `aud` at 192 kbps mono, 1.81 s, peak −5.0 dBFS.
+- **In game:** the `abyssal_wins` variant of the announcer sample, trim 1.603 (−20.1 to −16 dBFS over its active part, like the other lines), said after "Lost to the Well" when the Abyssal takes the match.
+- **Intelligibility check:** Scribe (`eleven_scribe_v1`) transcribed the final clip as "The Abyssal Winds", and the dry take the same way. It also transcribes the shipped `hollow_wins.mp3` as "The hollow winds", so the "winds" is how this voice closes "wins", not a fault of this take. The three uploads and transcriptions are on the cockpit flow: final (asset `aWMjJgCQHpdYAzPy4DJB`, transcription node `M4RYf0YuQBFyoGiPx3HL`), dry take 1 (`imbgRy35IRth9dHrKjuY`, `Mzyf8kXlCsg9KociXtZs`) and the shipped Hollow line (`CLfoQFSLAaSG6TmoPsaU`, `yaU8ykqgnbQMAFOx0cX8`).
+- **Cost:** 48 credits for the speech, 0 for the effects, 30 for the three transcriptions. With the 32-credit Reel catch (SFX provenance), the account went from 33,593 to 33,703 of 90,000 used.

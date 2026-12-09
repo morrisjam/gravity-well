@@ -12,7 +12,7 @@ import { AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION } from './types';
 //
 // Announcer ("cockpit robot", James's pick: the designed Cockpit AI voice blended with the
 // robot effect; art/review/announcer/ai/PROVENANCE.md): one variant per line, about -16 dBFS,
-// on the dialogue bus.
+// on the dialogue bus. The Abyssal's catch and win line followed on 2026-12-09.
 //
 // The trims come from those measurements; re-measure when replacing a take.
 
@@ -53,7 +53,7 @@ function line(name: AnnouncerLine, gain: number): AudioSampleVariantV1 {
 export type AnnouncerLine =
   | 'round_1' | 'round_2' | 'final_round' | 'engage'
   | 'launch' | 'dunk' | 'parry' | 'break' | 'clash'
-  | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'lost_to_the_well';
+  | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'abyssal_wins' | 'lost_to_the_well';
 
 export const SOUND_LIBRARY: AudioSampleLibrary = {
   schemaVersion: AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION,
@@ -72,6 +72,9 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   sample('break', [take('break_1', 1.216), take('break_2', 1.274)], 2, 'steal-oldest'),
   // Energy barrier or dash.
   sample('special', [take('special_1', 0.804), take('special_2', 0.631)], 2, 'steal-oldest'),
+  // The Abyssal Reel catching: a whip crack and a hook biting into armour, at -18 dBFS
+  // like a launch landing.
+  sample('reel_catch', [take('reel_catch_1', 0.861), take('reel_catch_2', 1.135), take('reel_catch_3', 1.189)], 2, 'steal-oldest'),
   // Energy bolt fired.
   sample('projectile_fire', [take('projectile_fire_1', 0.447), take('projectile_fire_2', 0.394)], 3, 'steal-oldest'),
   // Thruster ignition.
@@ -126,6 +129,7 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
       line('perfect', 2.317),
       line('vanguard_wins', 1.349),
       line('hollow_wins', 1.479),
+      line('abyssal_wins', 1.603),
       line('lost_to_the_well', 1.585),
       ],
     },
@@ -228,6 +232,7 @@ const sfx = (sampleId: string): AudioRoute => ({ bus: 'sfx', sample: { sampleId 
 export const SOUND_ROUTES = {
   'voice.announcer': { bus: 'voice', sample: { sampleId: 'announcer' } },
   'combat.launch_swing': sfx('launch_swing'),
+  'combat.reel_catch': sfx('reel_catch'),
   'combat.launch': sfx('launch_hit'),
   'combat.dunk': sfx('dunk_slam'),
   'combat.parry': sfx('parry'),
