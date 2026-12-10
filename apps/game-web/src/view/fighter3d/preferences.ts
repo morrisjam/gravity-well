@@ -17,7 +17,7 @@ export type FighterOrientationPreference = 'classic' | 'orbit';
 export const ORBIT_CAMERA_PITCH_DEGREES = 6;
 
 /** Characters that ship a rigged 3D model (src/view/fighter3d/generated). */
-export const RIGGED_FIGHTER_IDS: ReadonlySet<string> = new Set(['vanguard', 'duelist', 'abyssal', 'void_seer']);
+export const RIGGED_FIGHTER_IDS: ReadonlySet<string> = new Set(['vanguard', 'duelist', 'abyssal', 'void_seer', 'bell']);
 
 const state = {
   renderer: '3d' as FighterRendererPreference,

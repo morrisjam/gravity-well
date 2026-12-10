@@ -196,12 +196,59 @@ export const VOID_SEER_PALETTES: readonly FighterPalette[] = [
   },
 ];
 
+// The Bell (art/reference/bell/README.md): blackened iron plate, bronze bands and a pale
+// white-gold accent kept clear of Vanguard's amber, from the model's own colours. The other
+// five are placeholder colourways; their names and colours are James's call. Roles: armor
+// the plate, lids and spires, armorDark the bronze bands, brow and gallery, undersuit the
+// eyeball, the mouth's dark and the cables, steel the straps, chains and rims, steelDark the
+// spine and frames, trim the crests, glow the mouth light, eye the iris ring, energy the iris
+// core and shard cores, halo the shard shells and the censer flames.
+export const BELL_PALETTES: readonly FighterPalette[] = [
+  {
+    id: 'bell',
+    label: 'Bell',
+    armor: '#3d4049', armorDark: '#5f4b32', undersuit: '#121216', steel: '#8a8983', steelDark: '#2a2b31',
+    trim: '#b09a66', glow: '#ffd98a', eye: '#ffe29a', energy: '#fff1c8', halo: '#ffd98a', effect: '#ffd98a',
+  },
+  {
+    id: 'alt_2',
+    label: 'Alt 2',
+    armor: '#c9ccd2', armorDark: '#6f7680', undersuit: '#15181d', steel: '#e4e6ea', steelDark: '#383c44',
+    trim: '#9aa6b4', glow: '#8ad8ff', eye: '#b8ecff', energy: '#e2f6ff', halo: '#5ab8ff', effect: '#8ad8ff',
+  },
+  {
+    id: 'alt_3',
+    label: 'Alt 3',
+    armor: '#3a1e22', armorDark: '#6a2a24', undersuit: '#100809', steel: '#b8a8a2', steelDark: '#33262a',
+    trim: '#b08060', glow: '#ff6a4a', eye: '#ff9a7a', energy: '#ffd0c0', halo: '#e03a2a', effect: '#ff6a4a',
+  },
+  {
+    id: 'alt_4',
+    label: 'Alt 4',
+    armor: '#2f4a44', armorDark: '#4f7a68', undersuit: '#0c1412', steel: '#a8b8b0', steelDark: '#24302c',
+    trim: '#8ab8a0', glow: '#7affc8', eye: '#aaffde', energy: '#e0fff2', halo: '#3ad8a0', effect: '#7affc8',
+  },
+  {
+    id: 'alt_5',
+    label: 'Alt 5',
+    armor: '#d8d0c0', armorDark: '#8a7a5a', undersuit: '#1a1814', steel: '#f0ece2', steelDark: '#4a4438',
+    trim: '#c8b080', glow: '#ffb84a', eye: '#ffd08a', energy: '#fff0d0', halo: '#e8901a', effect: '#ffb84a',
+  },
+  {
+    id: 'alt_6',
+    label: 'Alt 6',
+    armor: '#1c1a24', armorDark: '#3a2a4a', undersuit: '#08080c', steel: '#a8a0b8', steelDark: '#26222e',
+    trim: '#9080b0', glow: '#c08aff', eye: '#dab8ff', energy: '#f0e4ff', halo: '#8a4aff', effect: '#c08aff',
+  },
+];
+
 /** Palettes for each character with a rigged model; all have the same count. */
 export const FIGHTER_PALETTES: Readonly<Record<string, readonly FighterPalette[]>> = {
   vanguard: VANGUARD_PALETTES,
   duelist: DUELIST_PALETTES,
   abyssal: ABYSSAL_PALETTES,
   void_seer: VOID_SEER_PALETTES,
+  bell: BELL_PALETTES,
 };
 
 export function resolveFighterPalette(characterId: string, index: number): FighterPalette {

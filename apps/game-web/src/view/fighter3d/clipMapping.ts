@@ -26,6 +26,8 @@ export interface ClipSegments {
   idle: { clip: string; frames: number };
   /** Held instead of `idle` when the fighter is completely at rest; without it, idle plays. */
   rest?: { clip: string; frames: number };
+  /** Played once, at its own pace, as the fighter leaves rest (the Bell's lids open on "Engage"). */
+  wake?: { clip: string; frames: number };
   boost: { clip: string; frames: number };
   helpless: { clip: string; frames: number };
   launch: { clip: string; startup: Range; active: Range; recovery: Range };
@@ -108,12 +110,34 @@ export const VOID_SEER_SEGMENTS: ClipSegments = {
   move: { forward: 'VS_move_forward', back: 'VS_move_back', up: 'VS_move_up', down: 'VS_move_down', frames: 24 },
 };
 
+/**
+ * Frame ranges for the Bell's rig (art/source/blender/bell_model_v1.py). Its lids stay shut
+ * through the countdown (rest) and open on "Engage" (wake). Its hover loops run 48 frames,
+ * one turn of the shards' orbit, which the rig drives from time (fighterRig SPIN_BONES).
+ */
+export const BELL_SEGMENTS: ClipSegments = {
+  idle: { clip: 'BL_idle', frames: 48 },
+  rest: { clip: 'BL_rest', frames: 48 },
+  wake: { clip: 'BL_intro', frames: 36 },
+  boost: { clip: 'BL_boost', frames: 24 },
+  helpless: { clip: 'BL_helpless', frames: 48 },
+  launch: { clip: 'BL_launch', startup: [1, 13], active: [13, 17], recovery: [17, 44] },
+  dunk: { clip: 'BL_dunk', startup: [2, 20], active: [20, 24], recovery: [24, 56] },
+  special: { clip: 'BL_shard', startup: [1, 6], active: [6, 8], recovery: [8, 20] },
+  parry: { clip: 'BL_parry', active: [1, 10], hold: [10, 26] },
+  break: { clip: 'BL_break', active: [1, 14] },
+  dunked: { clip: 'BL_dunked', range: [1, 17] },
+  recover: { clip: 'BL_recover', range: [1, 18] },
+  move: { forward: 'BL_move_forward', back: 'BL_move_back', up: 'BL_move_up', down: 'BL_move_down', frames: 48 },
+};
+
 /** Clip segments for each character with a rigged model. */
 export const CLIP_SEGMENTS: Readonly<Record<string, ClipSegments>> = {
   vanguard: VANGUARD_SEGMENTS,
   duelist: DUELIST_SEGMENTS,
   abyssal: ABYSSAL_SEGMENTS,
   void_seer: VOID_SEER_SEGMENTS,
+  bell: BELL_SEGMENTS,
 };
 
 /** Phase lengths in seconds, from the character's move frame data. */
@@ -183,6 +207,9 @@ export interface ClipMemory {
   switchedAt: number;
   blendSeconds: number;
   seatOffset: number;
+  /** Whether the last snapshot was at rest, and when the fighter last left it (for `wake`). */
+  wasAtRest: boolean;
+  wokeAt: number | null;
 }
 
 export function createClipMemory(seatOffset = 0): ClipMemory {
@@ -197,6 +224,8 @@ export function createClipMemory(seatOffset = 0): ClipMemory {
     switchedAt: 0,
     blendSeconds: BLEND_SECONDS,
     seatOffset,
+    wasAtRest: false,
+    wokeAt: null,
   };
 }
 
@@ -266,6 +295,10 @@ export function poseForState(
     default:
       break;
   }
+  if (s.wake && !own.atRest && memory.wokeAt !== null) {
+    const frame = 1 + (gameTime - memory.wokeAt) * CLIP_FPS;
+    if (frame < s.wake.frames) return { clip: s.wake.clip, frame };
+  }
   const hover = own.atRest && s.rest ? s.rest : s.idle;
   return { clip: hover.clip, frame: loopFrame(gameTime + memory.seatOffset, hover.frames) };
 }
@@ -322,6 +355,10 @@ export function advanceClipMemory(memory: ClipMemory, own: FighterSnapshot, game
     else if (reset) memory.lastAttack = null;
     memory.state = key;
   }
+  // Leaving rest starts the wake clip; a jump in time drops it.
+  if (reset) memory.wokeAt = null;
+  else if (memory.wasAtRest && !own.atRest) memory.wokeAt = gameTime;
+  memory.wasAtRest = own.atRest === true;
   const elapsed = own.presentationElapsedSeconds ?? Math.max(0, gameTime - memory.stateStartedAt);
   const pose = poseForState(own, elapsed, gameTime, memory, timings, segments);
   if (reset) {

@@ -13,6 +13,8 @@ import abyssalModelUrl from './generated/abyssal-v1.glb?url';
 import abyssalCuesUrl from './generated/abyssal-v1.fx.json?url';
 import voidSeerModelUrl from './generated/void-seer-v1.glb?url';
 import voidSeerCuesUrl from './generated/void-seer-v1.fx.json?url';
+import bellModelUrl from './generated/bell-v1.glb?url';
+import bellCuesUrl from './generated/bell-v1.fx.json?url';
 
 // A rigged fighter instance: its own node hierarchy over shared geometry, cel materials
 // with outline shells, poses sampled straight from the baked clips, and its effects.
@@ -34,6 +36,8 @@ type BoneList<T extends readonly unknown[]> = ReadonlyArray<readonly [string, ..
 const HUMANOID_LOOK_BONES: BoneList<[number]> = [['neck', 0.4], ['head', 0.6]];
 const LOOK_BONES: Readonly<Record<string, BoneList<[number]>>> = {
   abyssal: [['body', 0.7], ['eyes', 0.3]],
+  // The Bell's eye turns a little in its socket; the bell itself hangs from its crown.
+  bell: [['eye', 0.35]],
 };
 export const HEAD_TURN_LIMIT = THREE.MathUtils.degToRad(50);
 /** Same three-quarter turn the sprites were drawn in: facing right, chest toward camera. */
@@ -74,7 +78,13 @@ const VOID_SEER_SWAY_BONES: BoneList<[number, number, number]> = [
   ['fin_lower_1.L', 6, 3, -4], ['fin_lower_1.R', 6, 3, -4],
   ['tail_1', -6, 4, -6], ['tail_3', -5, 4, -5], ['tail_5', -4, 3, -4],
 ];
-const SWAY_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_SWAY_BONES, void_seer: VOID_SEER_SWAY_BONES };
+/** The Bell's underside trails: the clapper spine, the cables and the censers on their chains. */
+const BELL_SWAY_BONES: BoneList<[number, number, number]> = [
+  ['spine_2', -5, 4, -4],
+  ...[1, 2, 3, 4].map((k) => [`cable_${k}_1`, -8, 5, -5] as const),
+  ...['L', 'C', 'R'].map((side) => [`chain_${side}_1`, -10, 6, -6] as const),
+];
+const SWAY_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_SWAY_BONES, void_seer: VOID_SEER_SWAY_BONES, bell: BELL_SWAY_BONES };
 /** Bones that hold a weapon stay out of the sway, by character. */
 const SWAY_EXCLUDED: Readonly<Record<string, readonly string[]>> = { vanguard: ['upper_arm.R'], void_seer: ['upper_arm.R'] };
 /**
@@ -112,7 +122,20 @@ const VOID_SEER_DRIFT_BONES: BoneList<[number, number, number]> = [
   ['fin_lower_1.L', 2.5, 0.29, 0.1], ['fin_lower_1.R', 2.5, 0.31, 0.6],
   ...[2, 3, 4, 5, 6, 7, 8].map((k) => [`tail_${k}`, 1.5 + k * 0.6, 0.27, k * 0.09] as const),
 ];
-const DRIFT_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_DRIFT_BONES, void_seer: VOID_SEER_DRIFT_BONES };
+/** The Bell's censers swing out of step on their chains, and the clapper sways. */
+const BELL_DRIFT_BONES: BoneList<[number, number, number]> = [
+  ['chain_L_1', 4, 0.31, 0], ['chain_C_1', 3, 0.27, 0.35], ['chain_R_1', 4, 0.33, 0.7],
+  ['spine_3', 1.5, 0.22, 0.2], ['spine_5', 2, 0.22, 0.4],
+  ...[1, 2, 3, 4].map((k) => [`cable_${k}_2`, 3, 0.25 + k * 0.02, k * 0.25] as const),
+];
+const DRIFT_BONES: Readonly<Record<string, BoneList<[number, number, number]>>> = { abyssal: ABYSSAL_DRIFT_BONES, void_seer: VOID_SEER_DRIFT_BONES, bell: BELL_DRIFT_BONES };
+/**
+ * Bones that turn steadily about their own length, in turns a second, replacing the clip's
+ * turn so the orbit never snaps between clips: the Bell's halo carries its four shards
+ * round once every 48 clip frames, as its hover loops were baked.
+ */
+const SPIN_BONES: Readonly<Record<string, BoneList<[number]>>> = { bell: [['halo', CLIP_FPS / 48]] };
+const SPIN_AXIS = new THREE.Vector3(0, 1, 0);
 /**
  * Bones kept out of the drift, by character: Vanguard's lance arm holds its line, and the
  * Abyssal's right whip, whose club carries its strikes (fx_lance_tip), and the Void Seer's
@@ -131,14 +154,14 @@ const DRIFT_EXCLUDED: Readonly<Record<string, readonly string[]>> = {
  * carries some of it, and the Abyssal's idle already tilts its mantle up 18 degrees. The
  * Void Seer's coiled crouch and back-swept helm sit between Vanguard and the Hollow.
  */
-const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26, abyssal: 22, void_seer: 28 };
+const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duelist: 26, abyssal: 22, void_seer: 28, bell: 20 };
 /**
  * Orbit orientation (aim.ts) stands fighters up in the camera's frame instead, so there is
  * no pitch to undo: degrees each one's up tips toward the viewer. More than the well lean
  * leaves once the vortex camera's pitch is undone, for a view from a little above, with the
  * same differences between characters.
  */
-const ORBIT_ELEVATION_DEGREES: Readonly<Record<string, number>> = { vanguard: 25, duelist: 19, abyssal: 15, void_seer: 21 };
+const ORBIT_ELEVATION_DEGREES: Readonly<Record<string, number>> = { vanguard: 25, duelist: 19, abyssal: 15, void_seer: 21, bell: 12 };
 /** The Void Step's afterimage: how long it takes to fade, and how bright it starts. */
 const AFTERIMAGE_SECONDS = 0.32;
 const AFTERIMAGE_OPACITY = 0.7;
@@ -152,6 +175,7 @@ const MODEL_URLS: Record<string, { model: string; cues: string }> = {
   duelist: { model: duelistModelUrl, cues: duelistCuesUrl },
   abyssal: { model: abyssalModelUrl, cues: abyssalCuesUrl },
   void_seer: { model: voidSeerModelUrl, cues: voidSeerCuesUrl },
+  bell: { model: bellModelUrl, cues: bellCuesUrl },
 };
 
 /** Characters with a rigged model, in roster order. */
@@ -266,6 +290,7 @@ export class FighterRig {
   private readonly lookBones: { node: THREE.Object3D; rest: THREE.Quaternion; share: number }[];
   private readonly swayBones: { node: THREE.Object3D; rest: THREE.Quaternion; along: number; rise: number; fall: number }[];
   private readonly driftBones: { node: THREE.Object3D; rest: THREE.Quaternion; swing: number; rate: number; phase: number }[];
+  private readonly spinBones: { node: THREE.Object3D; rest: THREE.Quaternion; rate: number }[];
   /** Idle drift: how much (0..1) and the time it runs on, from setDrift. */
   private driftAmount = 0;
   private driftTime = 0;
@@ -313,6 +338,10 @@ export class FighterRig {
       const index = driftExcluded.has(name) ? -1 : data.nodes.findIndex((node) => node.name === name);
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), swing: THREE.MathUtils.degToRad(swing), rate, phase }];
     });
+    this.spinBones = (SPIN_BONES[asset.characterId] ?? []).flatMap(([name, rate]) => {
+      const index = data.nodes.findIndex((node) => node.name === name);
+      return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), rate }];
+    });
     this.lean = THREE.MathUtils.degToRad(WELL_LEAN_DEGREES[asset.characterId] ?? 0);
     this.orbitElevation = THREE.MathUtils.degToRad(ORBIT_ELEVATION_DEGREES[asset.characterId] ?? 20);
     this.materials = new FighterMaterials(palette, this.boneMatrices);
@@ -346,15 +375,28 @@ export class FighterRig {
   private measureThrusts(): void {
     const tip = this.model.getObjectByName('fx_lance_tip');
     const butt = this.model.getObjectByName('fx_lance_butt');
-    if (!tip || !butt) return;
     const tipAt = new THREE.Vector3();
     const buttAt = new THREE.Vector3();
-    for (const [clip, cues] of Object.entries(this.asset.timeline.clips)) {
+    for (const [clip, cues] of tip && butt ? Object.entries(this.asset.timeline.clips) : []) {
       const impact = cues.find((cue) => cue.type === 'impact')?.frame;
       if (impact === undefined || !cues.some((cue) => cue.type === 'thrust') || !this.asset.data.clips.has(clip)) continue;
       this.pose({ clip, frame: impact });
-      this.root.worldToLocal(tip.getWorldPosition(tipAt));
-      this.root.worldToLocal(butt.getWorldPosition(buttAt));
+      this.root.worldToLocal(tip!.getWorldPosition(tipAt));
+      this.root.worldToLocal(butt!.getWorldPosition(buttAt));
+      this.thrustAngles.set(clip, Math.atan2(tipAt.y - buttAt.y, tipAt.x - buttAt.x));
+      const { x, y, z } = tipAt.sub(buttAt).normalize();
+      this.thrustDirections.set(clip, { x, y, z });
+    }
+    // A projectile special aims its shot: the line from the heart to the shard as it leaves.
+    const shard = this.model.getObjectByName('fx_shard_launch');
+    const heart = this.model.getObjectByName('fx_chest');
+    if (!shard || !heart) return;
+    for (const [clip, cues] of Object.entries(this.asset.timeline.clips)) {
+      const fired = cues.find((cue) => cue.type === 'shard')?.frame;
+      if (fired === undefined || !this.asset.data.clips.has(clip)) continue;
+      this.pose({ clip, frame: fired });
+      this.root.worldToLocal(shard.getWorldPosition(tipAt));
+      this.root.worldToLocal(heart.getWorldPosition(buttAt));
       this.thrustAngles.set(clip, Math.atan2(tipAt.y - buttAt.y, tipAt.x - buttAt.x));
       const { x, y, z } = tipAt.sub(buttAt).normalize();
       this.thrustDirections.set(clip, { x, y, z });
@@ -548,6 +590,9 @@ export class FighterRig {
         else if (track.path === 'translation') node.position.lerp(v, share);
         else node.scale.lerp(v, share);
       }
+    }
+    for (const bone of this.spinBones) {
+      bone.node.quaternion.copy(bone.rest).multiply(q.setFromAxisAngle(SPIN_AXIS, Math.PI * 2 * bone.rate * this.driftTime));
     }
     this.root.updateMatrixWorld(true);
     if (this.headTurn !== 0 || this.swayAlong !== 0 || this.swayRise !== 0 || this.driftAmount > 0) this.turnInView();

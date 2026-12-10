@@ -254,6 +254,12 @@ function getProjectilePalette(ownerId: PlayerId, visualId: string): { base: stri
       emissive: ownerId === 'P1' ? '#8e7dff' : '#ff8be5',
     };
   }
+  if (visualId === 'bell_shard') {
+    return {
+      base: ownerId === 'P1' ? '#fff1c8' : '#ffe6d0',
+      emissive: ownerId === 'P1' ? '#ffd98a' : '#ffb87a',
+    };
+  }
   if (visualId.includes('warden')) {
     return {
       base: ownerId === 'P1' ? '#e6f0ff' : '#ffe2f4',
@@ -268,8 +274,10 @@ function getProjectilePalette(ownerId: PlayerId, visualId: string): { base: stri
 
 function createProjectileMesh(context: SceneContext, ownerId: PlayerId, visualId: string): THREE.Mesh {
   const palette = getProjectilePalette(ownerId, visualId);
+  // The Bell's shard: a long pale-gold crystal, turned along its flight in the update.
+  const shard = visualId === 'bell_shard';
   const mesh = new THREE.Mesh(
-    new THREE.SphereGeometry(0.52, 12, 12),
+    shard ? new THREE.OctahedronGeometry(0.6).scale(1.9, 0.55, 0.55) : new THREE.SphereGeometry(0.52, 12, 12),
     new THREE.MeshStandardMaterial({
       color: palette.base,
       emissive: palette.emissive,
@@ -297,8 +305,12 @@ function updateProjectileMeshes(context: SceneContext, snapshot: RenderSnapshot)
     let mesh = context.projectileMeshes.get(projectile.id);
     if (!mesh) {
       mesh = createProjectileMesh(context, projectile.ownerId, projectile.visualId);
+      mesh.position.set(projectile.pos.x, projectile.pos.y, 0.4);
       context.projectileMeshes.set(projectile.id, mesh);
     }
+    const dx = projectile.pos.x - mesh.position.x;
+    const dy = projectile.pos.y - mesh.position.y;
+    if (projectile.visualId === 'bell_shard' && dx * dx + dy * dy > 1e-6) mesh.rotation.z = Math.atan2(dy, dx);
     mesh.position.set(projectile.pos.x, projectile.pos.y, 0.4);
     const pulse = 1 + Math.sin(snapshot.gameTime * 30 + projectile.id) * 0.12;
     mesh.scale.setScalar(pulse);

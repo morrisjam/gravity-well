@@ -9,7 +9,7 @@ describe('fighter palettes', () => {
       expect(palettes.map((palette) => palette.label), characterId).toEqual([...FIGHTER_PALETTE_LABELS[characterId]]);
       expect(palettes, characterId).toHaveLength(FIGHTER_PALETTE_COUNT);
     }
-    expect(fighterPaletteLabel(2)).toBe('Crimson Oath / Asterion / Kraken / Blood Moon');
+    expect(fighterPaletteLabel(2)).toBe('Crimson Oath / Asterion / Kraken / Blood Moon / Alt 3');
   });
 
   it('wraps palette indices in both directions, per character', () => {
@@ -17,6 +17,7 @@ describe('fighter palettes', () => {
     expect(resolveFighterPalette('duelist', -1).id).toBe('void_cold');
     expect(resolveFighterPalette('abyssal', 7).id).toBe('leviathan');
     expect(resolveFighterPalette('void_seer', -1).id).toBe('ashen');
+    expect(resolveFighterPalette('bell', -1).id).toBe('alt_6');
   });
 
   it('defines every colour as six-digit sRGB hex', () => {

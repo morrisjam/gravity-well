@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import type { PlayerRenderSnapshot } from '../../sim/types';
-import { ABYSSAL_SEGMENTS, advanceClipMemory, CLIP_SEGMENTS, createClipMemory, DUELIST_SEGMENTS, moveLayers, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS, VOID_SEER_SEGMENTS } from './clipMapping';
+import { ABYSSAL_SEGMENTS, advanceClipMemory, BELL_SEGMENTS, CLIP_SEGMENTS, createClipMemory, DUELIST_SEGMENTS, moveLayers, phaseTimingsFromMoves, poseForState, VANGUARD_SEGMENTS, VOID_SEER_SEGMENTS } from './clipMapping';
 
 const timings = phaseTimingsFromMoves(CHARACTER_BY_ID.vanguard.moves);
 
@@ -127,6 +127,36 @@ describe('the Void Seer Void Step', () => {
     expect(arrivalEnd.frame).toBe(special.arrive![1]);
     // Other specials keep one active segment.
     expect(phaseTimingsFromMoves(CHARACTER_BY_ID.abyssal.moves).specialVoid).toBe(0);
+  });
+});
+
+describe('the Bell waking', () => {
+  it('holds the shut-lid rest through the countdown, then opens once on Engage', () => {
+    expect(CLIP_SEGMENTS.bell).toBe(BELL_SEGMENTS);
+    const timings = phaseTimingsFromMoves(CHARACTER_BY_ID.bell.moves);
+    const memory = createClipMemory();
+    const resting = advanceClipMemory(memory, snapshot('idle', 'none', undefined, { atRest: true }), 1, timings, BELL_SEGMENTS);
+    expect(resting.current.clip).toBe('BL_rest');
+    const woke = advanceClipMemory(memory, snapshot('idle', 'none', undefined, { atRest: false }), 1.05, timings, BELL_SEGMENTS);
+    expect(woke.current).toEqual({ clip: 'BL_intro', frame: 1 });
+    const awake = { atRest: false };
+    let at = 1.05;
+    const stepTo = (until: number) => {
+      let blend = woke;
+      for (; at < until - 1e-9;) {
+        at = Math.min(until, at + 0.1);
+        blend = advanceClipMemory(memory, snapshot('idle', 'none', undefined, awake), at, timings, BELL_SEGMENTS);
+      }
+      return blend.current;
+    };
+    const later = stepTo(1.55);
+    expect(later.clip).toBe('BL_intro');
+    expect(later.frame).toBeCloseTo(13, 3);
+    expect(stepTo(1.05 + 36 / 24).clip).toBe('BL_idle');
+    // Fighters without a wake clip go straight to the hover.
+    const seer = createClipMemory();
+    advanceClipMemory(seer, snapshot('idle', 'none', undefined, { atRest: true }), 1, timings, VOID_SEER_SEGMENTS);
+    expect(advanceClipMemory(seer, snapshot('idle', 'none', undefined, { atRest: false }), 1.05, timings, VOID_SEER_SEGMENTS).current.clip).toBe('VS_idle');
   });
 });
 
