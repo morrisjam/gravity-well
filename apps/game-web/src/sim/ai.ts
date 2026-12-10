@@ -735,6 +735,9 @@ function getCharacterMoves(state: GameState, player: GameState['players']['P1'])
   return resolveCharacterBalanceConfig(player.characterId, state.characterBalanceOverrides).moves;
 }
 
+/** How far past its reach a guard user still lances a zoner (it closes as the lance starts). */
+const ZONER_REACH_SLACK = 0.5;
+
 function nextAiRoll(rngState: number): { rngState: number; roll: number } {
   const nextState = nextRngState(rngState);
   return {
@@ -3053,6 +3056,21 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       : 0,
   );
 
+  // A guard user facing a zoner (Vanguard v the Bell) lances only in reach: one thrown from
+  // outside it whiffs into the zoner's parry. In reach it goes in while the zoner is busy (a
+  // shot's startup, an end lag), and otherwise gambles on beating the parry each frame with
+  // chance 1 - whiffReadChance, so the better it reads, the longer it waits for the opening.
+  const guardVersusZoner = specialMove.behaviorId === 'special.block_guard.v1'
+    && opponentMoves.special.behaviorId === 'special.projectile.v1';
+  const zonerInReach = guardVersusZoner
+    && distance <= neutralGeometry.contactRange + ZONER_REACH_SLACK;
+  let zonerGamble = false;
+  if (zonerInReach && !opponentOpen) {
+    const gambleRoll = nextAiRoll(rngState);
+    rngState = gambleRoll.rngState;
+    zonerGamble = gambleRoll.roll < (1 - neutralGame.whiffReadChance);
+  }
+
   // Pressing a low-fuel opponent keeps the original approach, but a
   // whiff-aware fighter launches when the forecast lands (including at the
   // end of a boost) rather than whenever it is inside pressure range.
@@ -3096,9 +3114,11 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
         neutralLaunchControl
           ? punishControl ? punishLaunchReady : neutralLaunchWanted
           : (
-            pressureLaunchForecast
-              ? pressureLaunchLands
-              : distance < pressureDistance + profile.riskAppetite * 1.4
+            guardVersusZoner
+              ? zonerInReach && (opponentOpen || zonerGamble)
+              : pressureLaunchForecast
+                ? pressureLaunchLands
+                : distance < pressureDistance + profile.riskAppetite * 1.4
           )
             && opponent.parry <= 0
             && !recoveryLaunchWhiffs

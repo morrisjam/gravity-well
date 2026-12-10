@@ -3253,4 +3253,33 @@ describe('the Bell, a zoner with a slow launch', () => {
       expect(tickAiController(crossing, 'P1', ready(seed)).input.special).toBe(false);
     }
   });
+
+  test('Vanguard never throws its pressure lance from outside reach into its parry', () => {
+    // Vanguard 2.25 + the Bell 2.6 + the lance's 4.0: in reach inside 8.85 units.
+    let far = 0;
+    let lances = 0;
+    for (let round = 0; round < 4; round += 1) {
+      const state = createInitialState({ seed: 820 + round, loadout: { P1: 'vanguard', P2: 'bell' } });
+      let vanguard = createAiController({ seed: 11 + round, profileId: 'veteran' });
+      let bell = createAiController({ seed: 12 + round, profileId: 'veteran' });
+      for (let frame = 0; frame < 60 * 30 && !state.winner; frame += 1) {
+        const a = tickAiController(state, 'P1', vanguard);
+        vanguard = a.next;
+        const b = tickAiController(state, 'P2', bell);
+        bell = b.next;
+        const { P1: v, P2: target } = state.players;
+        const gap = Math.hypot(v.pos.x - target.pos.x, v.pos.y - target.pos.y);
+        const pressure = a.decision.selectedReason === 'weighted_pressure_choice' && !v.boostActive && v.superBoost <= 0;
+        step(state, { p1: a.input, p2: b.input }, 1 / 60, {
+          onActionStart: (event) => {
+            if (event.playerId !== 'P1' || event.action !== 'launch') return;
+            lances += 1;
+            if (pressure && gap > 2.25 + 2.6 + 4 + 0.5) far += 1;
+          },
+        });
+      }
+    }
+    expect(lances).toBeGreaterThan(10);
+    expect(far).toBe(0);
+  });
 });
