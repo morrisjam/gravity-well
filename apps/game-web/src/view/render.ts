@@ -272,23 +272,54 @@ function getProjectilePalette(ownerId: PlayerId, visualId: string): { base: stri
   };
 }
 
+let shardGlow: THREE.Texture | null = null;
+
+/** A radial falloff, drawn once and shared by every shard's glow. */
+function shardGlowTexture(): THREE.Texture {
+  if (shardGlow) return shardGlow;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext('2d')!;
+  const gradient = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,0.9)');
+  gradient.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, 64, 64);
+  shardGlow = new THREE.CanvasTexture(canvas);
+  return shardGlow;
+}
+
 function createProjectileMesh(context: SceneContext, ownerId: PlayerId, visualId: string): THREE.Mesh {
   const palette = getProjectilePalette(ownerId, visualId);
   // The Bell's shard: a long pale-gold crystal, turned along its flight in the update.
   const shard = visualId === 'bell_shard';
   const mesh = new THREE.Mesh(
-    shard ? new THREE.OctahedronGeometry(0.6).scale(1.9, 0.55, 0.55) : new THREE.SphereGeometry(0.52, 12, 12),
+    shard ? new THREE.OctahedronGeometry(0.8).scale(1.9, 0.55, 0.55) : new THREE.SphereGeometry(0.52, 12, 12),
     new THREE.MeshStandardMaterial({
       color: palette.base,
       emissive: palette.emissive,
       emissiveIntensity: 2.2,
     }),
   );
+  if (shard) {
+    // A soft gold glow round the crystal, so it reads at game size.
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: shardGlowTexture(), color: palette.emissive, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    glow.scale.set(3.6, 3.6, 1);
+    mesh.add(glow);
+  }
   context.scene.add(mesh);
   return mesh;
 }
 
 function disposeProjectileMesh(mesh: THREE.Mesh): void {
+  // The glow's texture is shared, so only its material goes.
+  for (const child of mesh.children) {
+    if (child instanceof THREE.Sprite) child.material.dispose();
+  }
   mesh.geometry.dispose();
   if (Array.isArray(mesh.material)) {
     mesh.material.forEach((material) => material.dispose());
@@ -315,7 +346,9 @@ function updateProjectileMeshes(context: SceneContext, snapshot: RenderSnapshot)
     const pulse = 1 + Math.sin(snapshot.gameTime * 30 + projectile.id) * 0.12;
     mesh.scale.setScalar(pulse);
     const material = mesh.material as THREE.MeshStandardMaterial;
-    material.emissiveIntensity = 2.1 + Math.abs(Math.sin(snapshot.gameTime * 22 + projectile.id)) * 0.8;
+    const flicker = Math.abs(Math.sin(snapshot.gameTime * 22 + projectile.id));
+    // The shard glows gold rather than white-hot; its halo carries the brightness.
+    material.emissiveIntensity = projectile.visualId === 'bell_shard' ? 0.9 + flicker * 0.4 : 2.1 + flicker * 0.8;
   }
 
   for (const [id, mesh] of context.projectileMeshes.entries()) {

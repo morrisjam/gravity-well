@@ -27,6 +27,19 @@ describe('combat VFX presets', () => {
     }
   });
 
+  test('casts the Bell\'s shard in its white-gold, from the same emitters', () => {
+    for (const type of ['special', 'projectile'] as const) {
+      const bell = resolveCombatVfxPreset(makeEvent(type, 'bell'));
+      const shared = COMBAT_VFX_PRESET_LIBRARY.projectile_cast;
+      expect(bell.flash?.color).toBe('#ffd98a');
+      expect(bell.trail?.color).toBe('#fff1c8');
+      expect(bell.particles?.color).toBe('#ffd98a');
+      expect(bell.flash?.radius).toBe(shared.flash?.radius);
+      expect(resolveCombatVfxPreset(makeEvent(type, 'bell'))).toBe(bell);
+    }
+    expect(COMBAT_VFX_PRESET_LIBRARY.projectile_cast.particles?.color).toBe('#7ad1ff');
+  });
+
   test('supports launch preset overrides per character VFX profile', () => {
     const baseEvent = makeEvent('launch', 'vanguard');
     const overrideEvent = makeEvent('launch', 'ace');

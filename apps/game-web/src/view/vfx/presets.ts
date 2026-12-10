@@ -1,6 +1,6 @@
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import { COMBAT_READABILITY_PRESETS } from './readabilityPresets';
-import type { CombatVfxEvent, CombatVfxEventType, CombatVfxPresetMap } from './types';
+import type { CombatVfxEvent, CombatVfxEventType, CombatVfxPreset, CombatVfxPresetMap } from './types';
 
 const ACTION_BURST_FLIPBOOK = {
   textureId: 'vfx_action_burst_flipbook_v1',
@@ -560,9 +560,37 @@ export function resolveCombatVfxPresetId(event: CombatVfxEvent): string {
   return profileOverride ?? COMBAT_VFX_EVENT_BINDINGS[event.type];
 }
 
+/**
+ * Shared presets recoloured for one character, the same emitters in its own colours: the
+ * Bell's shard casts in its pale white-gold instead of the generic blue.
+ */
+const CHARACTER_VFX_TINTS: Record<string, { particles: string; trail: string; flash: string }> = {
+  character_bell_vfx: { particles: '#ffd98a', trail: '#fff1c8', flash: '#ffd98a' },
+};
+const TINTED_PRESETS = new Map<string, CombatVfxPreset>();
+
+function tinted(preset: CombatVfxPreset, presetId: string, profileId: string): CombatVfxPreset {
+  const tint = CHARACTER_VFX_TINTS[profileId];
+  if (!tint) return preset;
+  const key = `${profileId}:${presetId}`;
+  let out = TINTED_PRESETS.get(key);
+  if (!out) {
+    out = {
+      ...preset,
+      ...(preset.particles ? { particles: { ...preset.particles, color: tint.particles } } : {}),
+      ...(preset.trail ? { trail: { ...preset.trail, color: tint.trail } } : {}),
+      ...(preset.flash ? { flash: { ...preset.flash, color: tint.flash } } : {}),
+    };
+    TINTED_PRESETS.set(key, out);
+  }
+  return out;
+}
+
 export function resolveCombatVfxPreset(event: CombatVfxEvent) {
   if (event.readabilityCue) return COMBAT_READABILITY_PRESETS[event.readabilityCue];
   const presetId = resolveCombatVfxPresetId(event);
-  return COMBAT_VFX_PRESET_LIBRARY[presetId] ?? COMBAT_VFX_PRESET_LIBRARY[COMBAT_VFX_EVENT_BINDINGS[event.type]];
+  const preset = COMBAT_VFX_PRESET_LIBRARY[presetId] ?? COMBAT_VFX_PRESET_LIBRARY[COMBAT_VFX_EVENT_BINDINGS[event.type]];
+  const profileId = CHARACTER_BY_ID[event.characterId]?.visuals.vfxProfileId;
+  return profileId && (event.type === 'special' || event.type === 'projectile') ? tinted(preset, presetId, profileId) : preset;
 }
 
