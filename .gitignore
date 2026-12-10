@@ -18,3 +18,6 @@ output/
 .env.steam-alpha
 __pycache__/
 *.py[cod]
+
+# Blender save backups
+*.blend1

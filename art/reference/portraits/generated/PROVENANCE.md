@@ -444,3 +444,148 @@ As for the other sets:
 - 1024 px JPEG copies (quality 90, Lanczos) are in `abyssal-pilot/<expression>.jpg`.
 - The 2048 px originals and the alternates stay local.
 - The game's 256 px crops (quality 85) are in `apps/game-web/public/assets/pilots/abyssal/`. Each is the 1536 px square at (256, 128). The exception is `focused`, cut from the 1328 px square at (352, 160) so its scale matches the edits, which came out slightly closer in.
+
+## Provisional: the Void Seer's and the Bell's pilots (added 2026-12-09)
+
+This section has two phases: the `focused` tests (phase 1, below) and the seven expression edits (phase 2, at the end). Everything here is provisional. The `focused` picks (Seer A take 2, Bell take 4) were relayed by the coordinating agent as James's approval, not confirmed by James directly, and the expression picks are the agent's own. Nothing is committed and nothing is wired into `pilotCards.ts`. The folder names `seer-pilot/` and `bell-pilot/` are working names; the game folder ids are still to be chosen.
+
+### Method
+
+- **Tool and flow:** the ElevenLabs MCP, as for the Abyssal's pilot. Everything is on the flow "Gravity Well – opening cutscene storyboard" (`7HEStLnaCAybJG3V2EB4`).
+- **Settings:** `bytedance-seedream-5.5`, aspect ratio 1:1, resolution 2K, background `auto`, giving 2048 × 2048 PNGs. Each node was made by an `estimate_only` call, set to 1:1 and 2K with `creative_update_node`, then run with `creative_run_flow_nodes`. Each made four variations (the default).
+- **References:**
+  - **Likeness, the Void Seer's pilot only:** `art/reference/concept/pilot-young-woman-organic-cockpit.jpg` (1024 × 1536), uploaded unaltered as asset `fZ5cHY1LAaviPe910NtP` and placed as node `KnOLWnZYz0rXP1Cpo4uv`. It is the first reference.
+  - **Style, both pilots:** `vanguard-pilot/focused.png` re-saved as a 1536 px JPEG. This reuses the Abyssal set's own style node, `DAmhlGN7bbxS5Dibgrzc` (asset `XQ8EZ2Rtmj79bR4CLbVu`), so the style input is identical to the Abyssal's. It is the second reference for the Seer and the only one for the Bell.
+- **Style wording:** the prompts describe the ink style and name no artist, franchise, game, film or character. The style reference is the Vanguard portrait, whose prompt did name Yoji Shinkawa, so the licensing note above applies here too.
+- **The local files:** `<folder>/candidates/<variant>-take<n>.png`, downloaded unaltered. They are ignored by git (`*.png`), like the alternates. Take numbers follow the order the run status lists the generations in.
+
+### Cost
+
+| Call | Node | References | Per image | Call (4 images) |
+|---|---|---|---|---|
+| Seer A, blindfold | `sTwqg4U2AolEVA44d9Gf` | 2 | 156.348 | 625.4 |
+| Seer B, eyes | `A6WOV6Hqck4I74FPczlu` | 2 | 156.348 | 625.4 |
+| Bell | `bH1wT7nvWZWb88JyhUnz` | 1 | 127.26 | 509.0 |
+
+That is 1,759.8 credits at list price. The account counter went from 51,877 to 53,633, a measured 1,756. No generation failed, and no other generation calls were made.
+
+### Generations
+
+| File | Generation | SHA-256 |
+|---|---|---|
+| `seer-pilot/candidates/A-take1.png` | `7oArBVwlXbUUdkFccFA7` | `c6c941dbb9c4d53a76d710fe1008d90c99474f24ca3a93ea2cc35d5dd920d649` |
+| `seer-pilot/candidates/A-take2.png` | `lJtxlPPUNDsl1SGQsBEw` | `311318eb8255305a4d0ee9621ec206f91d62d4e67449d45ec94fad6cfb784052` |
+| `seer-pilot/candidates/A-take3.png` | `gstAsqjienyKs48KEP32` | `3f58cef88057090e74f1051b2db059c9bedeaa772f0ec26ebedbc80f68b231d6` |
+| `seer-pilot/candidates/A-take4.png` | `Mrik7H9He1y5h52MsmxH` | `0fbfa22cf75aa083b1719f3ec87c31f3cee7d1864f1ed5b64ab8cd168773d69f` |
+| `seer-pilot/candidates/B-take1.png` | `eDpX7L7G9PyV7KQGfyV5` | `69f9652c0dda671a01f854c6c8e2d4dfba63597f0dca0d35240816e12b29e154` |
+| `seer-pilot/candidates/B-take2.png` | `GW4k1epv3usjQkhyzWih` | `322f6111dbc41fa3e0bedbabdb2643f286e959301c7e6cf766ed1330a324a53f` |
+| `seer-pilot/candidates/B-take3.png` | `heRghZ4L8hsc9Y6T1PpL` | `7d541e0142fd09d03164e921437ceac96a69f39fd54b6d83b6140fd7d803f392` |
+| `seer-pilot/candidates/B-take4.png` | `JJ6e5LnkpNVMa1DbbwkC` | `edc42d789f3cd1a72a3b3f080d8a6797d3d3c278233012705de8fe184ee32886` |
+| `bell-pilot/candidates/focused-take1.png` | `6V4fY5av34yYQJKc38Me` | `e2ba23dd49c7ce7ba49c07b2766496f37731635bd7bb3960152e581c46878a33` |
+| `bell-pilot/candidates/focused-take2.png` | `i6hrjFvgxzuRYIlexyBk` | `641e46d4b0c09d2f0c8356f1f992558530b795e634498e4caed865c29b1c3804` |
+| `bell-pilot/candidates/focused-take3.png` | `Y9PR6ljW6nIVyALwfqBG` | `808e92f304de64034e3a75c54ade0c2647d5538325677e3824e8fb1b652512b2` |
+| `bell-pilot/candidates/focused-take4.png` | `Ks0L1uk7drE5HFrCucR8` | `04c2c4224265615e920f0ec0e67ff2e4d8c04c7d15895821cab1890ef880dcd9` |
+
+### Notes on the takes
+
+- **Style bleed from the Vanguard reference:** the Seer's suits borrow Vanguard's ribbed hoses and shoulder plates more than the concept's organic armour. A1 also copied Vanguard's steel-blue shoulder plate, and A3 has a faint blue smear. The other ten have no blue.
+- **Seer B:** only B1 shows the blindfold clearly, as a cloth knotted at her throat. In B2–B4 it merges into the collar.
+- **Bell:** take 1 is turned three-quarters; takes 2–4 face straight on. The blonde hair carries a pale yellow-ochre wash, a second area of colour, as the Hollow's rust-sepia bone does.
+- **Comparison sheet:** `/home/james/gwrev-render/portraits_new_pilots_focused.jpg`, made by `/home/james/gwrev-render/portrait_tools/new_pilots_sheet.py`. It shows HUD crops (the candidates at the default 1536 px square at (256, 128)), plus a strip at HUD size.
+
+### Prompts (verbatim)
+
+**Seer A, blindfold** (`sTwqg4U2AolEVA44d9Gf`):
+
+> Use the first reference image only for the young woman's face, head and hair, and keep her likeness. Use the second reference image only for the drawing style, the paper, the framing and the scale. Character portrait in loose sumi-e ink brushwork: dry-brush strokes, ink splatter and drips, bold gestural linework, high contrast. Near-monochrome palette: warm ink black on an off-white rice-paper ground, with one restrained accent of violet. Subject: the same slender young woman as in the first reference: a narrow oval face, high cheekbones, straight nose, full lips, a small firm chin, dark shoulder-length hair, loose and slightly untidy, with strands falling across her forehead. A dark cloth blindfold is tied over her eyes, knotted at the back of her head, and a violet glow burns through the cloth where her eyes are. She wears a fitted dark pilot suit with organic ridged armour, curved plates at the shoulders and a high ridged collar with a thin violet seam. Head-and-shoulders bust, facing the viewer straight on, face centred and filling about 60% of the square frame. Expression: focused, calm and intense, face forward, mouth set. Plain empty background, no border, no signature. No frame, no text, no scanlines.
+
+**Seer B, eyes visible** (`A6WOV6Hqck4I74FPczlu`):
+
+> Use the first reference image only for the young woman's face, head and hair, and keep her likeness. Use the second reference image only for the drawing style, the paper, the framing and the scale. Character portrait in loose sumi-e ink brushwork: dry-brush strokes, ink splatter and drips, bold gestural linework, high contrast. Near-monochrome palette: warm ink black on an off-white rice-paper ground, with one restrained accent of violet. Subject: the same slender young woman as in the first reference: a narrow oval face, high cheekbones, straight nose, full lips, a small firm chin, dark shoulder-length hair, loose and slightly untidy, with strands falling across her forehead. Her dark eyes are open, with a faint violet glow in the irises. A dark cloth blindfold hangs loose around her neck. She wears a fitted dark pilot suit with organic ridged armour, curved plates at the shoulders and a high ridged collar with a thin violet seam. Head-and-shoulders bust, facing the viewer straight on, face centred and filling about 60% of the square frame. Expression: focused, a calm, intense stare, eyes forward, mouth set. Plain empty background, no border, no signature. No frame, no text, no scanlines.
+
+**Bell** (`bH1wT7nvWZWb88JyhUnz`):
+
+> Use the reference image only for the drawing style, the paper, the framing and the scale; do not copy the man's face, hair or armour. Character portrait in loose sumi-e ink brushwork: dry-brush strokes, ink splatter and drips, bold gestural linework, high contrast. Near-monochrome palette: warm ink black on an off-white rice-paper ground, with one restrained accent of pale white-gold, cool and luminous, not amber or orange. Subject: a young woman with a delicate oval face, fine straight brows, large clear eyes, a straight nose and soft lips. Long straight blonde hair, parted in the middle, falls past her shoulders, drawn in fine ink strands over bare paper with a thin pale wash. Her eyes hold a faint pale white-gold glow in the irises. She wears a high-collared white robe, a vestment-like pilot garb of layered white cloth with no armour plates, drawn as bare paper shaped by bold ink folds and deep ink shadows under the collar, with a small pale white-gold clasp at the throat. Head-and-shoulders bust, facing the viewer straight on, face centred and filling about 60% of the square frame. Expression: focused, a serene, otherworldly calm, eyes forward, mouth relaxed and still. Plain empty background, no border, no signature. No frame, no text, no scanlines.
+
+### Phase 2: the seven expressions
+
+- **Picks for `focused`:** for the Void Seer, A take 2 (`lJtxlPPUNDsl1SGQsBEw`), copied unaltered to `seer-pilot/focused.png`. For the Bell, take 4 (`Ks0L1uk7drE5HFrCucR8`), copied unaltered to `bell-pilot/focused.png`. The coordinating agent relayed these picks as James's approval.
+- **Method:** the same as the Abyssal set. Each expression is an edit of the kept `focused` image, and that image is the only reference. The style node `DAmhlGN7bbxS5Dibgrzc` was not connected to the edits, again as for the Abyssal. Settings are `bytedance-seedream-5.5`, 1:1, 2K, background `auto`, four variations a call, all on flow `7HEStLnaCAybJG3V2EB4`.
+- **Reference nodes:**
+  - **Seer:** `gbS6nOQ7ILUA3FyYHrFj`, A take 2 pinned with `creative_add_flow_asset_node`.
+  - **Bell:** `EWUVxqC2ZvOnt2N6BAR5`. The pin returned the original generation node, so the local `bell-pilot/focused.png` was uploaded unaltered instead, as asset `h87F3NH89LPS8FDzWPty`.
+- **Cost:**
+  - Each image cost 127.26 credits (one reference), so each call cost 509.0.
+  - The 14 calls came to 7,126.6 at list price.
+  - The account counter went from 53,633 to 60,745, a measured 7,112.
+  - All 56 generations completed. None failed and none was retried.
+- **Local files:** the four takes of every call are in `<folder>/alternates/<expression>-take<n>.png`. The kept take is copied unaltered to `<folder>/<expression>.png`. Take numbers follow the generation order listed in the table below.
+- **Picking the takes:** the agent chose each take from a review sheet, and James has not reviewed them yet. The review sheets are `/home/james/gwrev-render/portraits_seer_expressions.jpg` and `/home/james/gwrev-render/portraits_bell_expressions.jpg` (made by `portrait_tools/expr_candidates_sheet.py`). The roster sheet at HUD crop is `/home/james/gwrev-render/portraits_hud_compare_5.jpg` (made by `portrait_tools/new_pilots_finish.py`).
+
+#### Kept takes
+
+| Pilot | Expression | Node | Generations, takes 1–4 | Kept | SHA-256 of `<folder>/<expression>.png` |
+|---|---|---|---|---|---|
+| Seer | straining | `o9fudyS5pBhSSWetTGsc` | `d4lxBrQrB9usjHzHqKak`, `2EkPzmqr5upGfbq3Vnf9`, `JFtIrWxpBMPVZKqErEj1`, `UBqGaACKmqg46LVZ5YbP` | 2 | `043e28acc39036e089c0aaae911670a545536d1f1fce976b43a4705a5c6b4af8` |
+| Seer | fierce | `oyXYXRU7m0KFjgrjAd5G` | `6QsgwTC5YpCEWQzJ8CLn`, `L4pnknxR6MlO1kCs6zPH`, `wX7e9a4MevwVKierZRSh`, `tDOOsF3ofgmy0KxN9EsK` | 2 | `a5ab072bdc9063e919e6c226ec23eea1e42b74f76df974033ff27c4d50ce61d4` |
+| Seer | hurt | `LfCPWgliVH2p5uykxrv4` | `lwHPwz0wCWpLgv74Qzzz`, `Ksnxk7FtaCRIm821z0hT`, `rndTJXGJoh2DZel1tFTX`, `n6DqLKA3ivUUhtWFvcdK` | 3 | `a4d240dc4e191a64bb76f609de893963e45f8f921db6ae07dbf23fb9bb2e069c` |
+| Seer | desperate | `l753ElgpF2Zob5NdH9Ju` | `ewF1Lw92bSZkMvbpj3CJ`, `0Ae9lE7Op6PgMBkdmNOn`, `mD1w57R7tLshI5d04BYc`, `38S5iGGwXVHqgzaPAXJZ` | 2 | `5ca1dac9f484d3f0545e743e2c2ab5281f65677cd433b113893d5dfcec65fc7c` |
+| Seer | shocked | `ej55S4x7y5qY2JOkFnbf` | `EFnanIOMa6nLHnIeaXCp`, `6XUMFu5hqEgGD3Q1JUeq`, `R51n5h2Kg4YRPrF9Tdek`, `uKvLm8x6yhGUj3yNUkKY` | 4 | `550836246634187992431e42e700bd1f01d8c5fef578b947a23ec6d70d9b7d6b` |
+| Seer | triumphant | `3ukiqgPjp0SWyNhJrzal` | `GHXp1yT7YZuD5zHqKARi`, `X5HbJuo085sis5VNkfLD`, `eQ8wv2JMlIvqZnP3STFS`, `hEkbIPF15Dr9YnT9CceR` | 2 | `3be2913a5866b8234c50805af37b8d0ec9d1a0ca0f96895162b117585b426f11` |
+| Seer | defeated | `7l9UCbUBkNWqdFi3UREt` | `H8oRCTebCMN0kjYcRVmb`, `B313Hakgm5AVrPb38PhU`, `QagOGLGcGohXF11CiOaF`, `89bh5RG0uYFBqTay3uyb` | 3 | `da835fdec16ad951161039e35a5762add6f140ed638f1cd77ce2e48dfec44b0c` |
+| Bell | straining | `GcPkp5NL0wJr4PjZirIU` | `ny2PnxLvsTyyNDt5YD3T`, `i2gug8E3bMMZMNZJuGwn`, `gWWySLb3B98bZSTr8Gl2`, `YmxjXb96gphdtXMjBs0N` | 2 | `239256ff054d5429f8ae0589a4838c7be9eade35cfe465e296709104099baa8c` |
+| Bell | fierce | `tWUDfT2mT1QaP6AeKUhI` | `mk1SQevtgcCNhDGBPETP`, `HjRL2ZHDUsjtmuzdCyaW`, `YMAF0UVFLEfql56yXXtu`, `QUOlLvwN69f0aG5msoJQ` | 3 | `3cb6def6d231f637f18c142abb7651a5d7c285edf04e62eab456199cee580cb5` |
+| Bell | hurt | `6wvD5YqbhCegeLtnD6vQ` | `LtpiBIu7mYH6TLawnz3E`, `zt262P0IFU9wcw2QnzUh`, `QUBCMAupgW0cVXOUfrlW`, `JNdJnJSHgUhq5gUNlPHq` | 4 | `38301a716eaab1078000e866e05451526ce043f2f60c0aa2e013049769a140d8` |
+| Bell | desperate | `wRZh5DVkELXiJwYq6Jy0` | `r6lMVlQK8D80mm8tHUQk`, `Sqo7x2i7VSTBjGnYGOWg`, `Vq4hcLE5KU6P6Ceb80ky`, `rqDRgQR8Z8bfAuzhmQeC` | 3 | `01e7aef74fcba343f6083c1ac0ca0f8945c38a3335571fa01a27dadcc777935c` |
+| Bell | shocked | `oUwzMcq76CGFcMjbaYwI` | `1ugzv18B5oDog85MdHUb`, `XxVIB83EQculRYgGZ0MQ`, `v9mu0hbercNYddIEx7pV`, `JC8ZS58Zy2Au0I7RkLxk` | 4 | `517e7a429f96b8a3ddb348b0c94b3a2dfaa0744b2b62a7a81d50509fab4cee6d` |
+| Bell | triumphant | `ME4KY2NQSQZZlslCOJGm` | `Lo8A3j8s7NSpasSXmiwt`, `BHxzGXT64r6JB7nkhLJ8`, `zCqsds6z9WzTy3ASb3gd`, `6sQbEbGNxWl2gb2i85Ec` | 4 | `e3f3911add48304be65cf7d71244ac5559542c3cb29bb4427c7600ded2a195f8` |
+| Bell | defeated | `KNEZeMTUhE6UkbpKnOx7` | `OPU5nRGoP7dVmTVqOfQ1`, `tIsO87ubu17Khx8BcPtr`, `NLWxJ7wKmldMbzknehr7`, `sVD4eR5x8Z9hX8LXC0ef` | 3 | `d8ef005011a5c9c5ddd78c4b7983595deda56fa3e756cf70aa5452fd1cb26b22` |
+
+#### Notes on the takes
+
+- **Seer:**
+  - Every expression reads clearly with the blindfold on, because the mouth and the glow carry the change.
+  - In the `hurt` takes, takes 1 and 2 zoom in or shift the head, so take 3 was kept to hold the framing.
+  - The `defeated` takes all come out closer in, with the head bowed. This matches the Abyssal's `defeated`.
+- **Bell:**
+  - Hurt take 2 drew its cut in red, a second accent colour, so it was not kept. The kept take 4 has an ink-black cut.
+  - `desperate` and `shocked` read alike at HUD size: wide eyes and an open mouth in both.
+  - The `triumphant` takes are mild. Take 1 is the warmest and friendliest; take 4, the coldest, was kept.
+- **Style bleed:** the Vanguard hoses from phase 1 carry into every Seer edit, because the edits keep the suit.
+
+#### Game files (provisional ids)
+
+- `new_pilots_finish.py` made the 1024 px JPEG copies (quality 90, Lanczos) in `seer-pilot/<expression>.jpg` and `bell-pilot/<expression>.jpg`, including `focused`.
+- It also made the 256 px HUD crops (quality 85, the 1536 px square at (256, 128)) in `apps/game-web/public/assets/pilots/void_seer/` and `apps/game-web/public/assets/pilots/bell/`.
+- The folder ids `void_seer` and `bell` are provisional, and `pilotCards.ts` does not point to them yet.
+- On the roster sheet, the face scale matches across all eight expressions apart from `defeated`, which sits closer in, as it does for the Abyssal.
+
+#### Prompts (verbatim)
+
+The Seer's edits begin:
+
+> Edit this ink portrait. Keep everything else identical: the same slender young woman with the same face, dark shoulder-length untidy hair and the dark cloth blindfold tied over her eyes; the same fitted dark pilot suit with ridged armour, ribbed tubing and the thin violet seam at the collar, with violet as the only accent; the same loose sumi-e ink style with dry-brush strokes and ink splatter; the same off-white paper ground; the same head-and-shoulders framing, scale, head position and straight-on angle, face centred.
+
+The Bell's edits begin:
+
+> Edit this ink portrait. Keep everything else identical: the same young woman with the same face, long straight blonde hair parted in the middle, and the faint pale white-gold glow in her irises; the same high-collared white robe with its dark inner collar and small pale white-gold clasp, with pale white-gold as the only accent; the same loose sumi-e ink style with dry-brush strokes and ink splatter; the same off-white paper ground; the same head-and-shoulders framing, scale, head position and straight-on angle, face centred.
+
+Each continues with its change clause below, which ends "No frame, no text, no scanlines." As for the Abyssal, `hurt` drops "and straight-on angle". `defeated` drops the accent clause (and, for the Bell, the glow), ends the keep list at "the same head-and-shoulders framing, scale and shoulders." and opens "Change only:".
+
+The Void Seer:
+- **straining:** Change only her expression to: straining with effort, teeth gritted and bared, jaw clenched, the brow above the blindfold knotted hard, tendons standing out in her neck, the violet glow burning brighter through the cloth.
+- **fierce:** Change only her expression to: a fierce battle shout mid-attack, mouth wide open yelling, the violet glow blazing through the blindfold, face tense with aggression.
+- **hurt:** Change only her expression to: hurt and flinching from a hit, face screwed up in pain, teeth clenched, head tilted only slightly aside, the violet glow behind the blindfold squeezed down to two faint slits, a small cut on her cheekbone.
+- **desperate:** Change only her expression to: desperate fear, mouth open gasping, heavy streaks of sweat running down her forehead and cheeks below the blindfold, strands of damp hair stuck to her face, the violet glow flickering weak and uneven through the cloth.
+- **shocked:** Change only her expression to: stunned shock, mouth hanging open, head jerked back slightly, the violet glow flaring wide and bright through the blindfold.
+- **triumphant:** Change only her expression to: a cold, thin, knowing smile curling one corner of her mouth, chin raised slightly, the violet glow burning steady and bright through the blindfold, predatory and not friendly.
+- **defeated:** Change only: her head bowed forward and down in defeat, the violet glow behind the blindfold gone out completely, face slack and exhausted, a dark trickle of ink-black blood running from her hairline down her temple, hair falling over the blindfold.
+
+The Bell:
+- **straining:** Change only her expression to: straining with effort, teeth gritted and bared, jaw clenched, brows knotted hard, tendons standing out in her neck, the white-gold glow in her eyes burning brighter.
+- **fierce:** Change only her expression to: a fierce cry mid-attack, mouth wide open, brows driven down, eyes blazing with white-gold light, face tense with aggression.
+- **hurt:** Change only her expression to: hurt and flinching from a hit, eyes squeezed shut, face screwed up in pain, teeth clenched, head tilted only slightly aside, a small cut on her cheekbone.
+- **desperate:** Change only her expression to: desperate fear, eyes stretched wide with whites showing all round the irises, brows pushed up and pinched together, heavy streaks of sweat running down her forehead and cheeks, mouth open gasping, strands of damp hair stuck to her brow.
+- **shocked:** Change only her expression to: stunned shock, eyes wide open, brows shot up high, mouth hanging open.
+- **triumphant:** Change only her expression to: a serene, cold, knowing smile, lips curved only slightly, eyes half-lidded and glowing white-gold, chin raised slightly, aloof and not friendly.
+- **defeated:** Change only: her head bowed forward and down in defeat, both eyes fully closed with no glow, face slack and exhausted, a dark trickle of ink-black blood running from her hairline down her temple, hair falling across her face.

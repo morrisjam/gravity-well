@@ -1,0 +1,3 @@
+# The full-size concept PNGs and variations stay local (about 140 MB); the preview sheet and README are tracked.
+*.png
+_variations/
