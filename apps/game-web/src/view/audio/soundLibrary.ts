@@ -53,7 +53,7 @@ function line(name: AnnouncerLine, gain: number): AudioSampleVariantV1 {
 export type AnnouncerLine =
   | 'round_1' | 'round_2' | 'final_round' | 'engage'
   | 'launch' | 'dunk' | 'parry' | 'break' | 'clash'
-  | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'abyssal_wins' | 'void_seer_wins' | 'lost_to_the_well';
+  | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'abyssal_wins' | 'void_seer_wins' | 'bell_wins' | 'lost_to_the_well';
 
 export const SOUND_LIBRARY: AudioSampleLibrary = {
   schemaVersion: AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION,
@@ -133,10 +133,13 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
       line('break', 1.905),
       line('clash', 1.718),
       line('perfect', 2.317),
-      line('vanguard_wins', 1.349),
+      // "Vigil wins." (2026-12-10, art/review/announcer/vigil) under Vanguard's line id.
+      line('vanguard_wins', 1.413),
       line('hollow_wins', 1.479),
       line('abyssal_wins', 1.603),
       line('void_seer_wins', 1.622),
+      // "Carillon wins." (2026-12-10, art/review/announcer/carillon).
+      line('bell_wins', 1.429),
       line('lost_to_the_well', 1.585),
       ],
     },

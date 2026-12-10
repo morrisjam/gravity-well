@@ -71,3 +71,15 @@ Both takes sit at the shipped lines' speech level, so a trim close to the Abyssa
 - **Trim:** 1.622. That puts its active part (−20.2 dBFS) at −16, like the Abyssal line (−20.08 × 1.603).
 - **Queue length:** `LINE_SECONDS` 1.98 (the file length less its 2,048-sample pad, as for the other lines).
 - **Use:** `WIN_LINES.void_seer`, said after "Lost to the Well" when the Void Seer takes the match.
+
+## Re-blend (2026-12-10)
+
+The shipped take 2 had its robot pass mixed in **inverted**: lag 68 samples, signed correlation −0.369. That came from the old argmax-|cc| alignment.
+
+`void_seer_wins_take2_realigned.mp3` is the same dry take and robot pass re-blended at lag −35 (correlation +0.324), using the corrected alignment described in `art/review/announcer/vigil/PROVENANCE.md`.
+
+It now replaces `apps/game-web/public/assets/audio/announcer/void_seer_wins.mp3`.
+- The gain trim stays 1.622: the active part measures −20.2 dB.
+- `LINE_SECONDS` is 1.99.
+
+The older Abyssal line was blended with the same recipe and may have the same problem. It hasn't been checked or changed.

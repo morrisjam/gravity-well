@@ -107,8 +107,8 @@ describe('sound director', () => {
     expect(lines()).not.toContain('perfect');
   });
 
-  test('names the Abyssal and the Void Seer as winners', () => {
-    for (const [fighter, line] of [['abyssal', 'abyssal_wins'], ['void_seer', 'void_seer_wins']] as const) {
+  test('names the Abyssal, the Void Seer and Carillon as winners', () => {
+    for (const [fighter, line] of [['abyssal', 'abyssal_wins'], ['void_seer', 'void_seer_wins'], ['bell', 'bell_wins']] as const) {
       const { director, lines } = harness();
       director.startMatch();
       director.announceMatchWinner('P2', fighter);

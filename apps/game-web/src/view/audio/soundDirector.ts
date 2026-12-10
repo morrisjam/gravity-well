@@ -38,7 +38,7 @@ export interface SoundDirectorFrame {
 const LINE_SECONDS: Readonly<Record<AnnouncerLine, number>> = {
   round_1: 1.1, round_2: 1.1, final_round: 1.25, engage: 1,
   launch: 1.02, dunk: 0.97, parry: 0.76, break: 0.81, clash: 0.91,
-  perfect: 1.02, vanguard_wins: 1.62, hollow_wins: 1.65, abyssal_wins: 1.76, void_seer_wins: 1.98, lost_to_the_well: 1.49,
+  perfect: 1.02, vanguard_wins: 1.37, hollow_wins: 1.65, abyssal_wins: 1.76, void_seer_wins: 1.99, bell_wins: 1.52, lost_to_the_well: 1.49,
 };
 const LINE_GAP_SECONDS = 0.12;
 /** Hit calls no closer than this, so a flurry doesn't chatter. */
@@ -52,7 +52,7 @@ const HIT_SOUNDS: Partial<Record<FighterOutcome, AudioEvent['type']>> = {
 };
 /** The announcer's "<fighter> wins"; a fighter without one gets none. */
 const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = {
-  vanguard: 'vanguard_wins', duelist: 'hollow_wins', abyssal: 'abyssal_wins', void_seer: 'void_seer_wins',
+  vanguard: 'vanguard_wins', duelist: 'hollow_wins', abyssal: 'abyssal_wins', void_seer: 'void_seer_wins', bell: 'bell_wins',
 };
 /**
  * Each fighter's character layers, under the shared sound in the flavoured profiles
