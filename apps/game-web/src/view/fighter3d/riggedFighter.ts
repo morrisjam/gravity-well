@@ -230,7 +230,10 @@ class MatchFighter implements RiggedFighterRuntime {
     const { intent } = sway;
     const along = (intent.x * rig.forward.x + intent.y * rig.forward.y) * shown.steady;
     const rise = (intent.x * rig.up.x + intent.y * rig.up.y) * shown.steady;
-    rig.setMoveLayers(moveLayers(this.segments, along, rise, own.boostActive || own.superBoost > 0, gameTime, this.memory.seatOffset));
+    // A fighter that wakes on "Engage" (the Bell) glides in on its rest pose: the movement
+    // loops would open its lids during the arrival.
+    const asleep = own.atRest === true && this.segments.wake !== undefined;
+    rig.setMoveLayers(asleep ? [] : moveLayers(this.segments, along, rise, own.boostActive || own.superBoost > 0, gameTime, this.memory.seatOffset));
     rig.setSway(along * SWAY_SHARE, rise * SWAY_SHARE);
     // Idle life: full while hovering or moving under its own power, a trace through moves
     // and hits so the authored poses keep their shape. P2 runs on an offset clock so the
