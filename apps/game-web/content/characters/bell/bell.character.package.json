@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gw.character-package.v1",
   "id": "bell",
-  "displayName": "The Bell",
+  "displayName": "Carillon",
   "blurb": "Slow, heavy zoner that fires gold shards across the arena and tolls a ring that throws rushers back out to range.",
   "mechanicsTag": "shard zoner",
   "metadata": {

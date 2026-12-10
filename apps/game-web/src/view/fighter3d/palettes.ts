@@ -206,7 +206,7 @@ export const VOID_SEER_PALETTES: readonly FighterPalette[] = [
 export const BELL_PALETTES: readonly FighterPalette[] = [
   {
     id: 'bell',
-    label: 'Bell',
+    label: 'Carillon',
     armor: '#3d4049', armorDark: '#5f4b32', undersuit: '#121216', steel: '#8a8983', steelDark: '#2a2b31',
     trim: '#b09a66', glow: '#ffd98a', eye: '#ffe29a', energy: '#fff1c8', halo: '#ffd98a', effect: '#ffd98a',
   },

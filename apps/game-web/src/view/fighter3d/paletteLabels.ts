@@ -8,7 +8,7 @@ export const FIGHTER_PALETTE_LABELS: Readonly<Record<string, readonly string[]>>
   abyssal: ['Abyssal', 'Leviathan', 'Kraken', 'Trench', 'Bone Reef', 'Lure'],
   void_seer: ['Void Seer', 'Pale', 'Blood Moon', 'Viper', 'Gilded', 'Ashen'],
   // Placeholders: the Bell's colourway names are still to be chosen.
-  bell: ['Bell', 'Alt 2', 'Alt 3', 'Alt 4', 'Alt 5', 'Alt 6'],
+  bell: ['Carillon', 'Alt 2', 'Alt 3', 'Alt 4', 'Alt 5', 'Alt 6'],
 };
 
 export const FIGHTER_PALETTE_COUNT = FIGHTER_PALETTE_LABELS.vanguard.length;
