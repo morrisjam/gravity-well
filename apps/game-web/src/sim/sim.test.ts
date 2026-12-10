@@ -2418,3 +2418,72 @@ describe('state snapshot and restore', () => {
     );
   });
 });
+
+describe('Projectiles against guards, dunked fighters and bigger bodies', () => {
+  function shardAt(state: GameState, x: number, vx: number): void {
+    state.projectiles.push({
+      id: state.nextProjectileId++,
+      ownerId: 'P1',
+      pos: { x, y: 0 },
+      vel: { x: vx, y: 0 },
+      life: 1,
+      hitRadius: 1,
+      stunSeconds: 0.45,
+      fuelDamage: 10,
+      visualId: 'test_shard',
+    });
+  }
+
+  function guarded(): GameState {
+    const state = createInitialState({ loadout: { P1: 'ace', P2: 'vanguard' } });
+    state.players.P1.pos = { x: -40, y: 0 };
+    state.players.P2.pos = { x: 0, y: 0 };
+    state.players.P2.parry = 0.5;
+    state.players.P2.guardDir = { x: -1, y: 0 };
+    return state;
+  }
+
+  test('a guard lets a projectile from the front it faces pass', () => {
+    const state = guarded();
+    shardAt(state, -2.5, 10);
+    step(state, neutralInput(), FIXED_DT);
+    expect(state.players.P2.stunned).toBe(0);
+    expect(state.players.P2.guardDir).toEqual({ x: -1, y: 0 });
+    expect(state.projectiles.length).toBe(1);
+  });
+
+  test('a projectile from outside the guard\'s arc breaks it and lands', () => {
+    const state = guarded();
+    const fuel = state.players.P2.fuel;
+    shardAt(state, 2.5, -10);
+    step(state, neutralInput(), FIXED_DT);
+    expect(state.players.P2.stunned).toBeGreaterThan(0);
+    expect(state.players.P2.fuel).toBe(fuel - 10);
+    expect(state.players.P2.guardDir).toEqual({ x: 0, y: 0 });
+    expect(state.projectiles.length).toBe(0);
+  });
+
+  test('a projectile skips a fighter climbing out of the Well', () => {
+    const state = createInitialState({ loadout: { P1: 'ace', P2: 'vanguard' } });
+    state.players.P1.pos = { x: -40, y: 0 };
+    state.players.P2.pos = { x: 0, y: 0 };
+    state.players.P2.recovering = 0.5;
+    shardAt(state, -1, 0);
+    step(state, neutralInput(), FIXED_DT);
+    expect(state.players.P2.stunned).toBe(0);
+    expect(state.projectiles.length).toBe(1);
+  });
+
+  test('a character\'s body radius multiplier scales its circle', () => {
+    const stats = CHARACTER_BY_ID.ace.stats;
+    const original = stats.bodyRadiusMultiplier;
+    stats.bodyRadiusMultiplier = 2.6 / 2.25;
+    try {
+      const state = createInitialState({ loadout: { P1: 'ace', P2: 'vanguard' } });
+      expect(state.players.P1.radius).toBeCloseTo(2.6, 6);
+      expect(state.players.P2.radius).toBe(2.25);
+    } finally {
+      stats.bodyRadiusMultiplier = original;
+    }
+  });
+});

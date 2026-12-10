@@ -100,6 +100,15 @@ describe('local character balance configuration', () => {
     expect(CHARACTER_BY_ID.abyssal.moves.special.reel?.stunFrames).not.toBe(55);
   });
 
+  test('clamps the body radius multiplier to half or double the shared circle', () => {
+    const config = createCharacterBalanceConfig('vanguard');
+    config.stats.bodyRadiusMultiplier = 9;
+    expect(sanitiseCharacterBalanceConfig('vanguard', config).stats.bodyRadiusMultiplier).toBe(2);
+    config.stats.bodyRadiusMultiplier = 0.1;
+    expect(sanitiseCharacterBalanceConfig('vanguard', config).stats.bodyRadiusMultiplier).toBe(0.5);
+    expect(createCharacterBalanceConfig('vanguard').stats.bodyRadiusMultiplier).toBe(1);
+  });
+
   test('sanitises the Void Step\'s data, keeping an arrival inside its active frames', () => {
     const seer = createCharacterBalanceConfig('void_seer');
     expect(seer.moves.special.voidStep).toBeDefined();

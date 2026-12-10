@@ -103,6 +103,8 @@ interface CombatBoostStepState {
 }
 
 const POST_CONTROL_COUNTER_ACTION_WINDOW_SECONDS = 1;
+/** Every body is a circle of this radius, times its character's bodyRadiusMultiplier. */
+const BODY_RADIUS = 2.25;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -212,7 +214,7 @@ function dropGuard(player: PlayerState): void {
  * covers every side; a block special's guard only the front it faced as it rose, so an
  * attacker who gets round it lands (the guard then breaks).
  */
-function defenceHolds(state: GameState, defender: PlayerState, attacker: PlayerState): boolean {
+function defenceHolds(state: GameState, defender: PlayerState, attacker: { pos: Vec2 }): boolean {
   if (defender.parry <= 0) return false;
   if (!guardUp(defender)) return true;
   const arc = getCharacterMoves(state, defender).special.block?.arcDegrees ?? 180;
@@ -285,7 +287,7 @@ function createPlayer(
     boostDir: { x: 0, y: 0 },
     boostHeldTime: 0,
     combatBoostLockRemaining: 0,
-    radius: 2.25,
+    radius: BODY_RADIUS * balance.stats.bodyRadiusMultiplier,
     maxFuel,
     fuel: maxFuel,
     launchBreaks: 3,
@@ -2239,7 +2241,15 @@ function updateProjectiles(state: GameState, dt: number): void {
     projectile.pos.y += projectile.vel.y * dt;
 
     const target = state.players[OPPONENT_BY_ID[projectile.ownerId]];
-    if (distanceVec2(projectile.pos, target.pos) < target.radius + projectile.hitRadius && target.parry <= 0 && !inVoid(state, target)) {
+    // A parry lets a projectile pass; a guard only from the front it faces (from where the
+    // projectile is), and one from outside its arc breaks it. A fighter climbing out of
+    // the Well after a dunk is skipped, as the Reel skips it.
+    if (
+      distanceVec2(projectile.pos, target.pos) < target.radius + projectile.hitRadius
+      && target.recovering <= 0
+      && !inVoid(state, target)
+      && !defenceHolds(state, target, projectile)
+    ) {
       setStunned(state, target, projectile.stunSeconds);
       if (target.helpless <= 0) {
         target.fuel = Math.max(0, target.fuel - projectile.fuelDamage);

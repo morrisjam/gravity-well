@@ -120,7 +120,9 @@ export function sanitiseCharacterBalanceConfig(
   for (const key of Object.keys(config.stats) as Array<keyof CharacterStats>) {
     config.stats[key] = key === 'naturalRecoveryResetMultiplier'
       ? readNumber(stats[key], base.stats[key], 0, 3)
-      : readNumber(stats[key], base.stats[key], 0.1, 5);
+      : key === 'bodyRadiusMultiplier'
+        ? readNumber(stats[key], base.stats[key], 0.5, 2)
+        : readNumber(stats[key], base.stats[key], 0.1, 5);
   }
   config.ai.neutralApproachMultiplier = readNumber(
     ai.neutralApproachMultiplier,

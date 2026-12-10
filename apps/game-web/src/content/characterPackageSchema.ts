@@ -249,6 +249,7 @@ function validateStats(
   const specialFuelCostMultiplier = readNumber(root, 'specialFuelCostMultiplier', 'stats.specialFuelCostMultiplier', issues, { min: 0.1, max: 10 });
   const superFuelMultiplier = readNumber(root, 'superFuelMultiplier', 'stats.superFuelMultiplier', issues, { min: 0.1, max: 10 });
   const dunkRecoveryFuelMultiplier = readNumber(root, 'dunkRecoveryFuelMultiplier', 'stats.dunkRecoveryFuelMultiplier', issues, { min: 0.1, max: 10 });
+  const bodyRadiusMultiplier = readOptionalNumber(root, 'bodyRadiusMultiplier', 'stats.bodyRadiusMultiplier', issues, 1, { min: 0.5, max: 2 });
 
   if (
     fuelCapacityMultiplier === null
@@ -262,6 +263,7 @@ function validateStats(
     || specialFuelCostMultiplier === null
     || superFuelMultiplier === null
     || dunkRecoveryFuelMultiplier === null
+    || bodyRadiusMultiplier === null
   ) {
     return null;
   }
@@ -278,6 +280,7 @@ function validateStats(
     specialFuelCostMultiplier,
     superFuelMultiplier,
     dunkRecoveryFuelMultiplier,
+    bodyRadiusMultiplier,
   };
 }
 

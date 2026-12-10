@@ -18,6 +18,8 @@ export interface CharacterStats {
   specialFuelCostMultiplier: number;
   superFuelMultiplier: number;
   dunkRecoveryFuelMultiplier: number;
+  /** The body circle's radius over the shared 2.25 (optional in packages; 1 by default). */
+  bodyRadiusMultiplier: number;
 }
 
 export interface CharacterAiProfile {
@@ -84,6 +86,7 @@ function baseStats(): CharacterStats {
     specialFuelCostMultiplier: 1,
     superFuelMultiplier: 1,
     dunkRecoveryFuelMultiplier: 1,
+    bodyRadiusMultiplier: 1,
   };
 }
 
