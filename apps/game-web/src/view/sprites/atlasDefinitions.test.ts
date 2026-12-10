@@ -41,6 +41,7 @@ describe('sprite animation sets', () => {
     const sets = getSpriteAnimationSets();
     expect(sets.map((set) => set.id).sort()).toEqual([
       'character_abyssal_animset',
+      'character_bell_animset',
       'character_duelist_animset',
       'character_vanguard_animset',
       'character_void_seer_animset',

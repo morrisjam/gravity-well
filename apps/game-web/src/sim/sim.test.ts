@@ -2487,3 +2487,23 @@ describe('Projectiles against guards, dunked fighters and bigger bodies', () => 
     }
   });
 });
+
+describe('The Bell', () => {
+  test('plays a 2.6 body and fires a shard that stuns and drains fuel at range', () => {
+    const state = createInitialState({ seed: 51, loadout: { P1: 'bell', P2: 'vanguard' } });
+    expect(state.players.P1.radius).toBeCloseTo(2.6, 3);
+    state.players.P1.pos = { x: -20, y: 0 };
+    state.players.P2.pos = { x: 20, y: 0 };
+    const shard = CHARACTER_BY_ID.bell.moves.special;
+    const fuel = state.players.P2.fuel;
+    const input = neutralInput();
+    input.p1.special = true;
+    step(state, input, FIXED_DT);
+    runSteps(state, neutralInput(), shard.timing.startupFrames + 1);
+    expect(state.projectiles.length).toBe(1);
+    expect(state.projectiles[0].visualId).toBe('bell_shard');
+    runSteps(state, neutralInput(), 40);
+    expect(state.players.P2.fuel).toBe(fuel - shard.projectile!.fuelDamage);
+    expect(state.projectiles.length).toBe(0);
+  });
+});

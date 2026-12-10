@@ -79,6 +79,7 @@ export type ArcadeMatchResolution =
 /**
  * The ladder. The Abyssal held both slots the Warden and Ace placeholders held (James,
  * 2026-12-09); the Void Seer now takes the semifinal, and the Abyssal stays the Well Guardian.
+ * The Bell joins as a quarterfinal between the qualifier and the semifinal.
  */
 export const DEFAULT_ARCADE_STAGES: ArcadeStageDefinition[] = [
   {
@@ -86,6 +87,12 @@ export const DEFAULT_ARCADE_STAGES: ArcadeStageDefinition[] = [
     label: 'Orbital Qualifier',
     opponentCharacterId: 'duelist',
     aiDifficulty: 'cadet',
+  },
+  {
+    id: 'orbital-quarters',
+    label: 'Orbital Quarterfinal',
+    opponentCharacterId: 'bell',
+    aiDifficulty: 'veteran',
   },
   {
     id: 'gravity-semis',

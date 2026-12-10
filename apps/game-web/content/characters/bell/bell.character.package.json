@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "gw.character-package.v1",
+  "id": "bell",
+  "displayName": "The Bell",
+  "blurb": "Slow, heavy zoner that fires gold shards across the arena and tolls a ring that throws rushers back out to range.",
+  "mechanicsTag": "shard zoner",
+  "metadata": {
+    "author": "Gravity Well Team",
+    "version": "0.1.0",
+    "tags": ["alpha", "zoner", "projectile"]
+  },
+  "ai": {
+    "neutralApproachMultiplier": 1,
+    "neutralBoostDistanceOffset": 0,
+    "postControlSpacingFrames": 0
+  },
+  "stats": {
+    "fuelCapacityMultiplier": 1.12,
+    "moveAccelMultiplier": 0.8,
+    "boostSpeedMultiplier": 0.86,
+    "superBoostSpeedMultiplier": 0.9,
+    "launchBasePowerMultiplier": 1.12,
+    "launchChainBonusMultiplier": 0.85,
+    "launchDurationTakenMultiplier": 0.88,
+    "naturalRecoveryResetMultiplier": 1,
+    "specialFuelCostMultiplier": 1,
+    "superFuelMultiplier": 1,
+    "dunkRecoveryFuelMultiplier": 1,
+    "bodyRadiusMultiplier": 1.1556
+  },
+  "visuals": {
+    "presentation": "sprite",
+    "modelId": null,
+    "animationSetId": "character_bell_animset",
+    "vfxProfileId": "character_bell_vfx",
+    "projectileVisualId": "bell_shard",
+    "hudPortraitId": "character_bell_portrait"
+  },
+  "audio": {
+    "sfxProfileId": null,
+    "voiceProfileId": "character_bell_voice",
+    "musicThemeId": null
+  },
+  "moves": {
+    "launch": {
+      "startupFrames": 13,
+      "activeFrames": 4,
+      "recoveryOnHitFrames": 30,
+      "recoveryOnWhiffFrames": 46,
+      "reach": 4.6
+    },
+    "dunk": {
+      "startupFrames": 34,
+      "activeFrames": 5,
+      "recoveryOnHitFrames": 24,
+      "recoveryOnWhiffFrames": 72,
+      "hitRange": 9.2,
+      "startupPursuitSpeed": 46,
+      "startupTracking": 0.12
+    },
+    "parry": {
+      "startupFrames": 0,
+      "activeFrames": 10,
+      "recoveryFrames": 15,
+      "counterStunFrames": 45
+    },
+    "break": {
+      "startupFrames": 0,
+      "activeFrames": 1,
+      "recoveryFrames": 26,
+      "velocityRetain": 0.12
+    },
+    "movement": {
+      "fuelPerSecond": 0.6
+    },
+    "special": {
+      "id": "shard",
+      "label": "Shard",
+      "behaviorId": "special.projectile.v1",
+      "kind": "projectile",
+      "fuelCost": 5,
+      "timing": {
+        "startupFrames": 8,
+        "activeFrames": 1,
+        "recoveryFrames": 10,
+        "cooldownFrames": 30
+      },
+      "size": {
+        "range": 64,
+        "radius": 1.0,
+        "width": 2.0,
+        "length": 2.0
+      },
+      "projectile": {
+        "speed": 84,
+        "lifeSeconds": 0.9,
+        "hitRadius": 1.0,
+        "stunSeconds": 0.45,
+        "fuelDamage": 10,
+        "visualId": "bell_shard"
+      }
+    },
+    "boost": {
+      "holdSpeedMultiplier": 1.0,
+      "holdFuelPerSecond": 0
+    },
+    "superBoost": {
+      "holdSpeedMultiplier": 1.0,
+      "steerLerpMultiplier": 0.8,
+      "velocityBlendMultiplier": 1.0,
+      "startFuelCost": 7,
+      "travelFuelPerDistance": 0.055,
+      "nonCommitPenalty": 2.5,
+      "turnPenaltyGainMultiplier": 1
+    }
+  },
+  "specials": [
+    {
+      "id": "shard",
+      "label": "Shard",
+      "enabled": true
+    },
+    {
+      "id": "special_beta",
+      "label": "Special Beta",
+      "enabled": false
+    }
+  ]
+}

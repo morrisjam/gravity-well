@@ -74,6 +74,9 @@ const VOICE_PACKS: Record<string, VoicePackByLocale> = {
   character_void_seer_voice: {
     'en-US': buildVoiceLines('void_seer', 'en-US', 410),
   },
+  character_bell_voice: {
+    'en-US': buildVoiceLines('bell', 'en-US', 230),
+  },
   character_ace_voice: {
     'en-US': buildVoiceLines('ace', 'en-US', 342),
     'fr-FR': buildVoiceLines('ace', 'fr-FR', 336),

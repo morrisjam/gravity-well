@@ -540,6 +540,10 @@ export const CHARACTER_VFX_EVENT_OVERRIDES: Record<string, Partial<Record<Combat
   character_void_seer_vfx: {
     special: 'special_void_seer_step',
   },
+  // The Shard is a projectile: the shared cast burst (no new emitters; the budget is tight).
+  character_bell_vfx: {
+    special: 'projectile_cast',
+  },
   character_ace_vfx: {
     launch: 'launch_arcane',
   },

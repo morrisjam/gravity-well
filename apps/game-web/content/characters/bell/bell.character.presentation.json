@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "gw.character-presentation.v1",
+  "characterId": "bell",
+  "animationSet": {
+    "id": "character_bell_animset",
+    "atlas": {
+      "id": "character_bell_animset",
+      "src": "/assets/characters/bell/bell-alpha-atlas-v1.png?v=1",
+      "contentType": "image/png",
+      "widthPixels": 768,
+      "heightPixels": 640,
+      "readiness": "alpha",
+      "budget": {
+        "estimatedBytes": 186000,
+        "estimatedTextureBytes": 1966080
+      },
+      "columns": 4,
+      "rows": 4,
+      "frameWidthPixels": 192,
+      "frameHeightPixels": 160,
+      "marginPixels": 0,
+      "spacingPixels": 0,
+      "worldWidth": 14.14,
+      "worldHeight": 11.78,
+      "anchorX": 0.5,
+      "anchorY": 0.241
+    },
+    "clips": {
+      "idle": { "frames": [0, 1, 0, 1], "fps": 2, "loop": true },
+      "boost": { "frames": [3, 2], "fps": 9, "loop": true },
+      "launch_startup": { "frames": [4], "fps": 1, "loop": false },
+      "launch_active": { "frames": [5], "fps": 1, "loop": false },
+      "parry_active": { "frames": [6], "fps": 1, "loop": false },
+      "break_active": { "frames": [7], "fps": 1, "loop": false },
+      "special_startup": { "frames": [8], "fps": 1, "loop": false },
+      "special_active": { "frames": [9, 10], "fps": 8, "loop": false },
+      "dunk_startup": { "frames": [11], "fps": 1, "loop": false },
+      "dunk_active": { "frames": [12], "fps": 1, "loop": false },
+      "helpless": { "frames": [13], "fps": 1, "loop": false },
+      "attack_recovery": { "frames": [0], "fps": 1, "loop": false },
+      "parry_startup": { "frames": [0], "fps": 1, "loop": false },
+      "recover": { "frames": [14, 15], "fps": 3, "loop": false }
+    },
+    "stateClips": {
+      "idle.none": "idle",
+      "boost.sustain": "boost",
+      "launch.startup": "launch_startup",
+      "launch.active": "launch_active",
+      "parry.active": "parry_active",
+      "parry.startup": "parry_startup",
+      "attack_recovery.recovery": "attack_recovery",
+      "break.active": "break_active",
+      "special.startup": "special_startup",
+      "special.active": "special_active",
+      "dunk.startup": "dunk_startup",
+      "dunk.active": "dunk_active",
+      "helpless.sustain": "helpless",
+      "recover.recovery": "recover"
+    }
+  },
+  "portrait": {
+    "id": "character_bell_portrait",
+    "src": "/assets/characters/bell/bell-alpha-portrait-v1.png?v=1",
+    "contentType": "image/png",
+    "widthPixels": 256,
+    "heightPixels": 256,
+    "readiness": "alpha",
+    "budget": {
+      "estimatedBytes": 56000,
+      "estimatedTextureBytes": 262144
+    }
+  },
+  "vfxProfileId": "character_bell_vfx"
+}
+

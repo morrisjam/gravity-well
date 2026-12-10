@@ -299,6 +299,9 @@ function checkFrameAndBalance(character: CharacterDefinition): CharacterQaIssue[
   return issues;
 }
 
+/** Projectile looks render.ts builds from geometry, with no texture in the manifest. */
+const PROCEDURAL_PROJECTILE_VISUAL_IDS = new Set(['bell_shard']);
+
 function sumBudgetById(kind: 'models' | 'sprites' | 'textures' | 'audio', id: string): {
   bytes: number;
   triangles: number;
@@ -353,8 +356,9 @@ function buildAssetBudget(character: CharacterDefinition): CharacterAssetBudgetR
     refs.push({ id: character.visuals.animationSetId, kind: 'sprites' });
   }
   refs.push({ id: character.visuals.hudPortraitId, kind: 'textures' });
-  if (character.moves.special.projectile?.visualId) {
-    refs.push({ id: character.moves.special.projectile.visualId, kind: 'textures' });
+  const projectileVisualId = character.moves.special.projectile?.visualId;
+  if (projectileVisualId && !PROCEDURAL_PROJECTILE_VISUAL_IDS.has(projectileVisualId)) {
+    refs.push({ id: projectileVisualId, kind: 'textures' });
   }
 
   if (character.visuals.vfxProfileId && !hasCharacterVfxProfile(character.visuals.vfxProfileId)) {

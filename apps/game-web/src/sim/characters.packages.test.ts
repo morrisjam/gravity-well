@@ -59,13 +59,15 @@ function scriptedInputForFrame(frame: number): FrameInput {
 
 describe('character package integration', () => {
   test('loads validated packaged character definitions into runtime registry', () => {
-    expect(CHARACTER_IDS.slice(0, 6)).toEqual(['vanguard', 'duelist', 'abyssal', 'void_seer', 'ace', 'warden']);
+    expect(CHARACTER_IDS.slice(0, 7)).toEqual(['vanguard', 'duelist', 'abyssal', 'void_seer', 'bell', 'ace', 'warden']);
     expect(CHARACTER_BY_ID.vanguard.package?.version).toBe('0.5.0');
     expect(CHARACTER_BY_ID.duelist.package?.version).toBe('0.3.4');
     expect(CHARACTER_BY_ID.abyssal.package?.version).toBe('0.1.0');
     expect(CHARACTER_BY_ID.abyssal.displayName).toBe('The Abyssal');
     expect(CHARACTER_BY_ID.void_seer.package?.version).toBe('0.1.0');
     expect(CHARACTER_BY_ID.void_seer.displayName).toBe('Void Seer');
+    expect(CHARACTER_BY_ID.bell.package?.version).toBe('0.1.0');
+    expect(CHARACTER_BY_ID.bell.stats.bodyRadiusMultiplier).toBeCloseTo(2.6 / 2.25, 3);
     expect(CHARACTER_BY_ID.vanguard.ai).toEqual({
       neutralApproachMultiplier: 1,
       neutralBoostDistanceOffset: 0,
@@ -76,6 +78,8 @@ describe('character package integration', () => {
     expect(CHARACTER_BY_ID.duelist.moves.special.behaviorId).toBe('special.movement_dash.v1');
     expect(CHARACTER_BY_ID.abyssal.moves.special.behaviorId).toBe('special.reel_grab.v1');
     expect(CHARACTER_BY_ID.void_seer.moves.special.behaviorId).toBe('special.void_step.v1');
+    expect(CHARACTER_BY_ID.bell.moves.special.behaviorId).toBe('special.projectile.v1');
+    expect(CHARACTER_BY_ID.bell.moves.special.projectile?.visualId).toBe('bell_shard');
     expect(CHARACTER_BY_ID.vanguard_pkg).toBeUndefined();
     expect(CHARACTER_PACKAGE_VERSION_BY_ID.vanguard).toBe('0.5.0');
     expect(CHARACTER_REGISTRY_FINGERPRINT).toMatch(/^gw\.character-registry\.v1:[0-9a-f]{8}$/);
@@ -89,7 +93,7 @@ describe('character package integration', () => {
   });
 
   test('players pick from the packaged roster, not the placeholders', () => {
-    expect(SELECTABLE_CHARACTER_IDS).toEqual(['vanguard', 'duelist', 'abyssal', 'void_seer']);
+    expect(SELECTABLE_CHARACTER_IDS).toEqual(['vanguard', 'duelist', 'abyssal', 'void_seer', 'bell']);
     expect(isSelectableCharacterId('ace')).toBe(false);
     expect(isCharacterId('ace')).toBe(true);
   });
