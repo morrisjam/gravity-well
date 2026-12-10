@@ -78,6 +78,9 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   // The Void Seer's Void Step ("Air", art/review/sfx/void_step): the suck through the tell,
   // snapping shut as it vanishes, then the arrival 8 frames later (soundDirector.ts).
   sample('void_step', [take('void_step_vanish', 0.770), take('void_step_arrive', 0.531)], 2, 'steal-oldest'),
+  // The Bell's Toll (art/source/blender/bell_toll_sfx.py): the opening's procedural bell,
+  // cut to a 1.6 s ring and levelled with the Reel catch. Synthesised, no credits.
+  sample('bell_toll', [take('bell_toll_1', 0.80), take('bell_toll_2', 0.82), take('bell_toll_3', 1.25)], 2, 'steal-oldest'),
   // Energy bolt fired.
   sample('projectile_fire', [take('projectile_fire_1', 0.447), take('projectile_fire_2', 0.394)], 3, 'steal-oldest'),
   // Thruster ignition.
@@ -159,6 +162,8 @@ export const MUSIC_TRACKS = {
   duelist: 'hollow_theme',
   abyssal: 'battle_theme',
   void_seer: 'void_seer_theme',
+  // A stand-in until the Bell has a theme of its own.
+  bell: 'battle_theme',
   battle: 'battle_theme',
   titleA: 'title_theme_a',
   titleB: 'title_theme_b',
@@ -223,7 +228,7 @@ export function roundMusicTrack(
   p2Wins: number,
   roundsToWin: number,
 ): MusicTrackId {
-  const theme = (characterId: string): MusicTrackId => MUSIC_TRACKS[characterId as 'vanguard' | 'duelist' | 'abyssal' | 'void_seer'] ?? MUSIC_TRACKS.battle;
+  const theme = (characterId: string): MusicTrackId => MUSIC_TRACKS[characterId as 'vanguard' | 'duelist' | 'abyssal' | 'void_seer' | 'bell'] ?? MUSIC_TRACKS.battle;
   if (roundsToWin > 1 && p1Wins === roundsToWin - 1 && p2Wins === roundsToWin - 1) return MUSIC_TRACKS.battle;
   return (p1Wins + p2Wins) % 2 === 0 ? theme(p1CharacterId) : theme(p2CharacterId);
 }
@@ -242,6 +247,7 @@ export const SOUND_ROUTES = {
   'combat.launch_swing': sfx('launch_swing'),
   'combat.reel_catch': sfx('reel_catch'),
   'combat.void_step': sfx('void_step'),
+  'combat.toll': sfx('bell_toll'),
   'combat.launch': sfx('launch_hit'),
   'combat.dunk': sfx('dunk_slam'),
   'combat.parry': sfx('parry'),

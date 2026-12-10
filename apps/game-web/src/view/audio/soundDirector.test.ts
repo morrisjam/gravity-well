@@ -146,6 +146,29 @@ describe('sound director', () => {
   });
 });
 
+describe('the Toll', () => {
+  test('rings once as the Bell\'s launch turns active, in every profile, and never for others', () => {
+    for (const profile of ['original', 'impact'] as const) {
+      for (const characterId of ['bell', 'vanguard'] as const) {
+        const { director, events } = harness(profile);
+        const base = start();
+        const tolling = (phase: 'none' | 'startup' | 'active' | 'recovery'): RenderSnapshot => ({
+          ...base,
+          players: {
+            ...base.players,
+            P1: { ...base.players.P1, characterId, presentationAction: phase === 'none' ? 'idle' : 'launch', presentationPhase: phase },
+          },
+        });
+        const phases = ['none', 'startup', 'startup', 'active', 'active', 'recovery', 'none'] as const;
+        phases.forEach((phase, i) => director.update({ now: 1 + i * 0.02, snapshot: tolling(phase), roundCall: null, paused: false }));
+        const tolls = events.filter((event) => event.type === 'combat.toll');
+        expect(tolls, `${profile} ${characterId}`).toHaveLength(characterId === 'bell' ? 1 : 0);
+        if (characterId === 'bell') expect(tolls[0].playerId).toBe('P1');
+      }
+    }
+  });
+});
+
 describe('the Void Step', () => {
   test('sucks in from the tell\'s first frame and arrives as the void ends, in every profile', () => {
     for (const profile of ['original', 'impact'] as const) {
@@ -217,6 +240,8 @@ describe('music', () => {
     expect(roundMusicTrack('vanguard', 'void_seer', 1, 0, 2)).toBe('void_seer_theme');
     expect(roundMusicTrack('void_seer', 'vanguard', 1, 1, 2)).toBe('battle_theme');
     expect(roundMusicStart('void_seer_theme', 2.85)).toBeCloseTo(82.322 - 2.85);
+    // The Bell's stand-in is the battle theme.
+    expect(roundMusicTrack('bell', 'vanguard', 0, 0, 2)).toBe('battle_theme');
   });
 
   test('plays the track from the top, keeps it running, and fades it out with none', () => {

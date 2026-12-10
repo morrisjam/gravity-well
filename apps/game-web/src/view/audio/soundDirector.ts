@@ -146,6 +146,7 @@ export class SoundDirector {
         this.updateSwing(id, snapshot, previous);
         this.updateReelCatch(id, snapshot, previous);
         this.updateVoidStep(id, snapshot, previous);
+        this.updateToll(id, snapshot, previous);
       }
     }
     if (previous) {
@@ -245,6 +246,15 @@ export class SoundDirector {
     if (snapshot.players[id].reel?.caught !== true || previous.players[id].reel?.caught === true) return;
     const target = snapshot.players[id === 'P1' ? 'P2' : 'P1'];
     this.output.emit({ type: 'combat.reel_catch', playerId: id, pan: Math.max(-1, Math.min(1, target.pos.x / 30)) });
+  }
+
+  /** The Bell's Toll, in every profile: the clapper strikes as the launch turns active. */
+  private updateToll(id: PlayerId, snapshot: RenderSnapshot, previous: RenderSnapshot): void {
+    const player = snapshot.players[id];
+    const before = previous.players[id];
+    if (player.characterId !== 'bell' || player.presentationAction !== 'launch' || player.presentationPhase !== 'active') return;
+    if (before.presentationAction === 'launch' && before.presentationPhase === 'active') return;
+    this.output.emit({ type: 'combat.toll', playerId: id, pan: Math.max(-1, Math.min(1, player.pos.x / 30)) });
   }
 
   /**

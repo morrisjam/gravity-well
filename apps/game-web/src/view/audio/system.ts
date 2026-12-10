@@ -95,6 +95,10 @@ const DEFAULT_ROUTE_TABLE: Record<AudioEventType, AudioRoute> = {
     bus: 'sfx',
     cue: { waveform: 'sine', frequencyHz: 520, durationSeconds: 0.08, gain: 0.018 },
   },
+  'combat.toll': {
+    bus: 'sfx',
+    cue: { waveform: 'sine', frequencyHz: 147, durationSeconds: 0.3, gain: 0.02 },
+  },
   'round.countdown': {
     bus: 'sfx',
     cue: { waveform: 'sine', frequencyHz: 660, durationSeconds: 0.08, gain: 0.02 },
