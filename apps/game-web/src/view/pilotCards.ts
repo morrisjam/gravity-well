@@ -32,6 +32,8 @@ const PILOTS: Readonly<Record<string, PilotProfile>> = {
   abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: ALL_EXPRESSIONS },
   // Drawn portraits approved by James (2026-12-09); its name and house are undecided.
   void_seer: { subtitle: 'Assassin', folder: 'void_seer', drawn: ALL_EXPRESSIONS },
+  // The Bell's pilot, drawn portraits approved by James; her name and house are undecided.
+  bell: { subtitle: 'Zoner', folder: 'bell', drawn: ALL_EXPRESSIONS },
 };
 
 /** One fuel segment per dunk survived: a dunk recovery costs this share of the tank. */
