@@ -3216,3 +3216,41 @@ describe('the Void Seer Void Step', () => {
     expect(parried).toBeLessThan(24);
   });
 });
+
+describe('the Bell, a zoner with a slow launch', () => {
+  const behaviorTuning = { ...createDefaultAiBehaviorTuning(), errorRateScale: 0 };
+  const ready = (seed: number) => ({
+    ...createAiController({ seed, profileId: 'ace', behaviorTuning }),
+    reactionFramesRemaining: 0,
+    decisionLockFrames: 0,
+  });
+
+  test('never pokes with the Toll at an opponent free to act', () => {
+    const state = createInitialState({ seed: 701, loadout: { P1: 'bell', P2: 'vanguard' } });
+    state.players.P1.pos = { x: -4.5, y: 0 };
+    state.players.P2.pos = { x: 4.5, y: 0 };
+    state.players.P1.cool.special = 1;
+    for (let seed = 1; seed <= 16; seed += 1) {
+      expect(tickAiController(state, 'P1', ready(seed)).input.launch).toBe(false);
+    }
+  });
+
+  test('fires a shard at a still target, never at one crossing the line', () => {
+    const still = createInitialState({ seed: 702, loadout: { P1: 'bell', P2: 'vanguard' } });
+    still.players.P1.pos = { x: -15, y: 0 };
+    still.players.P2.pos = { x: 15, y: 0 };
+    let fired = 0;
+    for (let seed = 1; seed <= 16; seed += 1) {
+      if (tickAiController(still, 'P1', ready(seed)).input.special) fired += 1;
+    }
+    expect(fired).toBeGreaterThan(0);
+
+    const crossing = createInitialState({ seed: 703, loadout: { P1: 'bell', P2: 'vanguard' } });
+    crossing.players.P1.pos = { x: -15, y: 0 };
+    crossing.players.P2.pos = { x: 15, y: 0 };
+    crossing.players.P2.vel = { x: 0, y: 40 };
+    for (let seed = 1; seed <= 16; seed += 1) {
+      expect(tickAiController(crossing, 'P1', ready(seed)).input.special).toBe(false);
+    }
+  });
+});

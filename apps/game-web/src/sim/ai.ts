@@ -2892,6 +2892,38 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       input.moveY = clampAxis(dirY);
     }
   }
+  // A zoner's slow launch is a read, not a poke: it meets a rush so the launch goes active
+  // as the rusher arrives in its reach (one roll as the rush crosses that line).
+  const slowLaunchZoner = specialMove.behaviorId === 'special.projectile.v1'
+    && playerMoves.launch.startupFrames >= 12;
+  const tollArrivalFrames = rushClosingSpeed > 1
+    ? Math.max(0, distance - (player.radius + opponent.radius + playerMoves.launch.reach)) / rushClosingSpeed * 60
+    : Number.POSITIVE_INFINITY;
+  // It only takes an opening the launch reaches before the opponent can act again.
+  const slowLaunchLands = opponentLockFrames >= playerMoves.launch.startupFrames + 1
+    && distance <= player.radius + opponent.radius + playerMoves.launch.reach + 0.5;
+  if (
+    slowLaunchZoner
+    && opponentRushing
+    && !shouldMakeMistake
+    && canChooseTacticalAction
+    && player.cool.launch <= 0
+    && player.endLag <= 0
+    && !hasAttackCommitment(player)
+    && profile.actionWeights.launch > 0
+    && opponent.helpless <= 0
+    && opponent.recovering <= 0
+    && tollArrivalFrames <= playerMoves.launch.startupFrames + 1
+    && tollArrivalFrames > playerMoves.launch.startupFrames - 1
+    && !input.special
+    && !input.parry
+    && rollNeutral() < neutralGame.whiffReadChance
+  ) {
+    input.launch = true;
+    input.dunk = false;
+    decisionLockFrames = Math.max(2, Math.round(2 + (1 - profile.riskAppetite) * 3));
+    reactionFramesRemaining = profile.reactionDelayFrames;
+  }
   // Facing a Void Step, a fighter free to act may read its arrival: one roll per step, as the
   // void is about to end, for a parry that covers the arrival and the launch out of it.
   if (
@@ -3116,7 +3148,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       && !boundaryRisk
       && distance <= repositionTargetDistance + 12;
 
-    if (parryReady && incomingProjectileUrgent && specialMove.behaviorId !== 'special.block_guard.v1') {
+    // A guard rises too slowly for a projectile this close, so a guard user parries it too.
+    if (parryReady && incomingProjectileUrgent) {
       input.parry = true;
       decisionLockFrames = Math.max(2, Math.round(2 + (1 - profile.riskAppetite) * 3));
       reactionFramesRemaining = profile.reactionDelayFrames;
@@ -3127,17 +3160,31 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
           * (0.28 + distancePressure + profile.riskAppetite * 0.22)
           * (opponentOpen ? 1.18 : 1)
           * (opponentNearDepleted ? 2.4 : 1)
+          * (slowLaunchZoner ? (slowLaunchLands ? 1.2 : 0) : 1)
         : 0;
 
       specialWeight = 0;
       if (specialReady) {
         switch (specialMove.behaviorId) {
-          case 'special.projectile.v1':
+          case 'special.projectile.v1': {
+            // A projectile flies at where the target is as it spawns and never homes, so it
+            // is fired where the target can't step out of its line in the flight time: held
+            // in a commitment, or moving mostly along the line (still, or coming in).
+            const shot = specialMove.projectile;
+            const flightFrames = specialMove.timing.startupFrames + 1
+              + (shot && shot.speed > 0 ? (Math.max(0, distance - player.radius) / shot.speed) * 60 : 0);
+            const sideways = Math.abs(opponent.vel.y * dirX - opponent.vel.x * dirY) * (flightFrames / 60);
+            const shotLands = shot !== undefined && (
+              opponentLockFrames >= flightFrames
+              || sideways < (opponent.radius + shot.hitRadius) * 0.8
+            );
             specialWeight = profile.actionWeights.special
               * (projectileLane ? 1.15 : 0.2)
               * (friendlyProjectileCount === 0 ? 1 : 0.18)
-              * (incomingProjectileClose ? 0.25 : 1);
+              * (incomingProjectileClose ? 0.25 : 1)
+              * (shotLands ? 1 : 0);
             break;
+          }
           case 'special.movement_dash.v1':
             specialWeight = profile.actionWeights.special
               * ((distance > 7 && distance < specialMove.size.range + 4) ? 0.82 : 0.18)

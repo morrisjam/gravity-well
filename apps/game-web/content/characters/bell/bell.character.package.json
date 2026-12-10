@@ -10,7 +10,7 @@
     "tags": ["alpha", "zoner", "projectile"]
   },
   "ai": {
-    "neutralApproachMultiplier": 1,
+    "neutralApproachMultiplier": 0.5,
     "neutralBoostDistanceOffset": 0,
     "postControlSpacingFrames": 0
   },
@@ -47,7 +47,7 @@
       "activeFrames": 4,
       "recoveryOnHitFrames": 30,
       "recoveryOnWhiffFrames": 46,
-      "reach": 4.6
+      "reach": 4.2
     },
     "dunk": {
       "startupFrames": 34,
@@ -95,8 +95,8 @@
         "speed": 84,
         "lifeSeconds": 0.9,
         "hitRadius": 1.0,
-        "stunSeconds": 0.45,
-        "fuelDamage": 10,
+        "stunSeconds": 0.33,
+        "fuelDamage": 6,
         "visualId": "bell_shard"
       }
     },

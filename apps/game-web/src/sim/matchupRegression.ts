@@ -289,6 +289,26 @@ const MATCHUP_SMOKE_FIXTURES: MatchupSmokeFixture[] = [
     },
   },
   {
+    id: 'special_bell_shard',
+    description: 'The Bell\'s Shard flies at its target and stuns it, draining fuel.',
+    totalFrames: 40,
+    loadout: {
+      P1: 'bell',
+      P2: 'vanguard',
+    },
+    setup: (state) => {
+      state.players.P1.pos = { x: 0, y: 0 };
+      state.players.P2.pos = { x: 30, y: 0 };
+    },
+    inputForFrame: specialInput,
+    semanticCheck: (state) => {
+      if (state.players.P2.fuel >= state.players.P2.maxFuel) {
+        return { pass: false, message: 'The Shard did not land.' };
+      }
+      return { pass: true, message: 'Shard behavior is stable.' };
+    },
+  },
+  {
     id: 'special_void_step',
     description: 'Void Seer Void Step vanishes and reappears behind its target, facing it.',
     totalFrames: 24,
