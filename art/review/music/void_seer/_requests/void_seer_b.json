@@ -1,0 +1,151 @@
+{
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true,
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Stillness]\n(mmm...)",
+    "duration_ms": 13714,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "near silence and dread: a low sub drone, a slow heartbeat sub pulse on every beat, a high glassy tone",
+     "a cold detuned bell pluck plays the hook once, then echoes it",
+     "a faint wordless female voice hums far away",
+     "a sudden sharp strike on the first beat of the last bar, then a reversed riser"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music",
+     "full drum kit"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Hunt]\n(ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "a tight, off-kilter hunting groove: a stuttering syncopated kick pattern in 7-against-8 feel over a steady four-on-the-floor pulse, sharp clicks and rimshots",
+     "a dark pulsing sidechained synth bass in eighth notes",
+     "a glassy plucked arpeggio synth plays the hook as a fast repeating pattern, cold and crystalline",
+     "sudden half-beat gaps where everything cuts out, then a hard stab",
+     "eerie wordless choir pad underneath"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Strike]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "the big drop: a huge impact on the very first beat, the most powerful part of the track",
+     "hard driving four-on-the-floor drums, heavy sidechained sub bass, precise and punchy",
+     "a piercing cold detuned synth lead plays the hook loud and clear, answered by the glassy bell arpeggio",
+     "an ethereal wordless female choir swells behind on long notes",
+     "sharp gated stabs on the off-beats"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Veil]\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 13714,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "breakdown: drums drop out, eerie stillness and space",
+     "the sidechained synth-bass pulse keeps going quietly in eighth notes so the beat never stops",
+     "the glassy bell plays the hook slowly, a wordless female voice echoes it",
+     "a sudden huge strike and riser in the last bar slams back into the drop"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music",
+     "silence"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Strike Returns]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "the full drop again at full energy, exactly as The Strike: hard drums, heavy sub bass",
+     "the cold synth lead and the glassy arpeggio play the hook together, the choir swells above",
+     "full energy all the way to the very last beat, no ending, no slowing down, the groove keeps going as if the track continues"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music",
+     "ending",
+     "outro",
+     "silence",
+     "slowing down",
+     "ritardando"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ }
+}

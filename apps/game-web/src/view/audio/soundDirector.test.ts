@@ -107,12 +107,14 @@ describe('sound director', () => {
     expect(lines()).not.toContain('perfect');
   });
 
-  test('names the Abyssal as the winner', () => {
-    const { director, lines } = harness();
-    director.startMatch();
-    director.announceMatchWinner('P2', 'abyssal');
-    for (let now = 1; now < 5; now += 0.1) director.update({ now, snapshot: null, roundCall: null, paused: false });
-    expect(lines()).toEqual(['abyssal_wins', 'perfect']);
+  test('names the Abyssal and the Void Seer as winners', () => {
+    for (const [fighter, line] of [['abyssal', 'abyssal_wins'], ['void_seer', 'void_seer_wins']] as const) {
+      const { director, lines } = harness();
+      director.startMatch();
+      director.announceMatchWinner('P2', fighter);
+      for (let now = 1; now < 5; now += 0.1) director.update({ now, snapshot: null, roundCall: null, paused: false });
+      expect(lines()).toEqual([line, 'perfect']);
+    }
   });
 
   test('names no winner for a fighter without a win line, but still calls "Perfect"', () => {
@@ -145,7 +147,7 @@ describe('sound director', () => {
 });
 
 describe('the Void Step', () => {
-  test('zips once as the Seer vanishes and once, lower, as it arrives, in every profile', () => {
+  test('sucks in from the tell\'s first frame and arrives as the void ends, in every profile', () => {
     for (const profile of ['original', 'impact'] as const) {
       const { director, events } = harness(profile);
       const base = start();
@@ -155,9 +157,11 @@ describe('the Void Step', () => {
       });
       const phases = [null, 'tell', 'void', 'void', 'arrive', 'arrive', null] as const;
       phases.forEach((phase, i) => director.update({ now: 1 + i * 0.02, snapshot: stepping(phase), roundCall: null, paused: false }));
-      const zips = events.filter((event) => event.type === 'combat.void_step');
-      expect(zips.map((event) => event.playbackRate)).toEqual([1.35, 0.78]);
-      expect(zips.every((event) => event.playerId === 'P1')).toBe(true);
+      const steps = events.filter((event) => event.type === 'combat.void_step');
+      expect(steps.map((event) => event.sampleVariantId)).toEqual(['vanish', 'arrive']);
+      expect(steps.every((event) => event.playerId === 'P1' && event.playbackRate === undefined)).toBe(true);
+      // The suck on the tell's first update, the arrival on the first update after the void.
+      expect(events.indexOf(steps[0])).toBeLessThan(events.indexOf(steps[1]));
     }
   });
 });
@@ -206,6 +210,13 @@ describe('music', () => {
     expect(roundMusicTrack('abyssal', 'duelist', 0, 0, 2)).toBe('battle_theme');
     expect(roundMusicTrack('abyssal', 'duelist', 1, 0, 2)).toBe('hollow_theme');
     expect(MUSIC_TRACKS.abyssal).toBe(MUSIC_TRACKS.battle);
+  });
+
+  test('the Void Seer has her own theme, starting so its bar-48 hit lands on "Engage"', () => {
+    expect(roundMusicTrack('void_seer', 'vanguard', 0, 0, 2)).toBe('void_seer_theme');
+    expect(roundMusicTrack('vanguard', 'void_seer', 1, 0, 2)).toBe('void_seer_theme');
+    expect(roundMusicTrack('void_seer', 'vanguard', 1, 1, 2)).toBe('battle_theme');
+    expect(roundMusicStart('void_seer_theme', 2.85)).toBeCloseTo(82.322 - 2.85);
   });
 
   test('plays the track from the top, keeps it running, and fades it out with none', () => {

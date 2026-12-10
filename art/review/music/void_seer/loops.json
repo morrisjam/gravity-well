@@ -1,0 +1,144 @@
+{
+ "_about": "Void Seer battle theme, measured on the untouched API MP3s (48 kHz, 320 kbps; the decoded timeline includes one extra 1152-sample MP3 frame, so bar lines sit about 0.03 s after the plan). 140 BPM, bar = 1.714286 s. Loop starts and ends are bar lines on the measured beat grid, a whole number of 4-bar phrases apart; the start may slide up to 10 ms to the quietest join. Measurement picks only, nobody has listened: check each with _seams/. engage_at_s is the downbeat to land on Engage.",
+ "sample_rate": 48000,
+ "takes": {
+  "void_seer_a": {
+   "tempo_planned": 140,
+   "tempo_measured": "140.00 (constant beat phase across every groove section)",
+   "grid_offset_s": 0.03,
+   "decoded_s": 109.8,
+   "engage_bar": 24,
+   "engage_at_s": 41.173,
+   "sections": [
+    [
+     "Stillness",
+     0.03,
+     13.744
+    ],
+    [
+     "The Hunt",
+     13.744,
+     41.173
+    ],
+    [
+     "The Strike",
+     41.173,
+     68.601
+    ],
+    [
+     "The Veil",
+     68.601,
+     82.316
+    ],
+    [
+     "The Strike Returns",
+     82.316,
+     109.744
+    ]
+   ],
+   "loop": {
+    "which": "loop",
+    "seam_clip": "_seams/void_seer_a_loop_bars20-60_seam.mp3",
+    "start_bar": 20,
+    "end_bar": 60,
+    "bars": 40,
+    "loop_start_s": 34.32021,
+    "loop_end_s": 102.88715,
+    "loop_start_sample": 1647370,
+    "loop_end_sample": 4938583,
+    "loop_len_s": 68.5669,
+    "start_slide_ms": 4.5,
+    "click": 0.46,
+    "level_4s_before_end": -14.7,
+    "level_4s_after_start": -15.0,
+    "onset_corr_bar_before": 0.61
+   },
+   "alternative": {
+    "which": "alternative",
+    "seam_clip": "_seams/void_seer_a_alternative_bars24-64_seam.mp3",
+    "start_bar": 24,
+    "end_bar": 64,
+    "bars": 40,
+    "loop_start_s": 41.16285,
+    "loop_end_s": 109.74429,
+    "loop_start_sample": 1975817,
+    "loop_end_sample": 5267726,
+    "loop_len_s": 68.5814,
+    "start_slide_ms": -10.0,
+    "click": 1.18,
+    "level_4s_before_end": -13.4,
+    "level_4s_after_start": -14.7,
+    "onset_corr_bar_before": 0.68
+   }
+  },
+  "void_seer_b": {
+   "tempo_planned": 140,
+   "tempo_measured": "140.00 (constant beat phase across every groove section)",
+   "grid_offset_s": 0.036,
+   "decoded_s": 109.8,
+   "engage_bar": 48,
+   "engage_at_s": 82.322,
+   "sections": [
+    [
+     "Stillness",
+     0.036,
+     13.75
+    ],
+    [
+     "The Hunt",
+     13.75,
+     41.179
+    ],
+    [
+     "The Strike",
+     41.179,
+     68.607
+    ],
+    [
+     "The Veil",
+     68.607,
+     82.322
+    ],
+    [
+     "The Strike Returns",
+     82.322,
+     109.75
+    ]
+   ],
+   "loop": {
+    "which": "loop",
+    "seam_clip": "_seams/void_seer_b_loop_bars24-64_seam.mp3",
+    "start_bar": 24,
+    "end_bar": 64,
+    "bars": 40,
+    "loop_start_s": 41.17419,
+    "loop_end_s": 109.75029,
+    "loop_start_sample": 1976361,
+    "loop_end_sample": 5268014,
+    "loop_len_s": 68.5761,
+    "start_slide_ms": -4.7,
+    "click": 0.18,
+    "level_4s_before_end": -10.0,
+    "level_4s_after_start": -10.0,
+    "onset_corr_bar_before": 0.51
+   },
+   "alternative": {
+    "which": "alternative",
+    "seam_clip": "_seams/void_seer_b_alternative_bars8-64_seam.mp3",
+    "start_bar": 8,
+    "end_bar": 64,
+    "bars": 56,
+    "loop_start_s": 13.74062,
+    "loop_end_s": 109.75029,
+    "loop_start_sample": 659550,
+    "loop_end_sample": 5268014,
+    "loop_len_s": 96.0097,
+    "start_slide_ms": -9.7,
+    "click": 0.1,
+    "level_4s_before_end": -10.0,
+    "level_4s_after_start": -17.2,
+    "onset_corr_bar_before": -0.01
+   }
+  }
+ }
+}

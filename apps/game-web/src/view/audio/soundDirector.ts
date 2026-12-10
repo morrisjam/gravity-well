@@ -38,7 +38,7 @@ export interface SoundDirectorFrame {
 const LINE_SECONDS: Readonly<Record<AnnouncerLine, number>> = {
   round_1: 1.1, round_2: 1.1, final_round: 1.25, engage: 1,
   launch: 1.02, dunk: 0.97, parry: 0.76, break: 0.81, clash: 0.91,
-  perfect: 1.02, vanguard_wins: 1.62, hollow_wins: 1.65, abyssal_wins: 1.76, lost_to_the_well: 1.49,
+  perfect: 1.02, vanguard_wins: 1.62, hollow_wins: 1.65, abyssal_wins: 1.76, void_seer_wins: 1.98, lost_to_the_well: 1.49,
 };
 const LINE_GAP_SECONDS = 0.12;
 /** Hit calls no closer than this, so a flurry doesn't chatter. */
@@ -51,10 +51,9 @@ const HIT_SOUNDS: Partial<Record<FighterOutcome, AudioEvent['type']>> = {
   launch_hit: 'combat.launch', dunk_hit: 'combat.dunk', parried: 'combat.parry', launch_break: 'combat.break', clash: 'combat.clash',
 };
 /** The announcer's "<fighter> wins"; a fighter without one gets none. */
-/** The Void Step's two zips: pitched up as it vanishes, down as it arrives. */
-const VOID_STEP_RATES = { vanish: 1.35, arrive: 0.78 } as const;
-// No calm-AI line names the Void Seer yet (TODO: a 'void_seer_wins' line once its name is settled).
-const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = { vanguard: 'vanguard_wins', duelist: 'hollow_wins', abyssal: 'abyssal_wins' };
+const WIN_LINES: Partial<Record<CharacterId, AnnouncerLine>> = {
+  vanguard: 'vanguard_wins', duelist: 'hollow_wins', abyssal: 'abyssal_wins', void_seer: 'void_seer_wins',
+};
 /**
  * Each fighter's character layers, under the shared sound in the flavoured profiles
  * (soundProfile.ts): on its wind-ups, its landed hits and its boosts. The Abyssal has none
@@ -249,18 +248,18 @@ export class SoundDirector {
   }
 
   /**
-   * The Void Seer's Void Step, in every profile: a high zip where it vanishes and a lower one
-   * where it arrives behind the target, from the reused energy-bolt sample.
+   * The Void Seer's Void Step, in every profile, on the sim's frames: the suck starts with the
+   * tell (10 frames, so it snaps shut as the Seer vanishes), and the arrival plays as the void
+   * ends, 8 frames later, where it reappears behind the target.
    */
   private updateVoidStep(id: PlayerId, snapshot: RenderSnapshot, previous: RenderSnapshot): void {
     const phase = snapshot.players[id].voidStep?.phase;
     const was = previous.players[id].voidStep?.phase;
     const pan = Math.max(-1, Math.min(1, snapshot.players[id].pos.x / 30));
-    if (phase === 'void' && was !== 'void') {
-      const from = previous.players[id].pos;
-      this.output.emit({ type: 'combat.void_step', playerId: id, pan: Math.max(-1, Math.min(1, from.x / 30)), playbackRate: VOID_STEP_RATES.vanish });
+    if (phase === 'tell' && was !== 'tell') {
+      this.output.emit({ type: 'combat.void_step', playerId: id, pan, sampleVariantId: 'vanish' });
     } else if (was === 'void' && phase !== 'void') {
-      this.output.emit({ type: 'combat.void_step', playerId: id, pan, playbackRate: VOID_STEP_RATES.arrive });
+      this.output.emit({ type: 'combat.void_step', playerId: id, pan, sampleVariantId: 'arrive' });
     }
   }
 

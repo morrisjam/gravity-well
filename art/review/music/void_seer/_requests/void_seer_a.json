@@ -1,0 +1,152 @@
+{
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true,
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Stillness]\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 13714,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "quiet and tense: a low sustained drone and a soft ticking off-beat hi-hat, no kick",
+     "a glassy music-box bell synth plays the hook once, slowly and alone, very exposed",
+     "a distant ethereal wordless female choir breathes a cold chord behind it",
+     "a sudden sharp metallic strike on the first beat of the last bar, then a riser"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music",
+     "full drum kit",
+     "four-on-the-floor kick"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Hunt]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "a tight, off-kilter hunting groove: syncopated broken-beat kick and snare that skips and lurches, crisp ticking hats",
+     "a dark pulsing sidechained synth bass in eighth notes",
+     "glassy plucked bell-like synth arpeggios, cold and crystalline, play the hook every two bars",
+     "sudden silent half-beat gaps, then a hard stab, like a blade strike",
+     "the choir answers the hook softly every four bars"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Strike]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "the big drop: a huge impact on the very first beat, the most powerful part of the track",
+     "full driving drums, hard sidechained sub bass, heavy and precise",
+     "a powerful ethereal wordless female choir sings the hook loud and clear as the lead, doubled by a cold glassy synth lead",
+     "fast glittering plucked arpeggios underneath",
+     "sharp orchestral-electronic stabs on the off-beats"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Veil]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 13714,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "breakdown: the drums drop out, eerie stillness",
+     "the sidechained synth-bass pulse keeps going quietly in eighth notes so the beat never stops",
+     "solo choir sings the hook slowly and hauntingly over a cold shimmering pad",
+     "a sudden huge strike and riser in the last bar slams back into the drop"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music",
+     "silence"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Strike Returns]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "D minor, dark and modal, with a cold flat second",
+     "dark electronic battle theme for a mecha fighting game, EDM",
+     "cold, precise and eerie: dread and stillness, then sudden strikes",
+     "the hook, called 'the Seer's Glance': five notes, D, E-flat, A, G, then a drop down to a long low D, four quick even notes and one held, played exactly the same every time it appears",
+     "the full drop again at full energy, exactly as The Strike: driving drums, hard sub bass",
+     "the choir and the glassy synth lead play the hook together, the bell arpeggios glitter above",
+     "full energy all the way to the very last beat, no ending, no slowing down, the groove keeps going as if the track continues"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "muddy boomy low end",
+     "generic stock music",
+     "ending",
+     "outro",
+     "silence",
+     "slowing down",
+     "ritardando"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ }
+}

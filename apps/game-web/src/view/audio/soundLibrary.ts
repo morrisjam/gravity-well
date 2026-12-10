@@ -53,7 +53,7 @@ function line(name: AnnouncerLine, gain: number): AudioSampleVariantV1 {
 export type AnnouncerLine =
   | 'round_1' | 'round_2' | 'final_round' | 'engage'
   | 'launch' | 'dunk' | 'parry' | 'break' | 'clash'
-  | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'abyssal_wins' | 'lost_to_the_well';
+  | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'abyssal_wins' | 'void_seer_wins' | 'lost_to_the_well';
 
 export const SOUND_LIBRARY: AudioSampleLibrary = {
   schemaVersion: AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION,
@@ -75,6 +75,9 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   // The Abyssal Reel catching: a whip crack and a hook biting into armour, at -18 dBFS
   // like a launch landing.
   sample('reel_catch', [take('reel_catch_1', 0.861), take('reel_catch_2', 1.135), take('reel_catch_3', 1.189)], 2, 'steal-oldest'),
+  // The Void Seer's Void Step ("Air", art/review/sfx/void_step): the suck through the tell,
+  // snapping shut as it vanishes, then the arrival 8 frames later (soundDirector.ts).
+  sample('void_step', [take('void_step_vanish', 0.770), take('void_step_arrive', 0.531)], 2, 'steal-oldest'),
   // Energy bolt fired.
   sample('projectile_fire', [take('projectile_fire_1', 0.447), take('projectile_fire_2', 0.394)], 3, 'steal-oldest'),
   // Thruster ignition.
@@ -130,6 +133,7 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
       line('vanguard_wins', 1.349),
       line('hollow_wins', 1.479),
       line('abyssal_wins', 1.603),
+      line('void_seer_wins', 1.622),
       line('lost_to_the_well', 1.585),
       ],
     },
@@ -139,6 +143,8 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   track('vanguard_theme', 'vanguard_theme_v2', 0.573, 15.214, 103.102),
   track('hollow_theme', 'hollow_theme_v2', 0.552, 18.879, 114.879),
   track('battle_theme', 'battle_theme_v2', 0.525, 33.117, 125.808),
+  // The Void Seer's (2026-12-10, art/review/music/void_seer take B): loops bars 24-64.
+  track('void_seer_theme', 'void_seer_theme', 0.465, 41.174, 109.750),
   track('title_theme_a', 'title_theme_a', 0.783, 35.984, 83.963),
   track('title_theme_b', 'title_theme_b', 1.065, 23.989, 75.961),
   ],
@@ -152,6 +158,7 @@ export const MUSIC_TRACKS = {
   vanguard: 'vanguard_theme',
   duelist: 'hollow_theme',
   abyssal: 'battle_theme',
+  void_seer: 'void_seer_theme',
   battle: 'battle_theme',
   titleA: 'title_theme_a',
   titleB: 'title_theme_b',
@@ -173,6 +180,7 @@ const MUSIC_ENGAGE_AT: Readonly<Partial<Record<MusicTrackId, number>>> = {
   vanguard_theme: 13.521,
   hollow_theme: 13.714,
   battle_theme: 66.207,
+  void_seer_theme: 82.322,
 };
 
 /** Where to start a round's track, `secondsToEngage` before the round's "Engage". */
@@ -215,7 +223,7 @@ export function roundMusicTrack(
   p2Wins: number,
   roundsToWin: number,
 ): MusicTrackId {
-  const theme = (characterId: string): MusicTrackId => MUSIC_TRACKS[characterId as 'vanguard' | 'duelist' | 'abyssal'] ?? MUSIC_TRACKS.battle;
+  const theme = (characterId: string): MusicTrackId => MUSIC_TRACKS[characterId as 'vanguard' | 'duelist' | 'abyssal' | 'void_seer'] ?? MUSIC_TRACKS.battle;
   if (roundsToWin > 1 && p1Wins === roundsToWin - 1 && p2Wins === roundsToWin - 1) return MUSIC_TRACKS.battle;
   return (p1Wins + p2Wins) % 2 === 0 ? theme(p1CharacterId) : theme(p2CharacterId);
 }
@@ -233,9 +241,7 @@ export const SOUND_ROUTES = {
   'voice.announcer': { bus: 'voice', sample: { sampleId: 'announcer' } },
   'combat.launch_swing': sfx('launch_swing'),
   'combat.reel_catch': sfx('reel_catch'),
-  // The Void Step reuses the energy bolt (no fighter fires one yet): pitched up as the Seer
-  // vanishes, down as it arrives (soundDirector.ts). A sound of its own is still to come.
-  'combat.void_step': sfx('projectile_fire'),
+  'combat.void_step': sfx('void_step'),
   'combat.launch': sfx('launch_hit'),
   'combat.dunk': sfx('dunk_slam'),
   'combat.parry': sfx('parry'),
