@@ -26,7 +26,7 @@ export interface FighterPalette {
 export const VANGUARD_PALETTES: readonly FighterPalette[] = [
   {
     id: 'vanguard',
-    label: 'Vanguard',
+    label: 'Vigil',
     armor: '#2c4276', armorDark: '#1c294d', undersuit: '#0e1324', steel: '#aeb6c4', steelDark: '#3a4150',
     trim: '#ffb020', glow: '#ffc23a', eye: '#ffb51f', energy: '#ffb02e', halo: '#ff9a1a',
   },

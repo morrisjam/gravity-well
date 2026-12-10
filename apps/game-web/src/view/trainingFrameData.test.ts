@@ -22,7 +22,7 @@ describe('training frame data model', () => {
     expect(model.title).toBe('Training Frame Data');
     expect(model.hint.toLowerCase()).toContain('f1');
     expect(model.hint.toLowerCase()).toContain('controller');
-    expect(model.rows.some((row) => row.startsWith('P1 Vanguard'))).toBe(true);
+    expect(model.rows.some((row) => row.startsWith('P1 Vigil'))).toBe(true);
     expect(model.rows.some((row) => row.startsWith('P2 Duelist'))).toBe(true);
     expect(model.rows.some((row) => row.startsWith('Launch:'))).toBe(true);
     expect(model.rows.some((row) => row.startsWith('Dunk:'))).toBe(true);

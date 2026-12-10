@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gw.character-package.v1",
   "id": "vanguard",
-  "displayName": "Vanguard",
+  "displayName": "Vigil",
   "blurb": "Defensive anchor that absorbs pressure, resets spacing, and punishes overextension.",
   "mechanicsTag": "defensive anchor",
   "metadata": {

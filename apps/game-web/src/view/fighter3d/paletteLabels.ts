@@ -3,7 +3,7 @@
 // checks the lists stay in step. Every rigged character has the same number of palettes,
 // so one index picks a colourway for whichever character a seat plays.
 export const FIGHTER_PALETTE_LABELS: Readonly<Record<string, readonly string[]>> = {
-  vanguard: ['Vanguard', 'Ivory Sentinel', 'Crimson Oath', 'Obsidian', 'Verdant', 'Frost'],
+  vanguard: ['Vigil', 'Ivory Sentinel', 'Crimson Oath', 'Obsidian', 'Verdant', 'Frost'],
   duelist: ['Hollow', 'Drakos', 'Asterion', 'Solmir', 'Valenholm', 'Void Cold'],
   abyssal: ['Abyssal', 'Leviathan', 'Kraken', 'Trench', 'Bone Reef', 'Lure'],
   void_seer: ['Void Seer', 'Pale', 'Blood Moon', 'Viper', 'Gilded', 'Ashen'],
