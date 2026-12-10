@@ -240,8 +240,12 @@ describe('music', () => {
     expect(roundMusicTrack('vanguard', 'void_seer', 1, 0, 2)).toBe('void_seer_theme');
     expect(roundMusicTrack('void_seer', 'vanguard', 1, 1, 2)).toBe('battle_theme');
     expect(roundMusicStart('void_seer_theme', 2.85)).toBeCloseTo(82.322 - 2.85);
-    // The Bell's stand-in is the battle theme.
-    expect(roundMusicTrack('bell', 'vanguard', 0, 0, 2)).toBe('battle_theme');
+  });
+
+  test('Carillon has her own theme, starting so its bar-56 return (with the toll) lands on "Engage"', () => {
+    expect(roundMusicTrack('bell', 'vanguard', 0, 0, 2)).toBe('bell_theme');
+    expect(roundMusicTrack('vanguard', 'bell', 1, 0, 2)).toBe('bell_theme');
+    expect(roundMusicStart('bell_theme', 2.85)).toBeCloseTo(96.026 - 2.85);
   });
 
   test('plays the track from the top, keeps it running, and fades it out with none', () => {

@@ -1,0 +1,182 @@
+{
+ "model_id": "music_v2_5",
+ "sign_with_c2pa": true,
+ "composition_plan": {
+  "chunks": [
+   {
+    "text": "[Processional]\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 13714,
+    "positive_styles": [
+     "140 BPM",
+     "B-flat minor, solemn and modal",
+     "dark majestic electronic battle theme for a mecha fighting game, EDM",
+     "majestic, solemn and a little eerie, sacred dread, never cheerful",
+     "the hook, called 'the Peal': five bell notes descending like change ringing, F, E-flat, D-flat, C, then a long low B-flat, four even notes and one held, played exactly the same every time it appears",
+     "real cast-bronze church bells, acoustic tower bells with long ringing overtones, not synthesized bells",
+     "no drums: a low pipe organ drone and a soft wordless choir pad in a vast stone cathedral",
+     "a single deep cathedral bell tolls on the first beat of every bar",
+     "a carillon of small bronze bells plays the hook once, slowly and clearly",
+     "a rising swell and a reversed bell in the last bar"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "cheerful",
+     "sleigh bells",
+     "christmas",
+     "jingle",
+     "music box",
+     "muddy boomy low end",
+     "generic stock music",
+     "full drum kit"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Peal]\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "B-flat minor, solemn and modal",
+     "dark majestic electronic battle theme for a mecha fighting game, EDM",
+     "majestic, solemn and a little eerie, sacred dread, never cheerful",
+     "the hook, called 'the Peal': five bell notes descending like change ringing, F, E-flat, D-flat, C, then a long low B-flat, four even notes and one held, played exactly the same every time it appears",
+     "real cast-bronze church bells, acoustic tower bells with long ringing overtones, not synthesized bells",
+     "the groove enters: driving four-on-the-floor electronic drums, crisp hats, a dark sidechained synth bass in eighth notes",
+     "a change-ringing peal of church tower bells cascades in steady eighth notes over the beat, the recurring motif",
+     "the carillon plays the hook every two bars, clearly audible over the beat",
+     "the organ holds long chords underneath"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "cheerful",
+     "sleigh bells",
+     "christmas",
+     "jingle",
+     "music box",
+     "muddy boomy low end",
+     "generic stock music"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Toll]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "B-flat minor, solemn and modal",
+     "dark majestic electronic battle theme for a mecha fighting game, EDM",
+     "majestic, solemn and a little eerie, sacred dread, never cheerful",
+     "the hook, called 'the Peal': five bell notes descending like change ringing, F, E-flat, D-flat, C, then a long low B-flat, four even notes and one held, played exactly the same every time it appears",
+     "real cast-bronze church bells, acoustic tower bells with long ringing overtones, not synthesized bells",
+     "the big drop: a huge impact and a massive deep cathedral bell strike on the first beat",
+     "a deep cathedral bell rings on the first beat of every bar",
+     "full driving drums and heavy sidechained sub bass",
+     "the carillon and a powerful wordless choir state the hook together, loud and clear",
+     "the change-ringing peal of tower bells keeps cascading above"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "cheerful",
+     "sleigh bells",
+     "christmas",
+     "jingle",
+     "music box",
+     "muddy boomy low end",
+     "generic stock music"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[The Knell]\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 13714,
+    "positive_styles": [
+     "140 BPM",
+     "B-flat minor, solemn and modal",
+     "dark majestic electronic battle theme for a mecha fighting game, EDM",
+     "majestic, solemn and a little eerie, sacred dread, never cheerful",
+     "the hook, called 'the Peal': five bell notes descending like change ringing, F, E-flat, D-flat, C, then a long low B-flat, four even notes and one held, played exactly the same every time it appears",
+     "real cast-bronze church bells, acoustic tower bells with long ringing overtones, not synthesized bells",
+     "breakdown: drums out, eerie stillness in the stone cathedral",
+     "a single slow deep bell toll, once every bar, ringing out into a long reverberant decay",
+     "the sidechained bass pulse continues quietly in eighth notes so the beat never stops",
+     "a hushed wordless choir hums the hook slowly over a low organ drone",
+     "a sudden swell and riser in the last bar"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "cheerful",
+     "sleigh bells",
+     "christmas",
+     "jingle",
+     "music box",
+     "muddy boomy low end",
+     "generic stock music",
+     "silence"
+    ],
+    "context_adherence": "high"
+   },
+   {
+    "text": "[Lidfall]\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)\n(ah... ah... ah... ah... ooh...)",
+    "duration_ms": 27429,
+    "positive_styles": [
+     "140 BPM",
+     "B-flat minor, solemn and modal",
+     "dark majestic electronic battle theme for a mecha fighting game, EDM",
+     "majestic, solemn and a little eerie, sacred dread, never cheerful",
+     "the hook, called 'the Peal': five bell notes descending like change ringing, F, E-flat, D-flat, C, then a long low B-flat, four even notes and one held, played exactly the same every time it appears",
+     "real cast-bronze church bells, acoustic tower bells with long ringing overtones, not synthesized bells",
+     "a huge hit with a massive cathedral bell strike on the very first beat, the most powerful moment of the track",
+     "the full drop at full energy: deep cathedral bells on every downbeat, driving drums, heavy sub bass",
+     "the carillon, the choir and the change-ringing peal all play the hook together",
+     "full energy all the way to the very last beat, no ending, no slowing down, as if the track continues"
+    ],
+    "negative_styles": [
+     "lyrics",
+     "sung words",
+     "spoken words",
+     "fade-out",
+     "tempo change",
+     "guitar",
+     "major key",
+     "cheerful",
+     "sleigh bells",
+     "christmas",
+     "jingle",
+     "music box",
+     "muddy boomy low end",
+     "generic stock music",
+     "ending",
+     "outro",
+     "silence",
+     "slowing down",
+     "ritardando"
+    ],
+    "context_adherence": "high"
+   }
+  ]
+ }
+}

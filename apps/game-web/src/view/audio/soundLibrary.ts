@@ -151,6 +151,9 @@ export const SOUND_LIBRARY: AudioSampleLibrary = {
   track('battle_theme', 'battle_theme_v2', 0.525, 33.117, 125.808),
   // The Void Seer's (2026-12-10, art/review/music/void_seer take B): loops bars 24-64.
   track('void_seer_theme', 'void_seer_theme', 0.465, 41.174, 109.750),
+  // Carillon's (2026-12-10, art/review/music/bell take A, spliced: its plateau returns at bar 56
+  // with its own toll on the downbeat): loops bars 16-64.
+  track('bell_theme', 'bell_theme', 0.982, 27.460, 109.740),
   track('title_theme_a', 'title_theme_a', 0.783, 35.984, 83.963),
   track('title_theme_b', 'title_theme_b', 1.065, 23.989, 75.961),
   ],
@@ -165,8 +168,7 @@ export const MUSIC_TRACKS = {
   duelist: 'hollow_theme',
   abyssal: 'battle_theme',
   void_seer: 'void_seer_theme',
-  // A stand-in until the Bell has a theme of its own.
-  bell: 'battle_theme',
+  bell: 'bell_theme',
   battle: 'battle_theme',
   titleA: 'title_theme_a',
   titleB: 'title_theme_b',
@@ -189,6 +191,7 @@ const MUSIC_ENGAGE_AT: Readonly<Partial<Record<MusicTrackId, number>>> = {
   hollow_theme: 13.714,
   battle_theme: 66.207,
   void_seer_theme: 82.322,
+  bell_theme: 96.026,
 };
 
 /** Where to start a round's track, `secondsToEngage` before the round's "Engage". */
