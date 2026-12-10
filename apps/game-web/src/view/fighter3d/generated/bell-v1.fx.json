@@ -1,0 +1,173 @@
+{
+  "fps": 24,
+  "clips": {
+    "BL_idle": [],
+    "BL_rest": [],
+    "BL_intro": [
+      {
+        "type": "wake",
+        "frame": 9
+      },
+      {
+        "type": "charge",
+        "start": 13,
+        "end": 22
+      },
+      {
+        "type": "wake",
+        "frame": 17
+      }
+    ],
+    "BL_glide": [
+      {
+        "type": "trail",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "BL_boost": [
+      {
+        "type": "boost",
+        "start": 1,
+        "end": 24
+      }
+    ],
+    "BL_move_forward": [],
+    "BL_move_back": [],
+    "BL_move_up": [],
+    "BL_move_down": [],
+    "BL_launch": [
+      {
+        "type": "charge",
+        "start": 3,
+        "end": 13
+      },
+      {
+        "type": "toll",
+        "frame": 15
+      },
+      {
+        "type": "impact",
+        "frame": 15
+      },
+      {
+        "type": "exposed",
+        "start": 18,
+        "end": 42
+      }
+    ],
+    "BL_dunk": [
+      {
+        "type": "charge",
+        "start": 4,
+        "end": 20
+      },
+      {
+        "type": "lift",
+        "start": 8,
+        "end": 19
+      },
+      {
+        "type": "thrust",
+        "start": 20,
+        "end": 25
+      },
+      {
+        "type": "impact",
+        "frame": 22
+      },
+      {
+        "type": "exposed",
+        "start": 27,
+        "end": 54
+      }
+    ],
+    "BL_shard": [
+      {
+        "type": "charge",
+        "start": 1,
+        "end": 6
+      },
+      {
+        "type": "shard",
+        "frame": 7
+      },
+      {
+        "type": "exposed",
+        "start": 9,
+        "end": 19
+      }
+    ],
+    "BL_parry": [
+      {
+        "type": "shield",
+        "start": 2,
+        "end": 24
+      },
+      {
+        "type": "flare",
+        "frame": 3
+      }
+    ],
+    "BL_break": [
+      {
+        "type": "shatter",
+        "frame": 4
+      },
+      {
+        "type": "peal",
+        "frame": 5
+      },
+      {
+        "type": "exposed",
+        "start": 6,
+        "end": 13
+      }
+    ],
+    "BL_helpless": [
+      {
+        "type": "tumble",
+        "start": 1,
+        "end": 48
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 48
+      }
+    ],
+    "BL_dunked": [
+      {
+        "type": "slam",
+        "frame": 2
+      },
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 17
+      }
+    ],
+    "BL_recover": [
+      {
+        "type": "exposed",
+        "start": 1,
+        "end": 3
+      },
+      {
+        "type": "wake",
+        "frame": 4
+      },
+      {
+        "type": "boost",
+        "start": 4,
+        "end": 11
+      },
+      {
+        "type": "trail",
+        "start": 5,
+        "end": 14
+      }
+    ],
+    "BL_chain_cycle": []
+  }
+}

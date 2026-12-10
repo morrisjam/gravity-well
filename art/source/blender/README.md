@@ -279,3 +279,23 @@ For cinematics, load the script as a module; its `main()` only runs as a script,
 Limits:
 - `gw_rig_common.S` is a single shared state, so build one rigged fighter per Blender process.
 - The talon is rigid on the forearm, so a pilot's open palm reads as the claws' relaxed spread.
+
+## Bell model v1 (rigged 3D, the zoner)
+
+`bell_model_v1.py` builds the reliquary bell from the opening as a fighter, working name "the Bell" (`art/reference/bell/README.md`, concept Oracle A, the cinematic's `opening_bell_model.py` profiles). Its name, house and pilot are James's call.
+
+- A blackened-iron bell with bronze bands, pewter straps and rivets, a crowned gallery with 8 spires, one almond eye socket with a void eyeball and two heavy iron lids, a crest front and back, an 8-bone spine that doubles as the clapper, 4 short cables, 3 censers on two-link chains and 4 orbiting gold shards.
+- Pale white-gold accent (`#ffd98a`, core `#fff1c8`), kept apart from Vanguard's amber.
+- 13,772 triangles, 39 bones: `root`, `body` (pivots at the crown), `eye`, `lid.U`, `lid.D`, `halo` (spins the orbit) with `shard_1`–`4`, `spine_1`–`8`, `cable_k_1`–`3`, `chain_X_1`–`2` and `censer.L/C/R`.
+- Built at the cinematic's proportions, then shrunk by `BELL_SCALE` 0.75 about the eye (the 1.0 m aim pivot; James, 2026-12-10) so it fits its 2.6 collision circle. The pose solver works in the unscaled design units; `apply_pose` scales translations.
+- Clips bake as `BL_<name>` at 24 fps: idle, rest, intro, glide (48), boost (24), move_* (48, so the halo's turn stays in phase), launch (Toll, 44), dunk (Knell, 56), shard (the special, 20), parry (Lidfall, 26), break (Peal, 14), helpless (48), dunked (17), recover (18) and chain_cycle (review only). The segments are in the metrics' `segments`. Lids: `rest` keeps them shut; `intro` opens them on "Engage".
+- New cue types: `toll` (the ring), `shard` (the shard leaves), `peal` and `wake`.
+- The halo spins 360° per 48-frame hover loop and holds a fixed angle in attacks, so the runtime drives its turn from time.
+- Every clip frame and key pose passes the clipping check.
+
+```
+hb_blender -b --factory-startup --python art/source/blender/bell_model_v1.py -- --check            # build, check, save the .blend
+hb_blender -b --factory-startup --python art/source/blender/bell_model_v1.py -- --export-glb --no-save
+desk_render.sh <job> <out> art/source/blender/bell_model_v1.py --stills --poses --no-save   # also --lineup, --clips a,b
+python3 art/source/blender/bell_model_v1_review.py --renders <out> ... --out <review> --work <work>
+```

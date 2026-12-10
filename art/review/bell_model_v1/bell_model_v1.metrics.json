@@ -1,0 +1,342 @@
+{
+  "assetId": "bell_model_v1",
+  "blenderVersion": "5.2.0 LTS",
+  "parts": 115,
+  "bones": 39,
+  "viewportTriangles": 13772,
+  "clips": {
+    "idle": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "a slow, regal tilt; the censers swing on their chains, the shards orbit once, the eye scans"
+    },
+    "rest": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "the countdown: lids shut, hanging still, the shards low and dormant in their slow orbit"
+    },
+    "intro": {
+      "frames": 36,
+      "fps": 24,
+      "loop": false,
+      "notes": "on Engage: the lids part with a hitch, catch, then open wide; the eye flares and the shards rise into their slots"
+    },
+    "glide": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "drifting level, leaning a little into the heading, the censers trailing"
+    },
+    "boost": {
+      "frames": 24,
+      "fps": 24,
+      "loop": true,
+      "notes": "crown first, the mouth trailing, the shards swept back round the bell like fins, the underside streaming behind"
+    },
+    "move_forward": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "toward the opponent: the crown tilts into the heading, the eye stays level, the censers lag behind"
+    },
+    "move_back": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "pulling away: leaning back, the eye on the enemy, the censers swinging forward"
+    },
+    "move_up": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "climbing: the chains hang long, the shards trail low"
+    },
+    "move_down": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "dropping: the censers float up behind, the shards trail high"
+    },
+    "launch": {
+      "frames": 44,
+      "fps": 24,
+      "loop": false,
+      "notes": "Toll: rears back on its crown, swings through, and the clapper strikes the lip; the shards flare, the bell shudders and swings on, ringing"
+    },
+    "dunk": {
+      "frames": 56,
+      "fps": 24,
+      "loop": false,
+      "notes": "Knell: dips, rises over the target, tips its mouth onto it and drops, swallowing it; drives it down, then rights itself"
+    },
+    "shard": {
+      "frames": 20,
+      "fps": 24,
+      "loop": false,
+      "notes": "Shard: the leading shard swings round to the front and points as the eye flares, then fires; it re-forms in its slot"
+    },
+    "parry": {
+      "frames": 26,
+      "fps": 24,
+      "loop": false,
+      "notes": "Lidfall: the iron lids slam shut, the bell drops a hand's breadth and rings dull, the shards close in; then the lids peek open"
+    },
+    "break": {
+      "frames": 14,
+      "fps": 24,
+      "loop": false,
+      "notes": "Peal: from the tumble it snaps upright with a short, high peal; heavy, it stops dead"
+    },
+    "helpless": {
+      "frames": 48,
+      "fps": 24,
+      "loop": true,
+      "notes": "launched: tumbling mouth over crown, the lids blinking, the censers and cables flung"
+    },
+    "dunked": {
+      "frames": 17,
+      "fps": 24,
+      "loop": false,
+      "notes": "driven down toward the Well: knocked over, lids shut, everything flung, tipping over and over"
+    },
+    "recover": {
+      "frames": 18,
+      "fps": 24,
+      "loop": false,
+      "notes": "the eye opens and the bell rights itself into the hover"
+    },
+    "chain_cycle": {
+      "frames": 72,
+      "fps": 24,
+      "loop": false,
+      "notes": "review only: tips and rolls every way and tumbles, to flex the spine, cables and chains"
+    }
+  },
+  "clipPrefix": "BL",
+  "segments": {
+    "idle": {
+      "clip": "BL_idle",
+      "frames": 48
+    },
+    "rest": {
+      "clip": "BL_rest",
+      "frames": 48
+    },
+    "boost": {
+      "clip": "BL_boost",
+      "frames": 24
+    },
+    "helpless": {
+      "clip": "BL_helpless",
+      "frames": 48
+    },
+    "launch": {
+      "clip": "BL_launch",
+      "startup": [
+        1,
+        13
+      ],
+      "active": [
+        13,
+        17
+      ],
+      "recovery": [
+        17,
+        44
+      ]
+    },
+    "dunk": {
+      "clip": "BL_dunk",
+      "startup": [
+        2,
+        20
+      ],
+      "active": [
+        20,
+        24
+      ],
+      "recovery": [
+        24,
+        56
+      ]
+    },
+    "special": {
+      "clip": "BL_shard",
+      "startup": [
+        1,
+        6
+      ],
+      "active": [
+        6,
+        8
+      ],
+      "recovery": [
+        8,
+        20
+      ]
+    },
+    "parry": {
+      "clip": "BL_parry",
+      "active": [
+        1,
+        10
+      ],
+      "hold": [
+        10,
+        26
+      ]
+    },
+    "break": {
+      "clip": "BL_break",
+      "active": [
+        1,
+        14
+      ]
+    },
+    "dunked": {
+      "clip": "BL_dunked",
+      "range": [
+        1,
+        17
+      ]
+    },
+    "recover": {
+      "clip": "BL_recover",
+      "range": [
+        1,
+        18
+      ]
+    },
+    "move": {
+      "forward": "BL_move_forward",
+      "back": "BL_move_back",
+      "up": "BL_move_up",
+      "down": "BL_move_down",
+      "frames": 48
+    },
+    "intro": {
+      "clip": "BL_intro",
+      "shut": [
+        1,
+        8
+      ],
+      "open": [
+        8,
+        21
+      ],
+      "settle": [
+        21,
+        36
+      ]
+    }
+  },
+  "thrustAnglesDegrees": {
+    "dunk": -57.5
+  },
+  "fxAnchors": {
+    "fx_lance_tip": "body",
+    "fx_lance_butt": "body",
+    "fx_chest": "body",
+    "fx_back": "body",
+    "fx_foot_l": "censer.L",
+    "fx_foot_r": "censer.R",
+    "fx_wing_tip": "shard_1",
+    "fx_wing_mid": "body",
+    "fx_eye_l": "eye",
+    "fx_eye_r": "eye",
+    "fx_eye": "eye",
+    "fx_mouth": "body",
+    "fx_ring": "body",
+    "fx_shard_launch": "shard_1",
+    "fx_shard_1": "shard_1",
+    "fx_shard_2": "shard_2",
+    "fx_shard_3": "shard_3",
+    "fx_shard_4": "shard_4",
+    "fx_censer_l": "censer.L",
+    "fx_censer_c": "censer.C",
+    "fx_censer_r": "censer.R",
+    "fx_mantle_tip": "body"
+  },
+  "trianglesByMaterial": {
+    "armor": 2912,
+    "undersuit": 2300,
+    "glow": 192,
+    "armor_dark": 2528,
+    "steel": 2500,
+    "steel_dark": 2456,
+    "energy": 280,
+    "eye": 160,
+    "trim": 240,
+    "energy_halo": 204
+  },
+  "boneNames": [
+    "root",
+    "body",
+    "eye",
+    "lid.U",
+    "lid.D",
+    "halo",
+    "shard_1",
+    "shard_2",
+    "shard_3",
+    "shard_4",
+    "spine_1",
+    "spine_2",
+    "spine_3",
+    "spine_4",
+    "spine_5",
+    "spine_6",
+    "spine_7",
+    "spine_8",
+    "cable_1_1",
+    "cable_1_2",
+    "cable_1_3",
+    "cable_2_1",
+    "cable_2_2",
+    "cable_2_3",
+    "cable_3_1",
+    "cable_3_2",
+    "cable_3_3",
+    "cable_4_1",
+    "cable_4_2",
+    "cable_4_3",
+    "chain_L_1",
+    "chain_L_2",
+    "censer.L",
+    "chain_R_1",
+    "chain_R_2",
+    "censer.R",
+    "chain_C_1",
+    "chain_C_2",
+    "censer.C"
+  ],
+  "collisionRadius": {
+    "worldUnits": 2.6,
+    "modelMetres": 0.699
+  },
+  "proposedDefaultPalette": {
+    "id": "bell",
+    "label": "Bell (working name)",
+    "armor": "#3d4049",
+    "armorDark": "#5f4b32",
+    "undersuit": "#121216",
+    "steel": "#8a8983",
+    "steelDark": "#2a2b31",
+    "trim": "#b09a66",
+    "glow": "#ffd98a",
+    "eye": "#ffe29a",
+    "energy": "#fff1c8",
+    "halo": "#ffd98a",
+    "effect": "#ffd98a"
+  },
+  "eyePivotMetres": 1.0,
+  "modelScale": 0.75,
+  "bodyMetres": {
+    "mouth": 0.351,
+    "crownPlate": 1.494,
+    "mouthWidth": 1.195,
+    "tallSpireTop": 1.956
+  }
+}
