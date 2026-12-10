@@ -82,4 +82,4 @@ It now replaces `apps/game-web/public/assets/audio/announcer/void_seer_wins.mp3`
 - The gain trim stays 1.622: the active part measures −20.2 dB.
 - `LINE_SECONDS` is 1.99.
 
-The older Abyssal line was blended with the same recipe and may have the same problem. It hasn't been checked or changed.
+The older Abyssal, Hollow and "Lost to the Well" lines were checked on 2026-12-10 (phasecheck.py): all three are in phase, so they were left unchanged.
