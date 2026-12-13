@@ -12,7 +12,7 @@ Use approved test identities on a disposable browser profile or Steam installati
 
 ## Manual release checks
 
-For renewal checks, use short-lived test sessions. Reload after guest expiry and again after an offline start followed by a connected launch. Verify the original settings, run history and last local replay remain available. Let a token expire during signup and check that upgrading prompts for a reload. Delay the profile response until after entering Arcade and confirm the match, selected fighters and ladder progression are unchanged.
+For renewal checks, use short-lived test sessions. Reload after guest expiry and again after an offline start followed by a connected launch. Verify the original settings, run history and last local replay remain available. Let a token expire during signup and check that upgrading prompts for a reload. Delay the profile response until after entering Arcade and confirm the match, selected fighters and ladder progression are unchanged. On a new device, repeat the delay while switching tabs or simply opening Local. The remote preferences should still load before the first edit.
 
 1. **Web guest** — From Title → Login, continue as guest. Change volume and theme, finish an Arcade run, reload and check Settings and Local → Arcade History. Check recent runs and best clears.
 2. **Web account switch** — From Settings → Manage Account, sign in to a separate test account A. Check Login, Main and Settings agree. Change settings, record a different run and sign out. Confirm the original guest returns. Repeat with B, then A. Check history, rankings, room and replay lists for stale data, including with slow profile responses.

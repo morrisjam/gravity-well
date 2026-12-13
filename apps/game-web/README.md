@@ -366,10 +366,11 @@ npm run matchup:smoke -- --write-expected
 - Review Last Local Round reopens your most recent completed AI Sparring or Arcade Ladder round on this device. Rounds over three minutes leave the prior save intact. Opening the sample or a replay file also leaves your save intact.
 - In local AI-vs-AI, ordinary human-vs-AI sparring, or `Balance Sparring (Local)`, pause and choose `Review Latest Local Round` to inspect the exact live input/checksum sequence and any recorded AI decision trace; exiting returns to that paused match.
 - Playback controls:
-  - `Space` pause/resume
-  - `,` and `.` frame-step backward/forward
-  - `[` and `]` playback speed
-  - `1-9` jump to round markers
+  - `Space` or the pilot's confirm button pauses or plays. Play at the end restarts the round.
+  - `,` and `.` or left and right step through frames.
+  - `[` and `]` or the shoulder buttons change playback speed.
+  - `D` toggles detailed analysis. On a pad, up shows it and down hides it.
+  - `1-9` jumps to round markers. The round selector is in Details.
   - `Esc` exit replay review to its source (the paused AI match for a live capture, otherwise home)
 - The viewer shows:
   - Both players' input timeline rows.

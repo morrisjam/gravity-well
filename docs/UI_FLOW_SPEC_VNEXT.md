@@ -29,7 +29,7 @@ Status: approved for implementation
   - `Online`
   - `Local`
   - `Replays`
-  - `Rankings`
+  - `Rankings` when online play and rankings are enabled
   - `Settings`
   - `Back`
 - Includes account summary label.
@@ -54,7 +54,7 @@ Status: approved for implementation
 6. `Replays`
 - Actions:
   - `Review Last Local Round`
-  - `Refresh Online Archive` and `Open Latest Online Replay`
+  - `Refresh Online Archive` and `Open Latest Online Replay` when online play is enabled
   - `Open Local Replay JSON`
   - `Sample Match · Vigil vs The Hollow`
   - `Back`
@@ -89,7 +89,7 @@ Status: approved for implementation
 ## No-Duplication Rules
 - No separate root `Online Dev` button in player-facing menu.
 - Online category owns ranked/room entry points.
-- Replays, Rankings, Settings each have one canonical category button in Main Menu.
+- Replays, Settings and any enabled Rankings screen each have one category button in Main Menu.
 
 ## Endpoint Coverage
 - Auth: `/auth/web/signup`, `/auth/web/signin`
