@@ -510,14 +510,16 @@ describe('AI round simulation', () => {
     }
   });
 
-  test('keeps all batch scenario seeds mirrored across seats', () => {
-    for (let gameIndex = 0; gameIndex < 12; gameIndex += 1) {
+  // Give each seed its own timeout so a slow runner can still check all 120 rounds.
+  test.each(Array.from({ length: 12 }, (_, index) => index + 1))(
+    'keeps batch game %i mirrored across seats',
+    (gameNumber) => {
       const setSeed = deriveStableSetSeed(
         0x10293847,
         BASE_OPTIONS.difficulty,
         BASE_OPTIONS.p1,
         BASE_OPTIONS.p2,
-        gameIndex,
+        gameNumber - 1,
       );
       for (let roundIndex = 0; roundIndex < 5; roundIndex += 1) {
         const direct = simulateAiRound({
@@ -537,15 +539,16 @@ describe('AI round simulation', () => {
 
         expect(
           reversed.framesSimulated,
-          `frame count diverged for game ${gameIndex + 1}, round ${roundIndex + 1}, seed ${setSeed}`,
+          `frame count diverged for game ${gameNumber}, round ${roundIndex + 1}, seed ${setSeed}`,
         ).toBe(direct.framesSimulated);
         expect(
           reversed.winner,
-          `winner diverged for game ${gameIndex + 1}, round ${roundIndex + 1}, seed ${setSeed}`,
+          `winner diverged for game ${gameNumber}, round ${roundIndex + 1}, seed ${setSeed}`,
         ).toBe(swapWinner(direct.winner));
       }
-    }
-  }, 15_000);
+    },
+    15_000,
+  );
 
   test('exports an exact checksum-verified replay with local balance context', () => {
     const tuning = {
