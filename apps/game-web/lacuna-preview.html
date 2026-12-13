@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tripline rehearsal</title>
+  <style>
+    @font-face { font-family: Syncopate; font-weight: 700; src: url('/assets/fonts/Syncopate-700.woff2') }
+    @font-face { font-family: Barlow; src: url('/assets/fonts/BarlowCondensed-500.woff2') }
+    * { box-sizing: border-box }
+    body { margin: 0; color-scheme: dark; background: #040816; color: #fff; font: clamp(15px,1.35vw,21px)/1.25 Barlow,sans-serif; text-align: center }
+    canvas { position: fixed; inset: 0; z-index: -1 }
+    header, footer { position: fixed; width: 100%; padding: 1rem 3vw; text-shadow: 0 2px 4px #000 }
+    header { top: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2vw; background: linear-gradient(#030615f5, #04061799 77%, transparent) }
+    section { color: #52ddff; text-align: left; min-width: 0 }
+    #P2 { color: #ff78ae; text-align: right }
+    strong, h1 { font: 700 clamp(12px,1.3vw,21px)/1.5 Syncopate,sans-serif }
+    h1 { margin: 0; letter-spacing: .12em }
+    small { color: #c5cbe6; letter-spacing: .16em; font-size: .78em }
+    .track { background: #242944; margin: 4px 0; transform: skew(-24deg) }
+    .track i { display: block; background: currentColor; height: 6px; transform-origin: left }
+    #P2 i { transform-origin: right }
+    .readout { display: flex; justify-content: space-between; gap: .25em; color: white }
+    #P2 .readout { flex-direction: row-reverse }
+    output { display: block; color: #ffe6a8; margin-top: .4rem }
+    footer { bottom: 0; background: linear-gradient(transparent, #030615d9 30%, #030615fc); padding-top: 2rem }
+    nav { display: flex; justify-content: center; align-items: center; gap: .75em; flex-wrap: wrap; margin: .65em 0 }
+    button, select { font: inherit; background: #101832; color: white; border: 1px solid #64729b; border-radius: 4px; padding: .3em .7em; cursor: pointer }
+    button:hover, select:hover { background: #253463 }
+    label, .keys { color: #c1cbe6 }
+    b { color: #fff; font-weight: normal; padding: 0 .15em 0 .55em }
+    #hint { font-size: 1.18em }
+    @media (max-height: 600px), (max-width: 760px) {
+      header, footer { padding: .45rem 1vw }
+      small { display: none }
+      nav { gap: .35em; margin: .3em 0 }
+      body { font-size: 14px }
+    }
+  </style>
+</head>
+<body>
+  <canvas></canvas>
+  <header>
+    <section id="P1"><strong></strong><div class="track"><i></i></div><div class="readout"><span></span><div></div></div></section>
+    <div><small>GRAVITY WELL &nbsp; / &nbsp; DEV 06</small><h1>Tripline</h1><output>Loading arena…</output></div>
+    <section id="P2"><strong></strong><div class="track"><i></i></div><div class="readout"><span></span><div></div></div></section>
+  </header>
+  <footer>
+    <div id="hint"></div>
+    <nav>
+      <label>Drill &nbsp;<select id="mode">
+        <option value="boost">1 · Boost through</option>
+        <option value="brake">2 · Brake &amp; pass</option>
+        <option value="spar">3 · Spar with AI</option>
+        <option value="local">4 · Local versus</option>
+        <option value="chase">5 · Empty chase</option>
+      </select></label>
+      <label>Opponent &nbsp;<select id="opponent"></select></label>
+      <label><input id="empty" type="checkbox"> Empty P2</label>
+      <button id="reset">Reset ↵</button>
+      <button id="pause">Pause · Space</button>
+    </nav>
+    <div class="keys"><b>WASD</b> Move <b>F</b> Boost <b>G + direction</b> Super
+      <b>R / X / □</b> Tripline <b>T</b> Launch <b>Y</b> Dunk <b>H</b> Parry <b>V</b> Break</div>
+    <div class="keys" id="second">Pad &nbsp; <b>Left stick</b> Move <b>RT</b> Boost <b>LT</b> Super <b>Y</b> Launch <b>B</b> Dunk <b>LB</b> Parry <b>A</b> Break</div>
+  </footer>
+  <script type="module" src="./src/dev/tripline/preview.ts"></script>
+</body>
+</html>
