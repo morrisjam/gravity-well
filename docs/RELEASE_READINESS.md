@@ -25,6 +25,12 @@ Run `npm run dev` in `apps/game-web` and open `/arcade-finale-preview.html` on t
 
 Review the captions, pauses and mix against the last victory line before recording new dialogue. Keep the [approved cast direction](../production/MATCH_VOICE_DIRECTION.md) and leave the opening film unchanged. The Hollow only repeats words already heard.
 
+## Release trailer
+
+The [editable trailer](../production/trailer/README.md) cuts 22 shots to the battle theme. The 44.27-second export passed decode, caption placement and source checks. A replacement clip rendered successfully. A deliberately overlong trim failed validation.
+
+Before publishing, capture The Hollow fighting at 1080p60 to replace one of the repeated Vigil and Void Seer shots. The first cut uses upscaled 720p footage. Listen through the voice exchange, music cuts and impact cues. Publish alongside or after the new fighter selector shown in the Arcade shot. Keep online and platform claims out until those modes ship.
+
 ## What the checks establish
 
 The integrated game passed 1,416 tests across 170 files. Chrome captured 38 production screenshots with no page errors or failed same-origin requests. An AI simulation test hit its existing 15-second timeout when the test suite, video encoding and build ran together. Two full reruns passed without a timeout change. Run media encoding separately from timing-sensitive tests.

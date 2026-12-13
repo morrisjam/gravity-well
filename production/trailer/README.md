@@ -4,27 +4,34 @@ A 44-second, 1920x1080, 60 fps trailer cut from real match captures, the approve
 
 | File | What it holds |
 | --- | --- |
-| `trailer.json` | The edit: shots, trims, captions, effects and music |
-| `inputs.json` | Where the footage is on your machine (copy `inputs.example.json`; ignored by git) |
+| `trailer.json` | Shots, trims, captions, effects and music |
+| `inputs.json` | Local paths to the footage and game assets. Git ignores this file. |
 | `build_trailer.py` | Validates and renders the edit |
 
 ## Render
 
-You need Python 3.9 or later. The render takes about 90 seconds on a desktop PC.
+From `production/trailer`, use Python 3.9 or later in a virtual environment. A full render took about 90 seconds on the desktop PC. If you already have an `inputs.json`, keep your existing paths.
 
 ```bash
-pip install numpy pillow imageio-ffmpeg
-cp inputs.example.json inputs.json        # then fill in the paths
+python -m pip install numpy pillow imageio-ffmpeg
+test -f inputs.json || cp inputs.example.json inputs.json
+# On first use, fill in the paths in inputs.json.
 python build_trailer.py check             # missing files, short trims, unsafe captions
 python build_trailer.py build             # out/gravity_well_trailer.mp4 (--draft is quicker)
 python build_trailer.py review            # out/review.jpg, a contact sheet of the result
 ```
 
+With uv and cached packages, you can validate the edit without installing anything globally.
+
+```bash
+uv run --offline --no-project --with numpy --with pillow --with imageio-ffmpeg python build_trailer.py check
+```
+
 ## Swap in newer gameplay
 
-1. Record 16:9 footage with the HUD on and no developer panels. 1080p60 is best; the first cut's captures are 720p.
-2. Point an existing name in `inputs.json` at the new file, or add a name.
-3. Find the moment you want: `python build_trailer.py sheet match 12 5` writes timestamped frames from 12s to 17s.
+1. Record 16:9 footage with the HUD on and no developer panels. Prefer 1080p60. The first cut uses 720p captures.
+2. To replace just one shot, add a new name under `sources` in `inputs.json`, such as `hollow`, with the path to the clip.
+3. Run `python build_trailer.py sheet hollow 12 5` to see timestamped frames from 12s to 17s.
 4. In `trailer.json`, set the shot's `source` and `in` (where the trim starts, in seconds).
 5. Update the shot's `sfx` and `voice`. Their times are in **source** seconds, so they follow the picture. `check` reports any that fall outside the trim.
 6. Run `check`, `build` and `review`, then watch and listen to the whole trailer.
@@ -33,11 +40,11 @@ If you replace a file under the same name, every shot that uses that name needs 
 
 ## Edit fields
 
-- `bars`: the shot's length. One bar is 1.655s at 145 BPM, so whole and half bars keep cuts on the music. `seconds` also works. Changing a length moves every later shot; move the `music` cues (`at_bar`) to match.
-- `speed`: 0.75 is slow motion. `crop`: `[x, y, width, height]` in source pixels. `still`, `push`: a still image and its slow zoom.
-- `mask`: regions to paint out, named under `masks` in 1280x720 source pixels. The current captures have a faint mode/seed line, plus "Enter Skip" and "wins" text. Drop the mask when a new clip is clean, and rescale it for another resolution.
-- `titles`: each caption belongs to a `shot`, and can run `until` a later one. `kicker` is the small line above. `start` and `end` are seconds from the start of the shot.
-- `sfx`, `voice`: `[file, source time, gain in dB]`. Voices also lower the music.
+- Set the shot length with `bars` or `seconds`. One bar lasts 1.655s at 145 BPM. Whole and half bars keep cuts on the music. Changing a length moves every later shot, so move the `music` cues (`at_bar`) to match.
+- Set `speed` to 0.75 for slow motion. A `crop` uses `[x, y, width, height]` in source pixels. Use `still` and `push` to zoom slowly into a still image.
+- Each shot's `mask` refers to regions under `masks` in 1280x720 source pixels. These cover the mode and seed, "Enter Skip" and "wins" text. Remove the mask for a clean clip. Adjust any remaining masks and crops to the new resolution.
+- Each caption under `titles` belongs to a `shot` and can run `until` a later one. The `kicker` is the small line above. Measure `start` and `end` in seconds from the start of the shot.
+- Both `sfx` and `voice` use `[file, source time, gain in dB]`. Voices also lower the music.
 
 ## Claims to recheck before publishing
 
