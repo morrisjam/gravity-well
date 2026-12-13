@@ -111,9 +111,10 @@ Current API implementation:
 - Unsupported payload versions fail validation with explicit error codes and messages.
 
 ## Size budget check
-- CI budget target: median replay payload size must be `<= 4096` bytes for fixture set.
-- Measurement is run with `npm run replay:size-check` in `apps/game-web`.
-- Fixture source folder: `apps/game-web/replays/*.replay.json`.
+
+Run `npm run replay:size-check` in `apps/game-web` to validate the short regression fixtures in `replays/*.replay.json`. Their median serialized payload must stay at or below 4,096 bytes.
+
+The [Vigil versus Hollow match](../apps/game-web/public/replays/vigil-hollow-2026.12.replay.json) is an on-demand download served at `/replays/vigil-hollow-2026.12.replay.json`. The [sample playback test](../apps/game-web/src/view/localReplay.test.ts) limits the actual file to 300 KiB and checks playback of the full 3,151 frames, including the decisive finish. The production browser check also opens it through the Replays menu.
 
 ## External references
 - SF6 replay list, search filters, and replay tools (community guide): https://gamerant.com/sf6-street-fighter-6-how-view-replays/

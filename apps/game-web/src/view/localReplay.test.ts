@@ -8,8 +8,11 @@ import { LocalRoundArchive, openLocalReplayFile, reviewSample } from './localRep
 import { prepareReplayReviewFromPayload } from './prepareReplayReview';
 
 it('verifies the complete sample match and opens on the first frame with a decisive finish', async () => {
-  const file = new URL('../../replays/vigil-hollow-2026.12.replay.json', import.meta.url);
-  const fetch = vi.fn(async () => new Response(readFileSync(file, 'utf8')));
+  const file = new URL('../../public/replays/vigil-hollow-2026.12.replay.json', import.meta.url);
+  const sample = readFileSync(file, 'utf8');
+  // The full recording is a separate on-demand download from the short CI fixtures.
+  expect(Buffer.byteLength(sample)).toBeLessThanOrEqual(300 * 1024);
+  const fetch = vi.fn(async () => new Response(sample));
   vi.stubGlobal('fetch', fetch);
   try {
     const show = vi.fn();
