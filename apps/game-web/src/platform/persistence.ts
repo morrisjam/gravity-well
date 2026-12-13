@@ -352,6 +352,12 @@ export function createStorageBackedPersistenceService(
     };
   }
 
+  // Quota inspection may itself be blocked. Preserve the original read/write
+  // error, while direct getQuota calls still report the inspection failure.
+  function optionalQuota(context: OperationContext): Promise<PersistenceQuotaSnapshot | undefined> {
+    return quotaSnapshot(context.userId, context.scope).catch(() => undefined);
+  }
+
   async function performWrite(
     context: OperationContext,
     storageKey: string,
@@ -363,7 +369,7 @@ export function createStorageBackedPersistenceService(
     try {
       currentRaw = recoverInterruptedWrite(storageKey, context);
     } catch (error) {
-      const quota = await quotaSnapshot(context.userId, context.scope);
+      const quota = await optionalQuota(context);
       return writeFailure(
         context,
         operation,
@@ -435,8 +441,8 @@ export function createStorageBackedPersistenceService(
       targetKey: storageKey,
       envelope: serialisedEnvelope,
     } satisfies PersistenceWriteIntentEnvelope);
-    const quota = await quotaSnapshot(context.userId, context.scope);
-    if (quota.limitBytes !== null && quota.platformUsedBytes !== null) {
+    const quota = await optionalQuota(context);
+    if (quota && quota.limitBytes !== null && quota.platformUsedBytes !== null) {
       const previousBytes = currentRaw === null ? 0 : entryByteLength(storageKey, currentRaw);
       const nextBytes = entryByteLength(storageKey, serialisedEnvelope);
       const intentBytes = entryByteLength(intentKey, serialisedIntent);
@@ -461,7 +467,7 @@ export function createStorageBackedPersistenceService(
     } catch (error) {
       // Preserve any complete intent. The next read can finish a target write that
       // failed, or remove the intent after a target write whose cleanup failed.
-      const latestQuota = await quotaSnapshot(context.userId, context.scope);
+      const latestQuota = await optionalQuota(context);
       return writeFailure(
         context,
         operation,
@@ -501,7 +507,7 @@ export function createStorageBackedPersistenceService(
         isQuotaError(error) ? 'quota_exceeded' : 'storage_unavailable',
         isQuotaError(error) ? 'Persistence quota was exceeded while recovering a write.' : 'Persistence storage is unavailable.',
         true,
-        { causeName: causeName(error), quota: await quotaSnapshot(context.userId, context.scope) },
+        { causeName: causeName(error), quota: await optionalQuota(context) },
       );
     }
 

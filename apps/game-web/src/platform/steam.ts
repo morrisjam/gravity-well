@@ -1,4 +1,5 @@
-import type { PlatformServices, PlatformStorageService } from './types';
+import { createMemoryStorage } from './memoryStorage';
+import type { PlatformServices, PlatformStorageService, PlayerProfile } from './types';
 import { createConfiguredEntitlementService, parseEntitlementMode } from './entitlement';
 import { createBrowserPlatformLifecycleAdapter } from './lifecycle';
 import { createLazyStorageBackedPersistenceService } from './lazyPersistence';
@@ -22,26 +23,28 @@ export interface SteamPlatformOptions {
   getRuntimeSteamTicket?: () => string | null;
 }
 
-function createMemoryStorage(): PlatformStorageService {
-  const store = new Map<string, string>();
+const STEAM_NAMESPACE = 'gravity_well.steam.persistence.v2';
+
+function createSteamStorage(): PlatformStorageService {
+  const memory = createMemoryStorage();
+  if (typeof window === 'undefined') return memory;
+
+  // Only scoped saves and their recovery intents belong on disk. Keep the old
+  // unscoped diagnostics, renderer preferences and legacy shims session-local.
+  const isScoped = (key: string) => key.startsWith(STEAM_NAMESPACE + '.');
+  const store = (key: string) => isScoped(key) ? window.localStorage : memory;
   return {
-    getItem(key: string): string | null {
-      return store.get(key) ?? null;
-    },
-    setItem(key: string, value: string): void {
-      store.set(key, value);
-    },
-    removeItem(key: string): void {
-      store.delete(key);
-    },
-    setItemChecked(key: string, value: string): void {
-      store.set(key, value);
-    },
-    removeItemChecked(key: string): void {
-      store.delete(key);
-    },
-    listKeys(): string[] {
-      return [...store.keys()];
+    getItem: key => store(key).getItem(key),
+    setItem: (key, value) => store(key).setItem(key, value),
+    removeItem: key => store(key).removeItem(key),
+    listKeys() {
+      const storage = window.localStorage;
+      const keys: string[] = [];
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (key && isScoped(key)) keys.push(key);
+      }
+      return keys;
     },
   };
 }
@@ -77,7 +80,7 @@ async function parseApiError(response: Response): Promise<string> {
 }
 
 export function createSteamPlatformServices(options?: SteamPlatformOptions): PlatformServices {
-  const storage = createMemoryStorage();
+  const storage = createSteamStorage();
   const lifecycleAdapter = createBrowserPlatformLifecycleAdapter();
   const bypass = (import.meta.env.VITE_STEAM_ENTITLEMENT_BYPASS as string | undefined)?.trim().toLowerCase();
   const entitlementMode = bypass === 'true'
@@ -112,6 +115,7 @@ export function createSteamPlatformServices(options?: SteamPlatformOptions): Pla
     : options.runtimeBridge;
   const getRuntimeSteamTicket = options?.getRuntimeSteamTicket ?? (() => null);
   const persistence = createLazyStorageBackedPersistenceService(storage, {
+    namespace: STEAM_NAMESPACE,
     supportedScopes: ['local'],
     legacySourceResolver(key, userId) {
       if (key === PLATFORM_PERSISTENCE_KEYS.settings) {
@@ -188,6 +192,22 @@ export function createSteamPlatformServices(options?: SteamPlatformOptions): Pla
       isAuthenticated: true,
       accessToken: payload.accessToken,
       accessTokenExpiresAt: payload.accessTokenExpiresAt,
+    };
+  }
+
+  async function getProfile(accountId: string): Promise<PlayerProfile> {
+    const result = await persistence.read<{
+      displayName?: string | null;
+      settings?: Record<string, unknown>;
+      updatedAt?: string | null;
+    }>(PLATFORM_PERSISTENCE_KEYS.profile, { userId: accountId });
+    const cached = result.ok ? result.value : null;
+    return {
+      accountId,
+      displayName: typeof cached?.displayName === 'string' ? cached.displayName : null,
+      settings: cached?.settings && typeof cached.settings === 'object' ? cached.settings : {},
+      updatedAt: typeof cached?.updatedAt === 'string' ? cached.updatedAt : null,
+      source: cached ? 'cache' : 'default',
     };
   }
 
@@ -277,47 +297,19 @@ export function createSteamPlatformServices(options?: SteamPlatformOptions): Pla
       },
     },
     profile: {
-      async getProfile(accountId: string) {
-        const raw = storage.getItem(`profile.${accountId}`);
-        if (!raw) {
-          return {
-            accountId,
-            displayName: null,
-            settings: {},
-            updatedAt: null,
-            source: 'default',
-          };
-        }
-        try {
-          const parsed = JSON.parse(raw) as {
-            displayName: string | null;
-            settings: Record<string, unknown>;
-            updatedAt: string | null;
-          };
-          return {
-            accountId,
-            displayName: parsed.displayName ?? null,
-            settings: parsed.settings ?? {},
-            updatedAt: parsed.updatedAt ?? null,
-            source: 'cache',
-          };
-        } catch {
-          return {
-            accountId,
-            displayName: null,
-            settings: {},
-            updatedAt: null,
-            source: 'default',
-          };
-        }
-      },
+      getProfile,
       async saveProfile(accountId: string, payload: { displayName?: string | null; settings?: Record<string, unknown> }) {
+        // History sync sends settings alone. Keep omitted fields for this account.
+        const previous = payload.displayName === undefined || payload.settings === undefined
+          ? await getProfile(accountId)
+          : null;
         const value = {
-          displayName: payload.displayName ?? null,
-          settings: payload.settings ?? {},
+          displayName: payload.displayName === undefined ? previous?.displayName ?? null : payload.displayName,
+          settings: payload.settings ?? previous?.settings ?? {},
           updatedAt: new Date().toISOString(),
         };
-        storage.setItem(`profile.${accountId}`, JSON.stringify(value));
+        const result = await persistence.write(PLATFORM_PERSISTENCE_KEYS.profile, value, { userId: accountId });
+        if (result.ok === false) throw new Error(result.reason);
         return {
           accountId,
           displayName: value.displayName,

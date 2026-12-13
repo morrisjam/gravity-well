@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createPlatformServices, PLATFORM_PERSISTENCE_KEYS } from './platform';
 import {
   areArcadeRunHistoriesEqual, createEmptyArcadeRunHistory, mergeArcadeRunHistories,
   sanitiseArcadeRunHistory, type ArcadeRunHistory,
@@ -31,7 +32,7 @@ function history(id: string): ArcadeRunHistory {
 function persistenceFixture() {
   const stored = new Map<string, ArcadeRunHistory>([['A', history('run-A')], ['B', history('run-B')]]);
   const globals: Record<string, any> = {
-    scopedPersistenceUserId: 'local:web', scopedPersistenceGeneration: 0,
+    scopedPersistenceUserId: 'local:web', scopedPersistenceGeneration: 0, scopedPersistenceReady: false,
     sessionAccountId: null, arcadeHistory: history('guest-run'), profileSettingsCache: {},
     scopedSettingsWriteQueue: Promise.resolve(), scopedArcadeHistoryWriteQueue: Promise.resolve(),
     scopedSettingsRevisions: new Map(), scopedArcadeHistoryRevisions: new Map(),
@@ -58,7 +59,7 @@ function persistenceFixture() {
         }),
         writeJson: vi.fn(() => ({ ok: true })),
       },
-      profile: { saveProfile: vi.fn(async (_id: string, profile: unknown) => profile) },
+      profile: { saveProfile: vi.fn(async (accountId: string, profile: object) => ({ accountId, ...profile })) },
     },
   };
   loadFunctions([
@@ -141,6 +142,34 @@ describe('account-scoped arcade history integration', () => {
     expect(g.arcadeHistory.entries).toEqual([]);
   });
 
+  test('web sign-out restores the guest and ignores a delayed startup session', async () => {
+    const { globals: g, switchTo, stored } = persistenceFixture();
+    stored.set('guest', history('guest-only'));
+    let finishStartup!: (session: unknown) => void;
+    g.platform.auth = {
+      getSession: () => new Promise(resolve => { finishStartup = resolve; }),
+      signIn: vi.fn(), signUp: vi.fn(),
+      signOut: async () => ({ accountId: 'guest', isAuthenticated: false, displayName: 'Guest' }),
+    };
+    g.platform.profile.getProfile = vi.fn(async () => ({
+      accountId: 'guest', source: 'remote', settings: { mode: 'training', arcadeHistory: history('guest-only') },
+    }));
+    g.rankedQueueClient = { cancel: vi.fn() };
+    g.startMenu = { setAccountSummary: vi.fn(), setAuthState: vi.fn() };
+    g.refreshEntitlementGate = vi.fn();
+    loadFunctions(['bootstrapPlatformProfile', 'openWebAuthFlow', 'restoreSessionProfile', 'formatAccountSummary'], g);
+    await switchTo('A');
+    const startup = g.bootstrapPlatformProfile();
+    await g.openWebAuthFlow('signout');
+    finishStartup({ accountId: 'A', isAuthenticated: true });
+    await startup;
+    expect(g.sessionAccountId).toBe('guest');
+    expect(g.startMenu.setAuthState).toHaveBeenLastCalledWith(false);
+    expect(g.arcadeHistory.entries.map(entry => entry.id)).toEqual(['guest-only']);
+    expect(g.applyLoadedProfileSettings).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'training' }));
+    expect(g.platform.profile.getProfile).toHaveBeenCalledOnce();
+  });
+
   test('late profile saves cannot restore old account history or settings', async () => {
     const { globals: g, switchTo } = persistenceFixture();
     await switchTo('A');
@@ -148,11 +177,130 @@ describe('account-scoped arcade history integration', () => {
     g.platform.profile.saveProfile.mockReturnValueOnce(new Promise((resolve) => { finishSave = resolve; }));
     const saving = g.syncArcadeHistoryWithProfile('A', {});
     await switchTo('B');
-    finishSave({ settings: { arcadeHistory: history('server-A') } });
+    finishSave({ accountId: 'A', settings: { arcadeHistory: history('server-A') } });
     await saving;
     await g.syncArcadeHistoryWithProfile('A', { arcadeHistory: history('stale-A') });
     expect(g.arcadeHistory.entries.map((entry) => entry.id)).toEqual(['run-B']);
     expect(g.profileSettingsCache).toEqual({});
+  });
+});
+
+describe('Steam renderer saves through the composition root', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function renderer() {
+    const disk = new Map<string, string>();
+    const storage = {
+      get length() { return disk.size; },
+      key: (index: number) => [...disk.keys()][index] ?? null,
+      getItem: (key: string) => disk.get(key) ?? null,
+      setItem: (key: string, value: string) => { disk.set(key, value); },
+      removeItem: (key: string) => { disk.delete(key); },
+    };
+    vi.stubEnv('VITE_PLATFORM', 'steam');
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { localStorage: storage }));
+    return storage;
+  }
+
+  async function launch(accountId: string | null) {
+    const platform = createPlatformServices();
+    expect(platform.kind).toBe('steam');
+    // Inject the session boundary only. No bridge requests, accounts or network calls.
+    platform.auth.getSession = async () => ({ accountId, isAuthenticated: !!accountId, displayName: null });
+    const { globals: g } = persistenceFixture();
+    Object.assign(g, {
+      platform, PLATFORM_PERSISTENCE_KEYS, scopedPersistenceUserId: 'local:steam',
+      arcadeHistory: createEmptyArcadeRunHistory(),
+      startMenu: { setAuthState: vi.fn(), setAccountSummary: vi.fn() },
+      refreshEntitlementGate: vi.fn(), lesson: null, selectedMode: 'endless',
+      selectedLoadout: {}, selectedAiDifficulty: 'cadet', selectedMenuThemeId: 'default',
+      selectedStageAtmosphereId: 'default', selectedArcadeSettings: {}, audioSettings: {},
+      STAGE_DEFAULT_REVISION: 1,
+      coerceStoredSettings: (settings) => settings?.mode ? settings : null,
+      applyLoadedProfileSettings: (settings, persist = true) => {
+        g.selectedMode = settings.mode;
+        g.audioSettings = settings.audio ?? {};
+        if (persist) g.persistSettings();
+      },
+    });
+    loadFunctions([
+      'bootstrapPlatformProfile', 'restoreSessionProfile', 'formatAccountSummary',
+      'persistSettings', 'queueScopedSettingsWrite',
+    ], g);
+    await g.bootstrapPlatformProfile();
+    await Promise.all([g.scopedSettingsWriteQueue, g.scopedArcadeHistoryWriteQueue]);
+    return g;
+  }
+
+  test('relaunch restores newer scoped volume and Arcade runs only for their owner', async () => {
+    renderer();
+    const a = await launch('A');
+    await a.platform.profile.saveProfile('A', {
+      displayName: 'Pilot', settings: { mode: 'training', audio: { masterVolume: 0.9 }, arcadeHistory: history('old') },
+    });
+    a.audioSettings = { masterVolume: 0.2 };
+    a.persistSettings();
+    a.arcadeHistory = history('recent');
+    a.persistArcadeHistory();
+    await Promise.all([a.scopedSettingsWriteQueue, a.scopedArcadeHistoryWriteQueue]);
+    a.platform.dispose();
+
+    for (const id of ['B', null]) {
+      const other = await launch(id);
+      expect(other.audioSettings).toEqual({});
+      expect(other.arcadeHistory.entries).toEqual([]);
+      other.audioSettings = { masterVolume: 0.6 };
+      other.persistSettings();
+      other.arcadeHistory = history('other');
+      other.persistArcadeHistory();
+      await Promise.all([other.scopedSettingsWriteQueue, other.scopedArcadeHistoryWriteQueue]);
+      other.platform.dispose();
+    }
+
+    const restored = await launch('A');
+    expect(restored.startMenu.setAccountSummary).toHaveBeenLastCalledWith('Signed in: Pilot');
+    expect(restored.audioSettings).toEqual({ masterVolume: 0.2 });
+    expect(restored.selectedMode).toBe('endless');
+    expect(restored.arcadeHistory.entries.map(entry => entry.id).sort()).toEqual(['old', 'recent']);
+    restored.platform.dispose();
+
+    const afterSync = await launch('A');
+    expect(afterSync.startMenu.setAccountSummary).toHaveBeenLastCalledWith('Signed in: Pilot');
+    expect(afterSync.audioSettings).toEqual({ masterVolume: 0.2 });
+    afterSync.platform.dispose();
+  });
+
+  test('denied storage leaves startup usable and reports checked save failures', async () => {
+    renderer();
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+    const g = await launch('A');
+    expect(g.scopedPersistenceReady).toBe(false);
+    expect(g.startMenu.setAuthState).toHaveBeenCalledWith(true);
+    expect(g.arcadeHistory.entries).toEqual([]);
+    await expect(g.platform.persistence.write('settings', {}, { userId: 'A' })).resolves.toMatchObject({
+      ok: false, error: { code: 'storage_unavailable' },
+    });
+    await expect(g.platform.profile.saveProfile('A', { settings: {} })).rejects.toThrow();
+    g.platform.dispose();
+  });
+
+  test('quota failure preserves the last complete save on restart', async () => {
+    const storage = renderer();
+    const g = await launch('A');
+    const options = { userId: 'A' };
+    const saved = await g.platform.persistence.write('settings', { mode: 'training' }, options);
+    expect(saved.ok).toBe(true);
+    storage.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    await expect(g.platform.persistence.write('settings', { mode: 'arcade' }, options)).resolves.toMatchObject({
+      ok: false, status: 'quota_exceeded',
+    });
+    g.platform.dispose();
+    const restored = await launch('A');
+    expect(restored.selectedMode).toBe('training');
+    restored.platform.dispose();
   });
 });
 

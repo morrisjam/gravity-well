@@ -493,6 +493,7 @@ let arcadeHistory: ArcadeRunHistory = loadArcadeHistory();
 let profileSettingsCache: Record<string, unknown> = {};
 let scopedPersistenceUserId = `local:${platform.kind}`;
 let scopedPersistenceGeneration = 0;
+let scopedPersistenceReady = false;
 const scopedSettingsRevisions = new Map<string, string | null>();
 const scopedArcadeHistoryRevisions = new Map<string, string | null>();
 let scopedSettingsWriteQueue: Promise<void> = Promise.resolve();
@@ -3767,7 +3768,10 @@ function queueScopedArcadeHistoryWrite(history: ArcadeRunHistory): void {
     });
 }
 
-async function hydrateScopedPersistence(accountId: string | null): Promise<void> {
+// Return whether scoped settings were restored. An interrupted identity
+// change returns undefined so the caller cannot resume the previous session.
+async function hydrateScopedPersistence(accountId: string | null): Promise<boolean | undefined> {
+  scopedPersistenceReady = false;
   const userId = resolveScopedPersistenceUserId(accountId);
   const generation = ++scopedPersistenceGeneration;
   const identityChanged = scopedPersistenceUserId !== userId;
@@ -3798,7 +3802,7 @@ async function hydrateScopedPersistence(accountId: string | null): Promise<void>
   scopedArcadeHistoryRevisions.set(userId, historyResult.ok ? historyResult.metadata.revision : null);
 
   const settings = settingsResult.ok ? coerceStoredSettings(settingsResult.value) : null;
-  if (settings || identityChanged) applyLoadedProfileSettings(settings ?? createDefaultSettings());
+  if (settings) applyLoadedProfileSettings(settings, false);
   if (historyResult.ok) {
     const merged = mergeArcadeRunHistories(
       arcadeHistory,
@@ -3811,6 +3815,9 @@ async function hydrateScopedPersistence(accountId: string | null): Promise<void>
       applyArcadeHistoryView();
     }
   }
+  scopedPersistenceReady = (settingsResult.ok || settingsResult.status === 'not_found')
+    && (historyResult.ok || historyResult.status === 'not_found');
+  return Boolean(settings);
 }
 
 async function syncArcadeHistoryWithProfile(
@@ -3836,7 +3843,8 @@ async function syncArcadeHistoryWithProfile(
   const savedProfile = await platform.profile.saveProfile(accountId, {
     settings: buildHistorySyncProfileSettingsPayload(remoteSettings, mergedHistory),
   });
-  if (sessionAccountId !== accountId || generation !== scopedPersistenceGeneration) return;
+  if (savedProfile.accountId !== accountId || sessionAccountId !== accountId
+    || generation !== scopedPersistenceGeneration) return;
   const savedSettings = asRecord(savedProfile.settings) ?? {};
   profileSettingsCache = savedSettings;
   const savedHistory = sanitiseArcadeRunHistory(savedSettings.arcadeHistory);
@@ -3884,6 +3892,7 @@ function recordArcadeRunSummary(outcome: 'completed' | 'failed', summary: {
 }
 
 async function bootstrapPlatformProfile(): Promise<void> {
+  const initialGeneration = scopedPersistenceGeneration;
   let session: PlatformAuthSession;
   try {
     session = await platform.auth.getSession();
@@ -3898,8 +3907,11 @@ async function bootstrapPlatformProfile(): Promise<void> {
     };
   }
 
+  if (initialGeneration !== scopedPersistenceGeneration) return;
   sessionAccountId = session.accountId;
-  await hydrateScopedPersistence(session.accountId);
+  const restoredSettings = await hydrateScopedPersistence(session.accountId);
+  if (restoredSettings === undefined) return;
+  const profileGeneration = scopedPersistenceGeneration;
   startMenu.setAccountSummary(formatAccountSummary(session));
   startMenu.setAuthState(session.isAuthenticated);
   try {
@@ -3913,6 +3925,7 @@ async function bootstrapPlatformProfile(): Promise<void> {
     return;
   }
 
+  if (profileGeneration !== scopedPersistenceGeneration) return;
   if (!session.isAuthenticated) {
     playerRankedTicket = null;
     playerRankedSession = null;
@@ -3927,24 +3940,37 @@ async function bootstrapPlatformProfile(): Promise<void> {
   }
 
   try {
-    const profileGeneration = scopedPersistenceGeneration;
-    const profile = await platform.profile.getProfile(session.accountId);
-    if (sessionAccountId !== session.accountId || profileGeneration !== scopedPersistenceGeneration) return;
-    const remoteSettings = asRecord(profile.settings) ?? {};
-    profileSettingsCache = remoteSettings;
-    if (session.isAuthenticated && profile.displayName) {
-      startMenu.setAccountSummary(`Signed in: ${profile.displayName}`);
-    }
-    const profileSettings = coerceStoredSettings(remoteSettings);
-    if (profileSettings) {
-      applyLoadedProfileSettings(profileSettings);
-    }
-    await syncArcadeHistoryWithProfile(session.accountId, remoteSettings);
+    await restoreSessionProfile(session, profileGeneration, restoredSettings);
   } catch (error) {
     if (runtimeConfig.features.debugToolsEnabled) {
       console.warn('[profile] bootstrap hydration failed; continuing without profile sync', error);
     }
   }
+}
+
+async function restoreSessionProfile(
+  session: PlatformAuthSession,
+  profileGeneration: number,
+  restoredSettings: boolean,
+): Promise<void> {
+  if (!session.accountId || profileGeneration !== scopedPersistenceGeneration) return;
+  const profile = await platform.profile.getProfile(session.accountId);
+  if (profile.accountId !== session.accountId || sessionAccountId !== session.accountId
+    || profileGeneration !== scopedPersistenceGeneration) return;
+  const remoteSettings = asRecord(profile.settings) ?? {};
+  profileSettingsCache = remoteSettings;
+  if (session.isAuthenticated && profile.displayName) {
+    startMenu.setAccountSummary(`Signed in: ${profile.displayName}`);
+  }
+  // Cached match-start profiles can predate a later volume or theme change.
+  // Keep server profile precedence and always reconcile Arcade history.
+  const profileSettings = restoredSettings && profile.source === 'cache'
+    ? null
+    : coerceStoredSettings(remoteSettings);
+  if (profileSettings) {
+    applyLoadedProfileSettings(profileSettings);
+  }
+  await syncArcadeHistoryWithProfile(session.accountId, remoteSettings);
 }
 
 async function openWebAuthFlow(action: WebAuthMenuAction, request?: WebAuthMenuRequest): Promise<void> {
@@ -3994,10 +4020,13 @@ async function openWebAuthFlow(action: WebAuthMenuAction, request?: WebAuthMenuR
   }
 
   sessionAccountId = session.accountId;
-  await hydrateScopedPersistence(session.accountId);
+  const restoredSettings = await hydrateScopedPersistence(session.accountId);
+  if (restoredSettings === undefined) return;
+  const profileGeneration = scopedPersistenceGeneration;
   startMenu.setAccountSummary(formatAccountSummary(session));
   startMenu.setAuthState(session.isAuthenticated);
   await refreshEntitlementGate('session');
+  if (profileGeneration !== scopedPersistenceGeneration) return;
   if (!session.isAuthenticated) {
     playerRankedTicket = null;
     playerRankedSession = null;
@@ -4008,19 +4037,7 @@ async function openWebAuthFlow(action: WebAuthMenuAction, request?: WebAuthMenuR
   }
   if (session.accountId) {
     try {
-      const profileGeneration = scopedPersistenceGeneration;
-      const profile = await platform.profile.getProfile(session.accountId);
-      if (sessionAccountId !== session.accountId || profileGeneration !== scopedPersistenceGeneration) return;
-      const remoteSettings = asRecord(profile.settings) ?? {};
-      profileSettingsCache = remoteSettings;
-      if (session.isAuthenticated && profile.displayName) {
-        startMenu.setAccountSummary(`Signed in: ${profile.displayName}`);
-      }
-      const loadedProfileSettings = coerceStoredSettings(remoteSettings);
-      if (loadedProfileSettings) {
-        applyLoadedProfileSettings(loadedProfileSettings);
-      }
-      await syncArcadeHistoryWithProfile(session.accountId, remoteSettings);
+      await restoreSessionProfile(session, profileGeneration, restoredSettings);
     } catch (error) {
       if (runtimeConfig.features.debugToolsEnabled) {
         console.warn('[profile] post-auth hydration failed; session remains active', error);
@@ -4510,9 +4527,11 @@ function beginMode(
     persistSettings();
   }
   if (sessionAccountId && !onlineMatchContext && !lesson) {
+    const profileGeneration = scopedPersistenceGeneration;
     void platform.profile.saveProfile(sessionAccountId, {
       settings: buildFullProfileSettingsPayload(profileSettingsCache, arcadeHistory),
     }).then((savedProfile) => {
+      if (profileGeneration !== scopedPersistenceGeneration || savedProfile.accountId !== sessionAccountId) return;
       profileSettingsCache = asRecord(savedProfile.settings) ?? profileSettingsCache;
     }).catch((error) => {
       if (runtimeConfig.features.debugToolsEnabled) {
@@ -7757,8 +7776,11 @@ const disposeOnlineSessionLifecycleListeners = installOnlineSessionLifecycleList
 const disposePlatformLifecycleListener = platform.lifecycle.subscribe((event) => {
   if (event.type === 'suspend') {
     recordRuntimeDiagnosticEvent('visibility_hidden', simulationFrame);
-    persistSettings();
-    persistArcadeHistory();
+    // Never flush temporary defaults during bootstrap or after failed reads.
+    if (scopedPersistenceReady) {
+      persistSettings();
+      persistArcadeHistory();
+    }
     performanceRuntime?.suspend();
     return;
   }
