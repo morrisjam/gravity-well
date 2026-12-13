@@ -1,0 +1,80 @@
+{
+  "title": "Gravity Well release trailer",
+  "width": 1920, "height": 1080, "fps": 60,
+  "bpm": 145, "beats_per_bar": 4,
+  "loudness_lufs": -14, "true_peak_db": -1.5,
+
+  "masks": {
+    "debug_line": [490, 692, 300, 22],
+    "skip_hint": [1116, 24, 120, 28],
+    "win_header": [470, 24, 340, 32]
+  },
+
+  "shots": [
+    {"id": "hook",            "bars": 1.5, "source": "match",          "in": 16.95, "mask": ["debug_line"],
+     "sfx": [["launch_hit_1", 17.10, -3], ["well_flash_2", 17.80, -12], ["launch_swing_2", 18.10, -8], ["dunk_slam_1", 18.35, -2]]},
+    {"id": "film_clash",      "bars": 0.5, "source": "opening",        "in": 92.56,
+     "sfx": [["clash_1", 92.95, -3]]},
+
+    {"id": "film_well",       "bars": 1,   "source": "opening",        "in": 2.90,
+     "sfx": [["vortex_ambience_1", 2.90, -10]]},
+    {"id": "film_vigil",      "bars": 0.5, "source": "opening",        "in": 28.60, "sfx": [["vanguard_servo_1", 28.60, -8]]},
+    {"id": "film_abyssal",    "bars": 0.5, "source": "opening",        "in": 46.00, "sfx": [["reel_catch_1", 46.00, -12]]},
+    {"id": "film_carillon",   "bars": 0.5, "source": "opening",        "in": 63.20, "sfx": [["bell_toll_1", 63.20, -8]]},
+    {"id": "film_seer",       "bars": 0.5, "source": "opening",        "in": 69.60, "sfx": [["void_step_arrive", 69.75, -8]]},
+    {"id": "faceoff",         "bars": 2,   "source": "faceoff",        "in": 22.05, "mask": ["skip_hint"],
+     "sfx": [["launch_swing_3", 24.95, -8]],
+     "voice": [["pilots/03a", 22.20, 2], ["pilots/03b", 23.62, 2], ["announcer/engage", 25.28, 2]]},
+
+    {"id": "launch_chase",    "bars": 2,   "source": "match",          "in": 6.05,  "mask": ["debug_line"], "flash": 0.18,
+     "sfx": [["engage_1", 6.05, -8], ["launch_hit_2", 6.83, -3], ["well_flash_2", 7.50, -12], ["void_step_arrive", 7.95, -10], ["dunk_slam_2", 8.42, -2]]},
+    {"id": "parry_counter",   "bars": 1.5, "source": "match",          "in": 20.95, "mask": ["debug_line"],
+     "sfx": [["launch_hit_3", 21.15, -4], ["break_1", 22.28, -4], ["launch_hit_1", 22.85, -3], ["well_flash_2", 23.15, -12]]},
+    {"id": "through_wall",    "bars": 0.5, "source": "match",          "in": 25.48, "mask": ["debug_line"],
+     "sfx": [["launch_hit_2", 25.50, -4], ["well_flash_2", 25.66, -10]]},
+
+    {"id": "roster_vigil",    "bars": 1,   "source": "faceoff",        "in": 26.15, "mask": ["skip_hint", "win_header"], "flash": 0.1, "sfx": [["vanguard_metal_1", 26.15, -7]]},
+    {"id": "roster_hollow",   "bars": 1,   "source": "faceoff",        "in": 5.22,  "mask": ["skip_hint", "win_header"], "flash": 0.1, "sfx": [["hollow_bone_1", 5.45, -7]]},
+    {"id": "roster_carillon", "bars": 1,   "source": "victories",      "in": 25.35, "mask": ["skip_hint", "win_header"], "flash": 0.1, "sfx": [["bell_toll_2", 25.35, -9]]},
+    {"id": "roster_abyssal",  "bars": 1,   "source": "faceoff",        "in": 16.65, "mask": ["skip_hint", "win_header"], "flash": 0.1, "sfx": [["reel_catch_2", 16.65, -8]]},
+    {"id": "roster_seer",     "bars": 1,   "source": "victories",      "in": 9.12,  "mask": ["skip_hint", "win_header"], "flash": 0.1, "sfx": [["void_step_vanish", 9.12, -8]]},
+
+    {"id": "ladder",          "bars": 1.5, "source": "ladder",         "in": 0, "still": true, "crop": [84, 95, 1111, 625], "push": 0.02, "sfx": [["ui_select_1", 0, -6]]},
+    {"id": "abyssal_v_bell",  "bars": 1,   "source": "match_carillon", "in": 3.30,  "mask": ["debug_line"],
+     "sfx": [["parry_1", 3.58, -6], ["parry_2", 4.45, -6]]},
+    {"id": "seer_v_bell",     "bars": 0.5, "source": "match_carillon", "in": 7.30,  "mask": ["debug_line"],
+     "sfx": [["parry_3", 7.55, -5]]},
+
+    {"id": "winning_dunk",    "bars": 2.5, "source": "match",          "in": 38.62, "mask": ["debug_line"],
+     "sfx": [["clash_2", 38.80, -4], ["parry_1", 39.00, -6], ["launch_swing_1", 40.15, -8], ["dunk_slam_3", 40.48, 0], ["well_fall_1", 41.30, -6], ["well_flash_1", 42.32, -4]],
+     "voice": [["announcer/dunk", 40.55, 1]]},
+    {"id": "dunk_replay",     "bars": 1.5, "source": "match",          "in": 40.53, "speed": 0.75, "crop": [180, 52, 960, 540],
+     "sfx": [["dunk_slam_1", 40.53, -5], ["well_fall_2", 41.20, -7], ["well_flash_1", 42.30, 0]]},
+
+    {"id": "logo",            "seconds": 6.2, "source": "opening",     "in": 111.46, "speed": 0.8, "audio": 3, "fade_out": 0.5,
+     "sfx": [["vortex_ambience_1", 111.46, 0], ["bell_toll_1", 112.34, -3]]}
+  ],
+
+  "music": [
+    {"file": "audio/music/battle_theme_v2.mp3", "at_bar": 0, "in": 36.4138, "bars": 2,  "gain_db": -3},
+    {"file": "audio/music/battle_theme_v2.mp3", "at_bar": 2, "in": 44.6897, "bars": 5,  "gain_db": 1},
+    {"file": "audio/music/battle_theme_v2.mp3", "at_bar": 7, "in": 66.2069, "bars": 16, "gain_db": -3, "tail": 1.6}
+  ],
+
+  "titles": [
+    {"shot": "film_well",     "main": "ONE WELL"},
+    {"shot": "film_vigil",    "until": "film_seer", "main": "NO SOFT LANDINGS"},
+    {"shot": "launch_chase",  "main": "LAUNCH. CHASE. DUNK."},
+    {"shot": "parry_counter", "until": "through_wall", "main": "PARRY. BREAK. COUNTER."},
+    {"shot": "roster_vigil",    "kicker": "FIVE FIGHTERS", "main": "VIGIL"},
+    {"shot": "roster_hollow",   "kicker": "FIVE FIGHTERS", "main": "THE HOLLOW"},
+    {"shot": "roster_carillon", "kicker": "FIVE FIGHTERS", "main": "CARILLON"},
+    {"shot": "roster_abyssal",  "kicker": "FIVE FIGHTERS", "main": "THE ABYSSAL"},
+    {"shot": "roster_seer",     "kicker": "FIVE FIGHTERS", "main": "VOID SEER"},
+    {"shot": "ladder",        "kicker": "FIVE STAGES TO THE TOP", "main": "ARCADE LADDER", "scrim": 1},
+    {"shot": "winning_dunk",  "start": 0.1, "end": 1.75, "main": "DRAIN THEIR FUEL"},
+    {"shot": "winning_dunk",  "start": 1.9, "main": "DUNK TO WIN"},
+    {"shot": "dunk_replay",   "place": "top", "kicker": "REPLAYS", "main": "RELIVE THE FINAL DUNK"},
+    {"shot": "logo", "start": 1.1, "style": "address", "kicker": "PLAY IN YOUR BROWSER", "main": "PLAY.GRAVITYWELL.SPACE"}
+  ]
+}

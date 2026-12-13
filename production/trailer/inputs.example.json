@@ -1,0 +1,12 @@
+{
+  "_about": "Copy to inputs.json (ignored by git) and fill in this machine's paths. Names match the 'sources' used in trailer.json. Relative paths start from this file.",
+  "assets": "../../apps/game-web/public/assets",
+  "sources": {
+    "opening": "../../apps/game-web/public/assets/cinematics/opening.mp4",
+    "match": "/path/to/Gravity_Well_Arena.mp4",
+    "match_carillon": "/path/to/Carillon_replays.mp4",
+    "faceoff": "/path/to/New_Voices_In_Game.mp4",
+    "victories": "/path/to/Gravity_Well_Introductions_and_Victories.mp4",
+    "ladder": "/path/to/ladder.jpg"
+  }
+}
