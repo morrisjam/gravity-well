@@ -21,10 +21,7 @@ interface Story {
 // The last exchange is a memory of the reverse matchup, including the exact recorded tail.
 const [farewell, echo] = MATCH_LINES.find(pair => pair.first === 'vanguard' && pair.second === 'duelist')!.wins!;
 
-// Pickup direction for the caption-only lines. Brackets are action captions.
-// Vigil recognises the signal, then softens. Carillon leaves space for the answer.
-// The Abyssal laughs under his breath on "you". The Seer tries "left" for pleasure.
-// For the Hollow, record Vigil alone and layer his exact tail under the growl.
+// Captions lead the performance slightly. Brackets are unspoken action captions.
 export const stories: Record<Winner, Story> = {
   vanguard: {
     sky: 'ion-storm', seconds: 13,
@@ -35,8 +32,11 @@ export const stories: Record<Winner, Story> = {
       { at: 9.6, face: 'triumphant', line: 'Go on, then. I’ll take the first watch.' },
     ],
     cues: [
+      [.26, 'pilots/arc_v1', 1],
       [3.4, 'sfx/vanguard_metal_1', .36], [4, 'sfx/vanguard_metal_1', .36],
+      [6, 'pilots/arc_v2', 1],
       [8.65, 'sfx/vanguard_metal_3', .48], [9.25, 'sfx/vanguard_metal_3', .48],
+      [9.86, 'pilots/arc_v3', 1],
     ],
   },
   bell: {
@@ -47,7 +47,10 @@ export const stories: Record<Winner, Story> = {
       { at: 6.4, face: 'shocked', line: '[A bell sounds beneath the pool]' },
       { at: 9.5, face: 'focused', line: 'Oh. You were ringing for me.' },
     ],
-    cues: [[6.4, 'sfx/bell_toll_2', .72]],
+    cues: [
+      [.3, 'pilots/arc_c1', 1], [3.52, 'pilots/arc_c2', 1],
+      [6.4, 'sfx/bell_toll_2', .72], [9.85, 'pilots/arc_c3', 1],
+    ],
   },
   abyssal: {
     sky: 'ion-storm', seconds: 12.6,
@@ -57,7 +60,11 @@ export const stories: Record<Winner, Story> = {
       { at: 6.6, face: 'shocked', line: '[The gauntlet locks around his wrist]' },
       { at: 9.1, face: 'triumphant', line: 'Well. What did you catch?' },
     ],
-    cues: [[2.1, 'sfx/vanguard_servo_1', .22], [6.6, 'sfx/reel_catch_1', .6]],
+    cues: [
+      [.18, 'pilots/arc_a1', 1], [2.1, 'sfx/vanguard_servo_1', .13],
+      [3.8, 'pilots/arc_a2', 1], [6.6, 'sfx/reel_catch_1', .6],
+      [9.42, 'pilots/arc_a3', 1],
+    ],
   },
   void_seer: {
     sky: 'nebula-twilight', seconds: 13,
@@ -67,7 +74,11 @@ export const stories: Record<Winner, Story> = {
       { at: 6.8, face: 'shocked', line: 'I don’t know.' },
       { at: 9.5, face: 'triumphant', line: 'I think I’ll go left.' },
     ],
-    cues: [[4.3, 'sfx/void_step_vanish', .55], [9.7, 'sfx/void_step_arrive', .52]],
+    cues: [
+      [.22, 'pilots/arc_s1', 1], [4, 'pilots/arc_s2', 1],
+      [4.3, 'sfx/void_step_vanish', .19], [7.14, 'pilots/arc_s3', 1],
+      [9.7, 'sfx/void_step_arrive', .29], [10.15, 'pilots/arc_s4', 1],
+    ],
   },
   duelist: {
     sky: 'nebula-twilight', seconds: 15,
@@ -79,7 +90,8 @@ export const stories: Record<Winner, Story> = {
       { at: 11.9, face: 'defeated', line: echo.text },
     ],
     cues: [
-      [3.8, 'sfx/hollow_ember_1', .5], [6.6, 'pilots/' + farewell.id, 1],
+      [.29, 'pilots/arc_h1', 1], [3.8, 'sfx/hollow_ember_1', .28],
+      [3.97, 'pilots/arc_h2', 1], [6.6, 'pilots/' + farewell.id, 1],
       [11.9, 'pilots/' + echo.id, 1],
     ],
   },

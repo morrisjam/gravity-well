@@ -23,15 +23,35 @@ function score(id: Winner, levels: Levels, mix: { master: number; sfx: number; v
     audio.preload = 'auto';
     sounds.push({ at, audio });
   }
+  const suspended = new Set<HTMLAudioElement>();
   let next = 0;
   return {
+    waitingForOpening() {
+      const first = sounds[0];
+      return first && first.at < 1 && !first.audio.error && first.audio.readyState < 3;
+    },
     tick(t: number) {
       while (next < sounds.length && t >= sounds[next].at) {
-        const { audio } = sounds[next++];
-        if (audio.readyState >= 3) void audio.play().catch(() => {});
+        const { audio, at } = sounds[next];
+        // Give a late file a short grace period, without replaying a stale cue.
+        if (!audio.error && audio.readyState < 3 && t - at < .25) break;
+        next++;
+        if (audio.readyState >= 3 && t - at < .25) void audio.play().catch(() => {});
       }
     },
+    suspend() {
+      for (const { audio } of sounds) {
+        if (audio.paused || audio.ended) continue;
+        suspended.add(audio);
+        audio.pause();
+      }
+    },
+    resume() {
+      for (const audio of suspended) void audio.play().catch(() => {});
+      suspended.clear();
+    },
     stop() {
+      suspended.clear();
       for (const { audio } of sounds) audio.pause();
     },
   };
@@ -79,6 +99,7 @@ export async function playArcadeFinale(
   let beat: Beat | undefined;
   let elapsed = 0;
   let last = performance.now();
+  const preloadDeadline = last + 800;
   let done = false;
   const keys = new Set<string>();
   const skip = () => {
@@ -97,7 +118,8 @@ export async function playArcadeFinale(
   const visibility = () => {
     last = performance.now();
     confirm.poll(true);
-    if (document.hidden) sound.stop();
+    if (document.hidden) sound.suspend();
+    else if (!done && current()) sound.resume();
   };
 
   function render() {
@@ -134,7 +156,9 @@ export async function playArcadeFinale(
       if (done && !confirm.down && !keys.size) break;
       if (!done && !document.hidden) render();
       const now = await new Promise<number>(resolve => requestAnimationFrame(resolve));
-      if (!document.hidden) elapsed += Math.max(0, Math.min(.1, (now - last) / 1000));
+      // Keep the dialog skippable during a cold load. A missing take cannot block the run.
+      const waiting = elapsed === 0 && now < preloadDeadline && sound.waitingForOpening();
+      if (!document.hidden && !waiting) elapsed += Math.max(0, Math.min(.1, (now - last) / 1000));
       last = now;
       if (elapsed >= story.seconds) done = true;
     }

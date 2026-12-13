@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { stories, type Winner } from './arcadeStories';
 import { PILOT_NAMES } from './matchLines';
 import { castMatch } from './matchSequence';
-import { SOUND_LIBRARY } from './audio/soundLibrary';
+import { PRELOAD_SAMPLE_IDS, SOUND_LIBRARY } from './audio/soundLibrary';
 
 describe('Arcade epilogues', () => {
   test('each playable pilot gets a different scene', () => {
@@ -22,6 +22,10 @@ describe('Arcade epilogues', () => {
       const duration = (beats[index + 1]?.at ?? seconds) - beat.at;
       expect(duration).toBeGreaterThanOrEqual(Math.max(2, beat.line.length / 16));
       expect(existsSync(`public/assets/pilots/${beat.speaker ?? id}/${beat.face}.jpg`)).toBe(true);
+      const speech = cues.filter(([at, path]) =>
+        at >= beat.at && at < beat.at + duration && path.startsWith('pilots/'));
+      expect(speech).toHaveLength(beat.line.startsWith('[') ? 0 : 1);
+      if (speech.length) expect(speech[0][0] - beat.at).toBeLessThan(.7);
     }
     expect(cues.length).toBeGreaterThan(0);
     const approved = SOUND_LIBRARY.samples.flatMap(sample =>
@@ -30,6 +34,7 @@ describe('Arcade epilogues', () => {
       expect(at).toBeGreaterThan(cues[i - 1]?.[0] ?? 0);
       expect(at).toBeLessThan(seconds);
       expect(approved).toContain(`/assets/audio/${path}.mp3`);
+      if (path.startsWith('pilots/')) expect(PRELOAD_SAMPLE_IDS).not.toContain('pilot_' + path.slice(7));
       expect(existsSync(`public/assets/audio/${path}.mp3`)).toBe(true);
     }
   });

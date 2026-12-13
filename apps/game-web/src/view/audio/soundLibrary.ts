@@ -57,15 +57,20 @@ export type AnnouncerLine =
   | 'launch' | 'dunk' | 'parry' | 'break' | 'clash'
   | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'abyssal_wins' | 'void_seer_wins' | 'bell_wins' | 'lost_to_the_well';
 
-// One sample per take lets the selector request just this pair. Mirror wins share a file.
+// Register both sets for asset validation, but request only the active scene's takes.
 const pilotSamples = new Map<string, AudioSampleDefinitionV1>();
+function addPilotSample(id: string, file: string) {
+  pilotSamples.set(id, sample(id, [{
+    id: '1', sources: [{ src: `/assets/audio/pilots/${file}.mp3`, mimeType: 'audio/mpeg' }], gain: 1.32,
+  }], 1, 'steal-oldest'));
+}
 for (const pair of MATCH_LINES) {
   for (const take of [...pair.opening ?? [], ...pair.wins ?? []]) {
-    const id = sampleId(take);
-    pilotSamples.set(id, sample(id, [{
-      id: '1', sources: [{ src: `/assets/audio/pilots/${take.id}.mp3`, mimeType: 'audio/mpeg' }], gain: 1.32,
-    }], 1, 'steal-oldest'));
+    addPilotSample(sampleId(take), take.id);
   }
+}
+for (const take of 'v1 v2 v3 c1 c2 c3 a1 a2 a3 s1 s2 s3 s4 h1 h2'.split(' ')) {
+  addPilotSample('pilot_arc_' + take, 'arc_' + take);
 }
 
 export const SOUND_LIBRARY: AudioSampleLibrary = {
