@@ -1505,6 +1505,23 @@ async function run(): Promise<void> {
     if (coverage > 0.2 || await page.locator('.replay-viewer-body').isVisible()) {
       throw new Error('Playback controls obscure too much of the arena.');
     }
+    const previousSize = page.viewportSize()!;
+    try {
+      for (const [width, height] of [[390, 700], [844, 390]]) {
+        await page.setViewportSize({ width, height });
+        await waitForRenderedFrame(page);
+        const separated = await page.evaluate(() => {
+          const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+          const left = box('.gw-pilot.p1');
+          const right = box('.gw-pilot.p2');
+          return left.width > 0 && right.width > 0 && left.right < right.left
+            && box('.replay-viewer').bottom < Math.min(left.top, right.top);
+        });
+        if (!separated) throw new Error(`Replay controls or pilots overlap at ${width}×${height}.`);
+      }
+    } finally {
+      await page.setViewportSize(previousSize);
+    }
     await page.keyboard.press('d');
     await page.locator('.replay-viewer-body').waitFor({ state: 'visible', timeout: timeoutMs });
     await page.keyboard.press('d');

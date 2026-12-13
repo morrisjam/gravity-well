@@ -4523,6 +4523,22 @@ html, body {
 .gw-pilot-fuel { font: 700 calc(var(--gw-ring) * 0.22) / 1 var(--gw-numeric); color: #fff; text-shadow: 0 2px 8px #000; }
 .gw-pilot-fuel small { font-size: 0.55em; opacity: 0.7; margin-left: 0.05em; }
 
+/* Keep the longest callsigns inside their own half of the arena. */
+@media (max-width: 700px), (max-height: 500px) {
+  #hud { --gw-ring: clamp(62px, min(17vw, 19vh), 96px); }
+  .gw-pilot { bottom: max(18px, var(--gw-safe-area-bottom)); }
+  .gw-pilot.p1 { left: max(12px, var(--gw-safe-area-left)); }
+  .gw-pilot.p2 { right: max(12px, var(--gw-safe-area-right)); }
+  .gw-pilot-name { font-size: 11px; letter-spacing: .1em; }
+  .gw-pilot-subtitle { display: none; }
+  .gw-pilot-fuel { font-size: 20px; }
+}
+@media (max-width: 500px) {
+  .gw-pilot.p1, .gw-pilot.p2 { width: 40vw; flex-direction: column; gap: 5px; text-align: center; }
+  .gw-pilot-name { font-size: clamp(9px, 2.7vw, 12px); }
+  .gw-pilot-text { gap: 2px; }
+}
+
 .gw-round {
   position: absolute;
   top: max(20px, var(--gw-safe-area-top));
