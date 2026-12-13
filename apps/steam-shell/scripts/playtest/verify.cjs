@@ -18,9 +18,11 @@ async function exercise() {
   if (window.require || window.process || window.gravityWellSteam) throw new Error('Unexpected bridge');
   await click(/^Enter$/);
   await wait(() => document.body.innerText.includes('Play offline.'), 'offline guest prompt');
+  if (/sign (in|up)/i.test(document.body.innerText)) throw new Error('Account prompt in offline playtest');
   await click(/^Continue( as Guest)?$/);
   if (button(/^Online$/)) throw new Error('Online play enabled');
   await click(/^Settings$/);
+  if (button(/^(Manage Account|Sign Out|Social)$/)) throw new Error('Online actions in offline settings');
   const volume = document.querySelector('[aria-label="Music volume"]');
   const read = () => volume.querySelector('.start-volume-value').textContent;
   const before = read();

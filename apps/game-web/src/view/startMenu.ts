@@ -686,7 +686,10 @@ export class StartMenu {
       throw new Error('Missing title subtitle paragraph.');
     }
     this.titleSubtitle = titleSubtitle;
-    this.loginPanel = this.createPanel('Login', 'Sign in, sign up, or continue as guest.');
+    const offlinePlaytest = import.meta.env.MODE === 'steam-playtest';
+    this.loginPanel = offlinePlaytest
+      ? this.createPanel('Local play', 'One guest profile on this PC.')
+      : this.createPanel('Login', 'Sign in, sign up, or continue as guest.');
     this.loginPanel.classList.add('start-login-panel');
     this.mainPanel = this.createPanel('Main Menu', 'Choose a category.');
     this.mainPanel.classList.add('start-nav-panel');
@@ -704,7 +707,8 @@ export class StartMenu {
     this.replaysPanel.classList.add('start-utility-panel');
     this.rankingsPanel = this.createPanel('Rankings', 'Ranked snapshot and leaderboard entry point.');
     this.rankingsPanel.classList.add('start-utility-panel');
-    this.settingsPanel = this.createPanel('Settings', 'Account and social options.');
+    this.settingsPanel = this.createPanel('Settings', offlinePlaytest
+      ? 'Controls, presentation and sound.' : 'Account and social options.');
     this.settingsPanel.classList.add('start-settings-panel');
 
     const continueRow = this.createActionRow('Enter', () => {
@@ -813,8 +817,8 @@ export class StartMenu {
       this.signInButton.disabled = true;
       this.signUpButton.disabled = true;
       this.signOutButton.disabled = true;
-      this.authStatusLabel.textContent = import.meta.env.MODE === 'steam-playtest'
-        ? 'Play offline. Settings, Arcade progress and replays stay on this PC.'
+      this.authStatusLabel.textContent = offlinePlaytest
+        ? 'Play offline. Your settings, Arcade progress and last saved round stay here.'
         : 'Steam sign-in is automatic in Steam builds. Retry launch from Steam if sign-in fails.';
       this.authStatusLabel.classList.remove('error');
     }
@@ -1297,20 +1301,17 @@ export class StartMenu {
     settingsPresentationColumn.className = 'start-settings-column';
     const settingsAccountHeading = document.createElement('div');
     settingsAccountHeading.className = 'start-section-heading';
-    settingsAccountHeading.textContent = 'Account';
+    settingsAccountHeading.textContent = offlinePlaytest ? 'Local profile' : 'Account';
     const settingsPresentationHeading = document.createElement('div');
     settingsPresentationHeading.className = 'start-section-heading';
     settingsPresentationHeading.textContent = 'Presentation';
     const settingsActions = document.createElement('div');
     settingsActions.className = 'start-settings-actions';
 
-    settingsAccountColumn.append(
-      settingsAccountHeading,
-      settingsSessionRow,
-      settingsAccountRow.row,
-      settingsSignOutRow.row,
-      settingsSocialRow.row,
-    );
+    const accountRows = offlinePlaytest ? [] : [
+      settingsAccountRow.row, settingsSignOutRow.row, settingsSocialRow.row,
+    ];
+    settingsAccountColumn.append(settingsAccountHeading, settingsSessionRow, ...accountRows);
     settingsPresentationColumn.append(
       settingsPresentationHeading,
       settingsThemeRow.row,
@@ -1342,9 +1343,7 @@ export class StartMenu {
     settingsActions.append(settingsBackRow.row);
     this.settingsPanel.append(settingsLayout, settingsActions);
     this.registerRows('settings', [
-      settingsAccountRow.row,
-      settingsSignOutRow.row,
-      settingsSocialRow.row,
+      ...accountRows,
       settingsThemeRow.row,
       settingsStageAtmosphereRow.row,
       settingsFighterRow.row,
