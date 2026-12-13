@@ -43,6 +43,29 @@ function createSuccessfulFetch() {
 }
 
 describe('steam auth adapter', () => {
+  test('private playtest stays a guest even with an injected ticket provider', async () => {
+    vi.stubEnv('MODE', 'steam-playtest');
+    vi.stubEnv('VITE_STEAM_ENTITLEMENT_MODE', 'require_auth');
+    try {
+      const runtimeBridge = createRuntimeBridge();
+      const fetchImpl = createSuccessfulFetch();
+      const platform = createSteamPlatformServices({
+        runtimeBridge, fetchImpl, authApiBase: 'https://example.invalid',
+        steamWebApiIdentity: STEAM_IDENTITY,
+      });
+      expect(await platform.auth.getSession()).toEqual({
+        accountId: null, displayName: 'Private local playtest', isAuthenticated: false,
+      });
+      expect(platform.auth.getAccessToken?.()).toBeNull();
+      expect(runtimeBridge.requestWebApiTicket).not.toHaveBeenCalled();
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect((await platform.entitlement.checkAccess()).allowed).toBe(false);
+      platform.dispose?.();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   test('acquires a native web ticket, exchanges it once, cancels it, and caches the API session', async () => {
     const fetchMock = createSuccessfulFetch();
     const runtimeBridge = createRuntimeBridge();

@@ -6,6 +6,8 @@
   "main": "main.cjs",
   "scripts": {
     "test": "node --test test/*.test.cjs",
+    "playtest:win": "node scripts/playtest/package.mjs",
+    "playtest:check": "node scripts/playtest/check.cjs",
     "stage": "node scripts/stage-web.cjs",
     "start": "npm run stage && electron .",
     "package:win": "npm run stage && node scripts/package-win.cjs",

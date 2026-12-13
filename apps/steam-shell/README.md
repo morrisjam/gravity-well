@@ -24,3 +24,44 @@ the exact checked-out commit.
 Set `STEAM_APP_ID` and `STEAM_INCLUDE_APP_ID_FILE=true` only for a local Spacewar or partner-AppID launch. A production depot must be launched through Steam and must not ship `steam_appid.txt`.
 
 The packaged API base is `gravityWell.steamAuthApiBase` in `package.json` and must match the Steam Vite profile. Unpackaged local shell development may override it with `STEAM_AUTH_API_BASE`; only HTTPS or loopback HTTP is accepted, and packaged builds ignore that override.
+
+## Private Windows x64 playtest
+
+Extract the entire `GravityWellPlaytest-win32-x64.zip` into a user-writable folder.
+Open `Gravity Well Private Playtest\GravityWellPlaytest.exe`. Choose **Enter → Continue
+as Guest → Local → Mode: Arcade Ladder → Start Local Match**. The shared login screen
+still mentions automatic Steam sign-in. This build always uses a local guest. Close
+with Alt+F4. The profile stays under `%APPDATA%\Gravity Well Private Playtest` when
+you move the unpacked game. Keep this unsigned prototype private.
+
+Build on Windows x64 with Node 22.14+, Windows tar.exe and the cached Electron
+43.1.0 Windows x64 archive. From a clean checkout at the intended commit, or a
+scoped export with that commit's full SHA supplied by the exporter, run from the root.
+The build replaces only `build-artifacts/windows-playtest`.
+
+```powershell
+$sha = git rev-parse HEAD
+$zip = (Get-ChildItem "$env:LOCALAPPDATA/electron/Cache" -Recurse -Filter "electron-v43.1.0-win32-x64.zip" | Select-Object -First 1).FullName
+npm ci --workspace @gravity-well/game-web --include-workspace-root --offline --ignore-scripts --no-audit --no-fund
+npm test --prefix apps/steam-shell
+npm run playtest:win --prefix apps/steam-shell -- "$zip" "$sha"
+npm run playtest:check --prefix apps/steam-shell
+```
+
+The packager verifies the pinned runtime hash, preserves Electron's licences, builds
+only the game entry and records the supplied SHA plus executable and ZIP hashes in
+`build.json`. The SHA identifies the export by convention. This process does not
+attest a clean release. The private Vite invocation ignores dotenv and inherited
+VITE variables. Only this bundle sets open guest access. Its separate main process
+has no Steam DLL, preload, authentication IPC, payment integration or HTTP server.
+The sandboxed page at `gwplay://game/index.html` resolves root and relative URLs
+from the packaged web directory. Only the entry and known asset types are served.
+The renderer cannot navigate away, open windows or access remote services.
+
+The check extracts the zip to a fresh path containing spaces and runs the packaged
+executable twice, hidden and muted with software rendering. It uses a temporary
+profile, changes Music from 70% to 80% through Settings, picks all five fighters,
+checks assets and reads the first Arcade stage HUD. Check `check.json` for both
+runs. Only the diagnostics path runs the fixed UI checks. It accepts no scripts
+or remote commands. The check leaves full ladder completion, manual input,
+hardware graphics, audible playback and update recovery for an interactive pass.

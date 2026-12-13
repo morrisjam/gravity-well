@@ -221,6 +221,9 @@ export function createSteamPlatformServices(options?: SteamPlatformOptions): Pla
     auth: {
       getAccessToken,
       async getSession() {
+        if (import.meta.env.MODE === 'steam-playtest') {
+          return { accountId: null, displayName: 'Private local playtest', isAuthenticated: false };
+        }
         if (cachedSession && getAccessToken()) {
           return {
             accountId: cachedSession.accountId,
