@@ -19,6 +19,7 @@ declare global {
       gamepad?: Gamepad;
       localStarts?: { mode: string; loadout: { P1: string; P2: string } }[];
       localEdits?: number;
+      actions?: string[];
       advanceSample?(): void;
       reviewed?: BalanceReplayComparison;
     };
@@ -287,6 +288,66 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
     expect(comparison?.candidate).not.toBeNull();
     expect(comparison!.candidate!.payload.inputTimeline.length).toBeLessThan(comparison!.baseline.payload.inputTimeline.length);
     expect(await page.getByText(/Common interval: F0/).textContent()).toContain('Finish delta (candidate - baseline): -');
+  }, 20000);
+
+  test('the offline menu offers device replays without online actions', async () => {
+    await page.evaluate(async () => {
+      const { StartMenu } = await window.uiBalanceImport('/src/view/startMenu.ts');
+      new StartMenu({
+        onlineMenuEnabled: false, enabledModes: ['endless'], onStartMode() {}, onReturnHome() {}, onPlayAgain() {},
+        onLocalRound: async () => ({ headline: 'No local round saved', detail: 'Play a round.' }),
+      }).showHome();
+    });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button('Enter').click();
+    await button('Continue as Guest').click();
+    expect(await button('Rankings').count()).toBe(0);
+    await button('Replays').click();
+    expect(await button('Refresh Online Archive').count()).toBe(0);
+    expect(await button('Open Latest Online Replay').count()).toBe(0);
+    expect(await button('Review Last Local Round').isVisible()).toBe(true);
+    expect(await button('Sample Match · Vigil vs The Hollow').isVisible()).toBe(true);
+  });
+
+  test('replay controls ignore held confirm and expose details without covering the fight on entry', async () => {
+    await page.evaluate(async () => {
+      const { ReplayViewer } = await window.uiBalanceImport('/src/view/replayViewer.ts');
+      const { reviewSample } = await window.uiBalanceImport('/src/view/localReplay.ts');
+      const { ControllerNavigationRepeater, resolveControllerNavigationSample } =
+        await window.uiBalanceImport('/src/view/controllerUi/navigation.ts');
+      const repeater = new ControllerNavigationRepeater();
+      const h = window.uiBalanceTest;
+      h.gamepad = {
+        id: 'Xbox Controller', connected: true, index: 0, axes: [0, 0], mapping: 'standard', timestamp: 0,
+        vibrationActuator: null, buttons: Array.from({ length: 17 }, (_, i) => ({
+          pressed: i === 0, value: i === 0 ? 1 : 0, touched: false,
+        })),
+      } as Gamepad;
+      const actions: string[] = [];
+      const viewer = new ReplayViewer({
+        getGamepad: () => h.gamepad,
+        readActions: (pad, now) => repeater.poll(resolveControllerNavigationSample(pad, 'xbox'), now),
+        onTogglePause: () => actions.push('toggle'), onStep: (delta) => actions.push('step ' + delta),
+        onAdjustSpeed: (delta) => actions.push('speed ' + delta),
+        onExit: () => { actions.push('exit'); viewer.hide(); },
+      });
+      await reviewSample((data, label) => viewer.show(data, label));
+      h.actions = actions;
+    });
+    await page.getByRole('button', { name: 'Details [↑]', exact: true }).waitFor();
+    const body = page.locator('.replay-viewer-body');
+    expect(await body.isVisible()).toBe(false);
+    await pulse(0); // Release the button held on entry.
+    await pulse(0);
+    await pulse(15);
+    await pulse(4);
+    await pulse(12);
+    expect(await body.isVisible()).toBe(true);
+    await pulse(13);
+    expect(await body.isVisible()).toBe(false);
+    await pulse(1);
+    expect(await page.evaluate(() => window.uiBalanceTest.actions)).toEqual(['toggle', 'step 1', 'speed -1', 'exit']);
+    expect(await page.locator('.replay-viewer').isVisible()).toBe(false);
   }, 20000);
 
   test('Local portrait picks share the menu cursor and preserve sparring picks across Arcade', async () => {

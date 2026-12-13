@@ -391,19 +391,26 @@ export class ReplayViewer implements ReplayViewerController {
     this.root.classList.toggle('replay-compact', !open);
     this.root.scrollTop = 0;
     this.detailsButton.setAttribute('aria-expanded', String(open));
-    this.detailsButton.textContent = open ? 'Hide details [D]' : 'Details [D]';
+    this.updateDetailsLabel();
     this.playbackRendered = false;
     this.updatePlayback(this.currentFrameIndex, this.currentPaused, this.currentSpeed);
   }
 
+  private updateDetailsLabel(): void {
+    const key = this.padId ? (this.expanded ? '↓' : '↑') : 'D';
+    this.detailsButton.textContent = (this.expanded ? 'Hide details' : 'Details') + ' [' + key + ']';
+  }
+
   private pollController = (now: number): void => {
     if (!this.visible) return;
-    const pad = this.options.getGamepad?.();
+    let pad: Gamepad | null = null;
+    try { pad = this.options.getGamepad?.() ?? null; } catch { /* Keyboard and pointer still work. */ }
     const id = pad ? pad.index + ':' + pad.id : '';
     const actions = pad ? this.options.readActions?.(pad, now) ?? [] : [];
     if (id !== this.padId) {
       // Sample the first frame without accepting a held confirm on entry or reconnect.
       this.padId = id;
+      this.updateDetailsLabel();
       const family = detectGamepadFamily(pad?.id ?? '');
       const confirm = confirmButtonIndex(family);
       this.playKey = pad ? formatGamepadButtonLabel(confirm, family) : 'Space';

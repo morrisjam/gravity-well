@@ -155,6 +155,7 @@ type MenuGamepadAction =
 interface StartMenuOptions {
   onLearn?(): void;
   onlineMenuEnabled?: boolean;
+  rankingsEnabled?: boolean;
   initialMode?: GameMode;
   initialLoadout?: PlayersById<CharacterId>;
   initialAiDifficulty?: AiDifficultyId;
@@ -697,7 +698,9 @@ export class StartMenu {
     this.onlineRoomPanel.classList.add('start-utility-panel');
     this.localPanel = this.createPanel('Local', 'Local match setup.');
     this.localPanel.classList.add('start-local-panel');
-    this.replaysPanel = this.createPanel('Replays', 'Review your last local round, online archive or replay file.');
+    this.replaysPanel = this.createPanel('Replays', this.onlineMenuEnabled
+      ? 'Review your last local round, online archive or replay file.'
+      : 'Review your last round, open a file or watch the sample match.');
     this.replaysPanel.classList.add('start-utility-panel');
     this.rankingsPanel = this.createPanel('Rankings', 'Ranked snapshot and leaderboard entry point.');
     this.rankingsPanel.classList.add('start-utility-panel');
@@ -866,7 +869,7 @@ export class StartMenu {
       mainLocalRow.row,
       ...(learn ? [learn.row] : []),
       mainReplaysRow.row,
-      mainRankingsRow.row,
+      ...(this.onlineMenuEnabled && options.rankingsEnabled !== false ? [mainRankingsRow.row] : []),
       mainSettingsRow.row,
       mainBackRow.row,
     );
@@ -1175,7 +1178,8 @@ export class StartMenu {
     const replayActions = document.createElement('div');
     replayActions.className = 'start-utility-actions';
     replayInfo.appendChild(replayStatusPanel.root);
-    const replayRows = [replayRefreshRow.row, replayOpenLatestRow.row, replayOpenLocalRow.row];
+    const replayRows = this.onlineMenuEnabled ? [replayRefreshRow.row, replayOpenLatestRow.row] : [];
+    replayRows.push(replayOpenLocalRow.row);
     if (this.options.onLocalRound) replayRows.unshift(replayRoundRow.row);
     if (this.options.onLoadLocalFlowReviews && this.options.onOpenLocalFlowReview) {
       replayRows.push(

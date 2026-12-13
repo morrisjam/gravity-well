@@ -3175,6 +3175,7 @@ function scheduleRankedQueueAutoRefresh(elapsedSeconds: number): void {
 const startMenu = createStartMenu({
   onLocalSetupEdit: () => { setupRevision++; },
   onlineMenuEnabled: publicOnlineEntryEnabled,
+  rankingsEnabled: publicOnlineEntryEnabled && runtimeConfig.features.rankedEnabled,
   initialMode: selectedMode,
   initialMenuThemeId: selectedMenuThemeId,
   availableMenuThemes: MENU_THEME_OPTIONS,

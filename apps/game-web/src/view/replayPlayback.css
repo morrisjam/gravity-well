@@ -2,7 +2,8 @@
 .replay-viewer.replay-compact {
   left: max(10px, var(--gw-safe-area-left, 0px));
   right: max(10px, var(--gw-safe-area-right, 0px));
-  bottom: max(8px, var(--gw-safe-area-bottom, 0px));
+  top: max(8px, var(--gw-safe-area-top, 0px));
+  bottom: auto;
   margin: 0 auto;
   max-width: 1020px;
   box-sizing: border-box;
@@ -16,6 +17,8 @@
   box-shadow: 0 3px 14px #0004;
   border-radius: 14px;
 }
+/* Keep the two fuel gauges clear and let the result appear beneath the controls. */
+body:has(.replay-compact:not([hidden])) #status { margin-top: 78px; }
 .replay-compact .replay-viewer-timeline-wrap,
 .replay-compact .replay-decision-panel,
 .replay-compact .replay-viewer-body,
@@ -65,6 +68,7 @@
   .replay-compact .replay-fine-control { display: none; }
 }
 @media (max-width: 730px) {
+  body:has(.replay-compact:not([hidden])) #status { margin-top: 100px; }
   .replay-viewer.replay-compact { grid-template-columns: minmax(0,1fr); padding-inline: 9px; }
   .replay-compact .replay-viewer-header { flex-direction: row; align-items: center; gap: 9px; }
   .replay-compact .replay-viewer-title { flex: none; font-size: 9px; }
