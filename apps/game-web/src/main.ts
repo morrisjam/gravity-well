@@ -8,6 +8,7 @@ import { toCombatAudioEventType } from './audio/combatEventMapping';
 import { createLazyCombatReadabilityTracker } from './view/vfx/lazyReadabilityTracker';
 import { clearCombatVfxRuntime, emitCombatVfxEvents } from './view/vfx/runtime';
 import { createLazyGameplayInput } from './input/lazyGameplay';
+import { pilotGamepad } from './view/controllerUi/presentationConfirm';
 import type { BrowserControllerRuntime } from './view/controllerUi/browserRuntime';
 import type { BrowserPerformanceRuntime } from './view/performance/browserRuntime';
 import { loadRuntimeConfig, shouldEnableOnlineDiagnostics } from './config/features';
@@ -465,6 +466,10 @@ const hud = createHud({
   getActiveCharacterBalanceOverrides: () => state.characterBalanceOverrides,
 });
 let controllerRuntime: BrowserControllerRuntime | null = null;
+function getPilotGamepad(): Gamepad | null {
+  return pilotGamepad(navigator.getGamepads?.() ?? [], controllerRuntime?.getAssignments());
+}
+
 let performanceRuntime: BrowserPerformanceRuntime | null = null;
 const inputBindings = createInputBindingStore();
 const input = createLazyGameplayInput(canvas, inputBindings, {
@@ -3212,7 +3217,7 @@ const startMenu = createStartMenu({
     }
     if (appPhase !== 'home' || !startMenu.canStartLesson) return;
     preLessonMode = selectedMode;
-    lesson = new module.FirstFlight(inputBindings, () => controllerRuntime?.getMenuGamepad() ?? null);
+    lesson = new module.FirstFlight(inputBindings, getPilotGamepad);
     beginUserInitiatedMode('training');
   },
   onStartMode: (mode, loadout, aiDifficulty, arcadeSettings) => {
@@ -4220,7 +4225,7 @@ function openMatchPresentation(rematch: boolean): void {
   if (!cast) return;
   const ready = audioSystem.preloadSamples(matchSamples(cast, rematch));
   if (!rematch) {
-    presentation = new MatchPresentation(new MatchSequence(cast), audioSystem, ready);
+    presentation = new MatchPresentation(new MatchSequence(cast), audioSystem, ready, getPilotGamepad);
     hudRoot.dataset.cinematic = 'faceoff';
   }
 }
@@ -4231,7 +4236,7 @@ function beginVictory(winner: PlayerId): boolean {
   const cast = castMatch(state.players.P1.characterId, state.players.P2.characterId);
   if (!cast) return false;
   soundDirector.announceMatchWinner(winner, cast[winner]);
-  presentation = new MatchPresentation(new MatchSequence(cast, winner), audioSystem, Promise.resolve());
+  presentation = new MatchPresentation(new MatchSequence(cast, winner), audioSystem, Promise.resolve(), getPilotGamepad);
   hudRoot.dataset.cinematic = 'victory';
   return true;
 }
@@ -6969,7 +6974,7 @@ function tick(nowMs: number): void {
       roundFinish.handedOn = true;
       const wins = roundFinish.winner === 'P1' ? p1RoundWins : p2RoundWins;
       if (wins + 1 === currentRoundsToWin() && dunkHistory.sample(0)) {
-        finalDunk = new FinalDunk(dunkHistory);
+        finalDunk = new FinalDunk(dunkHistory, getPilotGamepad);
         hudRoot.dataset.cinematic = 'replay';
       } else if (!beginVictory(roundFinish.winner)) onRoundWin(roundFinish.winner);
     }

@@ -152,6 +152,10 @@ export function detectGamepadFamily(identity: string | GamepadIdentity): Gamepad
   return 'generic';
 }
 
+export function confirmButtonIndex(family: GamepadFamily): 0 | 1 {
+  return family === 'nintendo' ? 1 : 0;
+}
+
 export function formatGamepadFamilyName(family: GamepadFamily): string {
   return FAMILY_NAMES[family];
 }

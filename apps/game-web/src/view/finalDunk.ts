@@ -1,4 +1,4 @@
-import { detectGamepadFamily, formatGamepadButtonLabel } from '../input/controllerGlyphs';
+import { PresentationConfirm } from './controllerUi/presentationConfirm';
 import type { RenderSnapshot } from '../sim/types';
 import { roundFinishSnapshot } from './roundCeremony';
 
@@ -37,25 +37,21 @@ export class DunkHistory {
 export class FinalDunk {
   private button = document.createElement('button');
   private elapsed = 0;
-  private held = this.pressed();
+  private readonly confirm: PresentationConfirm;
   private skipped = false;
   private paused = false;
 
-  constructor(private history: DunkHistory) {
-    const pad = Array.from(navigator.getGamepads?.() ?? []).find(Boolean);
+  constructor(private history: DunkHistory, getPad: () => Gamepad | null) {
     this.button.className = 'dunk-replay';
     this.button.type = 'button';
     const title = document.createElement('strong');
     title.textContent = 'Final dunk  ·  Replay';
-    const label = pad ? ' / ' + formatGamepadButtonLabel(0, detectGamepadFamily(pad.id)) : '';
-    this.button.append(title, 'Enter' + label + '   Skip');
+    const label = document.createTextNode('');
+    this.confirm = new PresentationConfirm(getPad, label);
+    this.button.append(title, label);
     this.button.onclick = () => { this.skipped = true; };
     document.body.append(this.button);
     window.addEventListener('keydown', this.skip, true);
-  }
-
-  private pressed(): boolean {
-    return Array.from(navigator.getGamepads?.() ?? []).some(pad => pad?.buttons[0]?.pressed);
   }
 
   private skip = (e: KeyboardEvent): void => {
@@ -66,10 +62,8 @@ export class FinalDunk {
   };
 
   tick(dt: number, paused: boolean): RenderSnapshot | null {
-    const down = this.pressed();
-    if (!paused && !this.paused && down && !this.held) this.skipped = true;
+    if (this.confirm.poll(paused)) this.skipped = true;
     this.paused = this.button.hidden = paused;
-    this.held = down;
     if (!paused) this.elapsed += dt;
     this.button.style.setProperty('--elapsed', Math.min(1, this.elapsed / this.history.duration).toString());
     return this.skipped && !paused ? null : this.history.sample(this.elapsed);

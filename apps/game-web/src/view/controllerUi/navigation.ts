@@ -1,4 +1,4 @@
-import type { GamepadFamily } from '../../input/controllerGlyphs';
+import { confirmButtonIndex, type GamepadFamily } from '../../input/controllerGlyphs';
 
 export type ControllerNavigationAction =
   | 'up'
@@ -79,8 +79,8 @@ export function resolveControllerNavigationSample(
 ): ControllerNavigationSample {
   const x = readAxis(gamepad, 0);
   const y = readAxis(gamepad, 1);
-  const confirmButton = family === 'nintendo' ? 1 : 0;
-  const backButton = family === 'nintendo' ? 0 : 1;
+  const confirmButton = confirmButtonIndex(family);
+  const backButton = 1 - confirmButton;
   return {
     up: buttonPressed(gamepad, 12) || y <= -axisDeadzone,
     down: buttonPressed(gamepad, 13) || y >= axisDeadzone,

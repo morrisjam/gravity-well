@@ -1,14 +1,10 @@
-import { detectGamepadFamily, formatGamepadButtonLabel } from '../input/controllerGlyphs';
+import { PresentationConfirm } from './controllerUi/presentationConfirm';
 import type { PlayerId } from '../sim/types';
 import type { SceneContext } from './scene';
 import type { AudioSystem } from './audio/system';
 import { PILOT_NAMES } from './matchLines';
 import { MatchSequence, FADE_OUT, sampleId } from './matchSequence';
 import type { createMatchPoses } from './fighter3d/matchPoses';
-
-function confirmDown(): boolean {
-  return Array.from(navigator.getGamepads?.() ?? []).some(pad => pad?.buttons[0]?.pressed);
-}
 
 /** The HUD and two skeletons only live for this shot. Late loads cannot reopen a skipped shot. */
 export class MatchPresentation {
@@ -20,11 +16,10 @@ export class MatchPresentation {
   private waited = 0;
   private disposed = false;
   private skipping = false;
-  private held = confirmDown();
+  private readonly confirm: PresentationConfirm;
   private skipKey = '';
-  private wasPaused = false;
 
-  constructor(readonly sequence: MatchSequence, private readonly audio: AudioSystem, ready: Promise<unknown>) {
+  constructor(readonly sequence: MatchSequence, private readonly audio: AudioSystem, ready: Promise<unknown>, getPad: () => Gamepad | null) {
     const { winner, cast } = sequence;
     const root = this.element;
     root.className = 'gw-cinema';
@@ -52,9 +47,7 @@ export class MatchPresentation {
     const skip = document.createElement('button');
     skip.type = 'button';
     skip.className = 'gw-cinema-skip';
-    const pad = Array.from(navigator.getGamepads?.() ?? []).find(Boolean);
-    const button = pad ? ' / ' + formatGamepadButtonLabel(0, detectGamepadFamily(pad.id)) : '';
-    skip.textContent = 'Enter' + button + '   Skip';
+    this.confirm = new PresentationConfirm(getPad, skip);
     skip.addEventListener('click', () => { this.skipping = true; });
     root.append(this.caption, skip);
     document.body.append(root);
@@ -89,10 +82,8 @@ export class MatchPresentation {
 
   /** Return true once, when the caller should hand control to the next phase. */
   tick(dt: number, paused: boolean, announcerIdle: boolean): boolean {
-    const down = confirmDown();
-    if (!paused && !this.wasPaused && down && !this.held) this.skipping = true;
-    this.wasPaused = paused;
-    this.held = down;
+    if (this.confirm.poll(paused)) this.skipping = true;
+    const down = this.confirm.down;
     this.element.hidden = paused;
     if (paused || this.skipping) {
       this.audio.syncSpeech(null, 0);
