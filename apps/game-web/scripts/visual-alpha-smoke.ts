@@ -1511,11 +1511,11 @@ async function run(): Promise<void> {
         await page.setViewportSize({ width, height });
         await waitForRenderedFrame(page);
         const separated = await page.evaluate(() => {
-          const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-          const left = box('.gw-pilot.p1');
-          const right = box('.gw-pilot.p2');
+          const left = document.querySelector('.gw-pilot.p1')!.getBoundingClientRect();
+          const right = document.querySelector('.gw-pilot.p2')!.getBoundingClientRect();
+          const controls = document.querySelector('.replay-viewer')!.getBoundingClientRect();
           return left.width > 0 && right.width > 0 && left.right < right.left
-            && box('.replay-viewer').bottom < Math.min(left.top, right.top);
+            && controls.bottom < Math.min(left.top, right.top);
         });
         if (!separated) throw new Error(`Replay controls or pilots overlap at ${width}×${height}.`);
       }
