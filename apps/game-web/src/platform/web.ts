@@ -11,6 +11,7 @@ import { createBrowserPlatformLifecycleAdapter } from './lifecycle';
 import { createLazyStorageBackedPersistenceService } from './lazyPersistence';
 import { PLATFORM_PERSISTENCE_KEYS } from './persistenceKeys';
 
+const GUEST_BOOTSTRAP_TIMEOUT_MS = 4_000;
 const GUEST_ACCOUNT_KEY = 'gravity_well.guest_account_id';
 const GUEST_ACCESS_TOKEN_KEY = 'gravity_well.guest_access_token';
 const GUEST_ACCESS_TOKEN_EXPIRES_AT_KEY = 'gravity_well.guest_access_token_expires_at';
@@ -98,6 +99,37 @@ function createGuestAccountId(): string {
   const timestamp = Date.now().toString(36);
   const random = Math.floor(Math.random() * 0xFFFFFF).toString(36);
   return `guest_${timestamp}_${random}`;
+}
+
+interface GuestAccountResponse {
+  id?: string;
+  accessToken?: string;
+  accessTokenExpiresAt?: string;
+}
+
+async function requestGuestAccount(): Promise<GuestAccountResponse | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(null);
+      controller.abort();
+    }, GUEST_BOOTSTRAP_TIMEOUT_MS);
+  });
+  try {
+    // Include body parsing in the deadline. Only the winning result may change storage.
+    const request = fetch(`${profileApiBase}/accounts`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'active' }),
+      signal: controller.signal,
+    }).then((response) => response.ok ? response.json() : null);
+    return await Promise.race([request, deadline]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function isUuid(value: string | null | undefined): boolean {
@@ -218,62 +250,18 @@ export function createWebPlatformServices(): PlatformServices {
     },
   });
   let presenceStatus: string | null = null;
-  let guestAccountPromise: Promise<string> | null = null;
+  let guestRequest: Promise<GuestAccountResponse | null> | null = null;
+  // Reuse a completed bootstrap while the guest slot is unchanged, even if writes were blocked.
+  let resolvedGuest: { stored: string | null; id: string } | null = null;
 
-  async function ensureGuestAccountId(): Promise<string> {
-    const stored = storage.getItem(GUEST_ACCOUNT_KEY);
-    const storedToken = readUsableAccessToken(
-      storage,
-      GUEST_ACCESS_TOKEN_KEY,
-      GUEST_ACCESS_TOKEN_EXPIRES_AT_KEY,
-    );
-    if ((isUuid(stored) && storedToken) || !profileApiBase) {
-      if (stored) {
-        return stored;
-      }
-      const fallback = createGuestAccountId();
-      storage.setItem(GUEST_ACCOUNT_KEY, fallback);
-      return fallback;
-    }
-
-    if (!guestAccountPromise) {
-      guestAccountPromise = (async () => {
-        try {
-          const response = await fetch(`${profileApiBase}/accounts`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'active' }),
-          });
-          if (response.ok) {
-            const payload = await response.json() as {
-              id?: string;
-              accessToken?: string;
-              accessTokenExpiresAt?: string;
-            };
-            if (isUuid(payload.id)) {
-              storage.setItem(GUEST_ACCOUNT_KEY, payload.id);
-              if (payload.accessToken && payload.accessTokenExpiresAt) {
-                writeAccessToken(
-                  storage,
-                  GUEST_ACCESS_TOKEN_KEY,
-                  GUEST_ACCESS_TOKEN_EXPIRES_AT_KEY,
-                  payload.accessToken,
-                  payload.accessTokenExpiresAt,
-                );
-              }
-              return payload.id;
-            }
-          }
-        } catch {
-          // Fallback below keeps web prototype usable when API is unavailable.
-        }
-
-        const fallback = stored || createGuestAccountId();
-        storage.setItem(GUEST_ACCOUNT_KEY, fallback);
-        return fallback;
-      })();
-    }
-    return guestAccountPromise;
+  function retireAdoptedGuest(accountId: string | null): void {
+    if (!accountId) return;
+    if (resolvedGuest?.id === accountId) resolvedGuest = null;
+    if (storage.getItem(GUEST_ACCOUNT_KEY) !== accountId) return;
+    guestRequest = null;
+    storage.removeItem(GUEST_ACCOUNT_KEY);
+    storage.removeItem(GUEST_ACCESS_TOKEN_KEY);
+    storage.removeItem(GUEST_ACCESS_TOKEN_EXPIRES_AT_KEY);
   }
 
   function getAuthenticatedSession(): PlatformAuthSession | null {
@@ -302,6 +290,9 @@ export function createWebPlatformServices(): PlatformServices {
     accessToken: string,
     accessTokenExpiresAt: string,
   ): void {
+    // An older client may still have both slots pointing to the previous account.
+    retireAdoptedGuest(storage.getItem(AUTH_ACCOUNT_KEY));
+    retireAdoptedGuest(accountId);
     storage.setItem(AUTH_ACCOUNT_KEY, accountId);
     writeAccessToken(
       storage,
@@ -318,6 +309,8 @@ export function createWebPlatformServices(): PlatformServices {
   }
 
   function clearAuthenticatedSession(): void {
+    // Older clients could persist the same ID in both slots until sign-out or expiry.
+    retireAdoptedGuest(storage.getItem(AUTH_ACCOUNT_KEY));
     storage.removeItem(AUTH_ACCOUNT_KEY);
     storage.removeItem(AUTH_DISPLAY_NAME_KEY);
     storage.removeItem(AUTH_ACCESS_TOKEN_KEY);
@@ -362,17 +355,43 @@ export function createWebPlatformServices(): PlatformServices {
     return headers;
   }
 
+  function guestSession(accountId: string): PlatformAuthSession {
+    return { accountId, displayName: 'Guest', isAuthenticated: false };
+  }
+
   async function resolveSession(): Promise<PlatformAuthSession> {
     const authenticated = getAuthenticatedSession();
-    if (authenticated) {
-      return authenticated;
+    if (authenticated) return authenticated;
+
+    const stored = storage.getItem(GUEST_ACCOUNT_KEY);
+    const storedToken = readUsableAccessToken(storage, GUEST_ACCESS_TOKEN_KEY, GUEST_ACCESS_TOKEN_EXPIRES_AT_KEY);
+    if (isUuid(stored) && storedToken) return guestSession(stored);
+    if (resolvedGuest?.stored === stored) return guestSession(resolvedGuest.id);
+
+    let payload: GuestAccountResponse | null = null;
+    if (profileApiBase) {
+      guestRequest ??= requestGuestAccount();
+      const pending = guestRequest;
+      payload = await pending;
+      // A concurrent caller may have completed this request or retired the guest during sign-in.
+      if (guestRequest !== pending) return resolveSession();
+      guestRequest = null;
+      if (storage.getItem(GUEST_ACCOUNT_KEY) !== stored || getAuthenticatedSession()) return resolveSession();
     }
-    const accountId = await ensureGuestAccountId();
-    return {
-      accountId,
-      displayName: 'Guest',
-      isAuthenticated: false,
-    };
+
+    const id = isUuid(payload?.id) ? payload.id : stored || createGuestAccountId();
+    if (stored !== id) storage.setItem(GUEST_ACCOUNT_KEY, id);
+    if (payload?.id === id && payload.accessToken && payload.accessTokenExpiresAt) {
+      writeAccessToken(
+        storage,
+        GUEST_ACCESS_TOKEN_KEY,
+        GUEST_ACCESS_TOKEN_EXPIRES_AT_KEY,
+        payload.accessToken,
+        payload.accessTokenExpiresAt,
+      );
+    }
+    resolvedGuest = { stored: storage.getItem(GUEST_ACCOUNT_KEY), id };
+    return guestSession(id);
   }
 
   return {
@@ -502,12 +521,7 @@ export function createWebPlatformServices(): PlatformServices {
       },
       async signOut() {
         clearAuthenticatedSession();
-        const accountId = await ensureGuestAccountId();
-        return {
-          accountId,
-          displayName: 'Guest',
-          isAuthenticated: false,
-        };
+        return resolveSession();
       },
     },
     presence: {
