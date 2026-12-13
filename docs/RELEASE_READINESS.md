@@ -4,6 +4,8 @@
 
 **Keep the five-fighter web build as the first playtest.** The release work leaves the combat simulation, tuning and camera unchanged. The public configuration still disables matchmaking and ranked play. This pass makes no hosting, account-service or platform changes outside the checkout.
 
+**Approved for the next playtest.** Keep all five voiced Arcade endings and the private offline Windows build at `7cc461e`. [Lacuna and Tripline](../production/SIXTH_FIGHTER_CANDIDATES.md) are the approved direction for fighter six. Her prototype stays separate while the team tests the timing and develops her own rig.
+
 ## What to play
 
 1. Open **Local**. Pick a portrait, switch to P2 and pick the same fighter. Check both markers and colours. Switch to Arcade and confirm the opponent follows the ladder. Switch back and check the previous selection.
@@ -51,4 +53,4 @@ Chrome also logged WebGL context loss during the multi-page checks. One run logg
 1. **Web playtest.** Keep balance changes separate. Log matchups, difficulty and replay frame numbers. Prioritise reproducible readability, recovery or data-loss issues before tuning.
 2. **Windows installation.** The [private Windows x64 prototype](../apps/steam-shell/README.md#private-windows-x64-playtest) launches offline from a portable zip. A fresh Windows profile reached the first Arcade fight with all five fighters available. Changing the music level survived a process restart. The checks used hidden windows, muted audio and software rendering. Follow the [Steam plan](STEAM_RELEASE_PLAN.md) for a signed installation, hardware playtest, updates, entitlement and account isolation.
 3. **Hardware feasibility.** Use the [console plan](CONSOLE_RELEASE_PLAN.md) and the recorded match for an offline Series S proof. Check controller ownership, rendering budget, save ownership, packaging and suspend before promising platforms.
-4. **Future roster.** Try [Lacuna's playable Tripline rehearsal](../apps/game-web/src/dev/tripline/README.md) on the development server. Keep the borrowed Vigil rig and the movement probe out of production. Test follow-up timing against a human who can parry, and compare the [two concepts](../production/SIXTH_FIGHTER_CANDIDATES.md) before committing to a sixth fighter.
+4. **Lacuna.** In the [Tripline rehearsal](../apps/game-web/src/dev/tripline/README.md), compare the catch and brake drills, then play local versus. Check whether both players can read the line over the bright centre and whether a defender can parry the follow-up. Keep the borrowed Vigil rig and the movement probe out of production.

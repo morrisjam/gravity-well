@@ -1,8 +1,8 @@
-# Fighter six · Who owns the chase?
+# Fighter six · Lacuna
 
-**13 December 2026 · Proposal for James.** Names, story beats and test values are provisional. Keep the five-fighter release intact.
+**Approved direction · 13 December 2026.** Lacuna is the sixth fighter in development. Her story turns on the nineteen missing seconds, and Tripline is her signature move. The Envoy remains an alternate concept. The first release candidate keeps its five fighters.
 
-**Play Lacuna first.** She can make the Hollow cut boost just before contact. If she predicts the brake, she can meet it with a launch. Mistime that launch and the Hollow can coast through and parry. [Playtest instructions](../apps/game-web/src/dev/tripline/README.md)
+**The timing decision.** Lacuna can make the Hollow cut boost just before contact. If she predicts the brake, she can meet it with a launch. Mistime that launch and the Hollow can coast through and parry. [Playtest instructions](../apps/game-web/src/dev/tripline/README.md)
 
 | Candidate | What the player does | What the opponent reads | Main risk |
 |---|---|---|---|
@@ -32,6 +32,8 @@ Two blunt measuring arms rise from the mech’s shoulders like an open pair of c
 > **The Hollow** — “…where you should be.”
 
 ### Tripline · first playable test
+
+Keep the defender's ability to attack and parry after a catch. Fuel cost, distances and frame counts below are playtest values. In the first drill the opponent deliberately gives Lacuna room to practise a launch. Use local versus to judge the timing against a player who can fight back.
 
 1. **Plant.** Tap Special (P1 R, Xbox X, PlayStation Square). Spend 8 fuel. Fix a 16-unit line across the approach, centred 12 units toward the opponent. A hit during the 10-frame windup cancels it.
 2. **Arm.** Two dark brackets appear immediately. After deployment they close for 18 frames, then a white bar lights with a double click. At 60 Hz this gives almost half a second’s warning. Allow 90 live frames, 16 recovery frames and a 150-frame cooldown from deployment. One line per pilot.
