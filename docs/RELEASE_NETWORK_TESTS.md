@@ -1,12 +1,27 @@
 # Gravity Well network checks · 13 December 2026
 
-## Ranked matches through the game at `753dc0e`
+## Ranked matches in two browsers
 
 The [previous CI run](https://github.com/morrisjam/gravity-well/actions/runs/49131871306/job/151136597765) failed while replacing a direct WebRTC connection. Both clients reached transport generation 2. The API received the first replacement signal 7.75 seconds after the first disconnect and the other client's first signal after 17.86 seconds. The first HTTP 409 followed at 21.53 seconds, past the 20-second reconnect window. This sequence is consistent with a slow setup. The logs do not establish the cause of the delay.
 
-The [ranked browser test](../apps/game-web/scripts/ranked-root-browser-smoke.ts) keeps two separate Chromium processes and a 1280 × 720 CSS viewport. It renders at quarter scale to reduce the work on software graphics. The [visual test](../apps/game-web/scripts/visual-alpha-smoke.ts) still runs at full scale. Neither the production renderer nor the deadlines, simulation rate, recovery checks or settlement assertions changed.
+The [quarter-scale run](https://github.com/morrisjam/gravity-well/actions/runs/49165236940/job/151243119011) got further. Both browsers reached the reconnect endpoint, 19.51 and 20.07 seconds after the first disconnect. The second request missed the 20-second grace period and the match resolved as a forfeit.
 
-On Homebox we ran an instrumented web build against an isolated loopback API and an empty PostgreSQL 16 database. With the browsers sharing a four-core CPU quota, the API received both reconnects within 10.92 seconds on the direct path and 13.00 seconds through a forced local coturn relay. Both timings start at the first disconnect. The relay match settled after 4,756 frames. Both participants read back the result and the persisted replay. These are individual runs with different match seeds. Real networks and suspend recovery still need testing.
+The [next run](https://github.com/morrisjam/gravity-well/actions/runs/49166070080/job/151245786907) passed both paths with the same rendering settings. The direct and forced-relay steps took 164 and 145 seconds for 3,708 and 2,988 frames respectively. On a local two-core quota, one relay test also timed out during initial connection setup while both browsers were drawing the arena.
+
+The [ranked browser test](../apps/game-web/scripts/ranked-root-browser-smoke.ts) runs two separate Chromium processes at a 1280 × 720 CSS viewport and quarter pixel density. During connection setup and accelerated play, the [game loop](../apps/game-web/src/main.ts) draws the arena on the first eligible tick and every 30 ticks thereafter. It holds the last arena image while recovery pauses the simulation. The HUD, input, networking, rollback and simulation keep their existing schedules. The 8× rate, connection deadlines, 180-second settlement limit, proof checks and replay checks are unchanged.
+
+Sampling requires the instrumented build with `VITE_LOCAL_RANKED_ROOT_SMOKE=true` and a loopback root URL with `rankedRootSmoke=1`. The [visual test](../apps/game-web/scripts/visual-alpha-smoke.ts) uses normal rendering. A same-ID comparison of ordinary production builds before and after the change found identical output files.
+
+On Homebox, two Chromium processes shared a two-core CPU quota against an isolated API, PostgreSQL 16 and local coturn. Times start at the first disconnect and include both clients. Both runs verified the persisted replay and accepted result with zero late or conflicting inputs.
+
+| Route | Both reconnect requests received | Final report ready | Verified frames |
+| --- | ---: | ---: | ---: |
+| Direct | 0.55 s | 44.54 s | 2,914 |
+| Forced relay | 0.73 s | 46.74 s | 3,680 |
+
+**Still to playtest** — Check recovery at full rendering load on a slow device against a second machine. Watch the arena, HUD and controls as the connection returns. The ranked test verifies the protocol and the saved result. Its failure screenshot may show a held arena image behind a current HUD. The visual test does not exercise an online reconnect.
+
+The earlier quarter-scale tests on Homebox used the `753dc0e` game with an isolated loopback API and PostgreSQL 16. With both browsers sharing a four-core CPU quota, the API received both reconnects within 10.92 seconds on the direct path and 13.00 seconds through a forced local coturn relay. Both timings start at the first disconnect. The relay match settled after 4,756 frames. Both participants read back the result and the persisted replay. These are individual runs with different match seeds. Real networks and suspend recovery still need testing.
 
 To investigate another failure, compare the API timestamps for both disconnects, transport attempts, ICE requests, signals and reconnects. The browser log timestamps messages and records the reason code on a signaling conflict. It takes a copy of the console log before capturing failure screenshots, so screenshot-related WebGL warnings cannot be mistaken for earlier stalls.
 

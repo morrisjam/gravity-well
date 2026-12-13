@@ -496,6 +496,8 @@ const localRankedRootSmokeConfig = resolveLocalRankedRootSmokeConfig({
   buildEnabled: (import.meta.env.VITE_LOCAL_RANKED_ROOT_SMOKE ?? 'false').toLowerCase() === 'true',
   url: window.location.href,
 });
+const RANKED_SMOKE_DRAW_INTERVAL_TICKS = 30;
+let rankedSmokeDrawTick = 0;
 let localRankedSmokeInputDriverModule: typeof import('./dev/localRankedSmokeInputDriver') | null = null;
 let localRankedSmokeTransportModule: typeof import('./dev/localRankedSmokeTransport') | null = null;
 let localRankedRecoverySmokeModule: typeof import('./dev/localRankedRecoverySmoke') | null = null;
@@ -7371,7 +7373,16 @@ function tick(nowMs: number): void {
     shownSnapshot = replayShot ?? (finishShown
       ? roundFinishSnapshot(snapshot, roundFinish!.elapsed, roundFinish!.winner)
       : roundIntroHolding ? roundIntroSnapshot(snapshot, roundIntroElapsed) : snapshot);
-    renderFrame(sceneContext, shownSnapshot);
+    // The two loopback browsers contend for CPU with software WebGL. Sample
+    // connection setup and accelerated play, holding the image during recovery.
+    // Keep input, simulation, signaling and the HUD on their normal schedules.
+    const sampleRankedDraws = import.meta.env.VITE_LOCAL_RANKED_ROOT_SMOKE === 'true'
+      && localRankedRootSmokeConfig.enabled
+      && (appPhase === 'online_bootstrap' || (onlineMatchContext && appPhase === 'playing'));
+    if (!sampleRankedDraws
+      || (!onlineSimulationPaused && rankedSmokeDrawTick++ % RANKED_SMOKE_DRAW_INTERVAL_TICKS === 0)) {
+      renderFrame(sceneContext, shownSnapshot);
+    }
   }
   const musicPlays = appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over';
   if (!musicPlays) {
