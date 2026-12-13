@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Arcade endings rehearsal</title>
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    body { display: grid; place-content: center; padding: 5vw; overflow: auto; }
+    h1 { font: 700 20px Syncopate, sans-serif; }
+    button, label { margin: .3rem; padding: .6rem; font-size: 18px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Arcade endings rehearsal</h1>
+    <nav></nav>
+    <p><label><input type="checkbox"> Reduced motion</label></p>
+    <output></output>
+  </main>
+  <script type="module">
+    // Dev-only Vite page. No game boot, storage, profile or matchmaking.
+    import { playArcadeFinale } from './src/view/arcadeFinale';
+    import { stories } from './src/view/arcadeStories';
+    import { PILOT_NAMES } from './src/view/matchLines';
+    const output = document.querySelector('output');
+    for (const id of Object.keys(stories)) {
+      const button = document.createElement('button');
+      button.textContent = PILOT_NAMES[id];
+      button.onclick = async () => {
+        document.documentElement.dataset.reducedMotion = String(document.querySelector('input').checked);
+        output.textContent = '';
+        await playArcadeFinale(id, () => true, { masterVolume: .7, voiceVolume: 1, sfxVolume: .8 });
+        output.textContent = PILOT_NAMES[id] + ' finished';
+      };
+      document.querySelector('nav').append(button);
+    }
+  </script>
+</body>
+</html>

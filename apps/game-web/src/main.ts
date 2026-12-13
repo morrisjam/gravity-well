@@ -6440,18 +6440,37 @@ function restartArcadeStageFromLoss(action: ArcadeLossAction): void {
   void platform.presence.setStatus('playing');
 }
 
-function showArcadeCompletionSummary(): void {
-  if (!arcadeRun) {
+async function showArcadeCompletionSummary(): Promise<void> {
+  const run = arcadeRun;
+  if (!run) {
     return;
   }
-  const stagesCleared = arcadeRun.records.filter((record) => record.result === 'clear').length;
-  const durationSeconds = Math.max(0, (Date.now() - arcadeRun.startedAtMs) / 1000);
+  const stagesCleared = run.records.filter((record) => record.result === 'clear').length;
+  const durationSeconds = Math.max(0, (Date.now() - run.startedAtMs) / 1000);
+  const ending = state.players.P1.characterId;
+  const current = () => arcadeRun === run && appPhase === 'match_over';
+  // Only the presentation can fail here. The run is already recorded and its clock stopped.
+  let timeout: number;
+  try {
+    const scene = await Promise.race([
+      import('./view/arcadeFinale'),
+      new Promise<null>(resolve => { timeout = window.setTimeout(() => resolve(null), 1800); }),
+    ]);
+    if (scene && current()) {
+      await scene.playArcadeFinale(ending, current, audioSettings, getDynamicRangeMixMultipliers(audioSettings.dynamicRangeMode));
+    }
+  } catch {
+    // A missing chunk or unsupported browser still gets the illustrated ending and stats.
+  } finally {
+    window.clearTimeout(timeout);
+  }
+  if (!current()) return;
   startMenu.showMatchOverScreen({
     title: 'Arcade Complete',
-    ending: state.players.P1.characterId,
+    ending,
     subtitle: [
-      `${stagesCleared}/${arcadeRun.stages.length} stages cleared   ·   ${formatArcadeDuration(durationSeconds)}`,
-      `Continues used  ${arcadeRun.continuesUsed}   ·   Retries used  ${arcadeRun.retriesUsed}`,
+      `${stagesCleared}/${run.stages.length} stages cleared   ·   ${formatArcadeDuration(durationSeconds)}`,
+      `Continues used  ${run.continuesUsed}   ·   Retries used  ${run.retriesUsed}`,
     ].join('\n'),
     primaryLabel: 'Run Again',
     secondaryLabel: 'Return to Home',
@@ -6621,7 +6640,7 @@ function commitRoundWin(winner: PlayerId, announced = false): void {
         if (matchWinCallout && audioSettings.subtitlesEnabled) {
           hud.showVoiceSubtitle(matchWinCallout.text);
         }
-        showArcadeCompletionSummary();
+        void showArcadeCompletionSummary();
         return;
       }
       if (resolution.type === 'stage_loss') {

@@ -1,6 +1,6 @@
 import { CHARACTER_BY_ID, type CharacterId } from '../sim/characters';
 
-const endings = {
+export const endings = {
   vanguard: {
     title: 'The night watch', ink: '#a0d9ff', portrait: 'focused',
     text: 'Two taps on the hull. The old signal for a change of watch. Vigil takes his hand off the lance and taps twice in reply.',
@@ -31,7 +31,7 @@ export function arcadeEnding(id: CharacterId): HTMLElement | null {
   panel.style.setProperty('--ink', story.ink);
   const painting = document.createElement('img');
   painting.alt = '';
-  painting.src = `/assets/pilots/${id}/${story.portrait}.jpg`;
+  painting.src = `./assets/pilots/${id}/${story.portrait}.jpg`;
   const copy = document.createElement('div');
   const name = document.createElement('small');
   name.textContent = CHARACTER_BY_ID[id].displayName;
