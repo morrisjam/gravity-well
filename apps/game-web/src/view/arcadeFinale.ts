@@ -1,4 +1,4 @@
-import { detectGamepadFamily, formatGamepadButtonLabel } from '../input/controllerGlyphs';
+import { pilotGamepad, PresentationConfirm } from './controllerUi/presentationConfirm';
 import { endings } from './arcadeEnding';
 import { stories, type Beat, type Winner } from './arcadeStories';
 import { makeTableau } from './arcadeTableaux';
@@ -9,21 +9,6 @@ interface Levels {
   masterVolume: number;
   voiceVolume: number;
   sfxVolume: number;
-}
-
-function pads() {
-  try {
-    return Array.from(navigator.getGamepads?.() ?? []);
-  } catch {
-    return [];
-  }
-}
-
-function skipDown() {
-  return pads().some(pad => [0, 1, 9, 16].some(index => {
-    const button = pad?.buttons[index];
-    return button && (button.pressed || button.value > .35);
-  }));
 }
 
 // Keep short, scene-local samples stoppable, including a pending play() on slow storage.
@@ -57,6 +42,7 @@ export async function playArcadeFinale(
   current: () => boolean,
   levels: Levels,
   mix = { master: 1, sfx: 1, voice: 1 },
+  readPilot = () => pilotGamepad(navigator.getGamepads?.() ?? []),
 ): Promise<void> {
   if (!Object.prototype.hasOwnProperty.call(stories, winner) || !current()) return;
   const id = winner as Winner;
@@ -75,9 +61,7 @@ export async function playArcadeFinale(
     <footer role="status" aria-atomic="true"><strong></strong><div></div></footer>`;
   root.querySelector('span')!.textContent = ending.title;
   const button = root.querySelector('button')!;
-  const pad = pads().find(Boolean);
-  const key = pad ? formatGamepadButtonLabel(0, detectGamepadFamily(pad.id)) : 'Enter';
-  button.textContent = key + '  /  Skip';
+  const confirm = new PresentationConfirm(readPilot, button);
   const frame = root.querySelector<HTMLElement>('.arc-frame')!;
   frame.style.backgroundImage = `url("./assets/stages/backgrounds/${story.sky}-v1.svg")`;
   const draw = makeTableau(root.querySelector<HTMLElement>('.arc-stage')!, id);
@@ -95,7 +79,6 @@ export async function playArcadeFinale(
   let beat: Beat | undefined;
   let elapsed = 0;
   let last = performance.now();
-  let held = skipDown();
   let done = false;
   const keys = new Set<string>();
   const skip = () => {
@@ -113,6 +96,7 @@ export async function playArcadeFinale(
   const blur = () => keys.clear();
   const visibility = () => {
     last = performance.now();
+    confirm.poll(true);
     if (document.hidden) sound.stop();
   };
 
@@ -145,11 +129,9 @@ export async function playArcadeFinale(
     window.addEventListener('blur', blur);
     document.addEventListener('visibilitychange', visibility);
     while (current() && root.open) {
-      const down = skipDown();
-      if (down && !held) skip();
-      held = down;
+      if (confirm.poll(document.hidden)) skip();
       // A press must be released before the menu starts sampling Run Again.
-      if (done && !down && !keys.size) break;
+      if (done && !confirm.down && !keys.size) break;
       if (!done && !document.hidden) render();
       const now = await new Promise<number>(resolve => requestAnimationFrame(resolve));
       if (!document.hidden) elapsed += Math.max(0, Math.min(.1, (now - last) / 1000));

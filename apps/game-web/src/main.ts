@@ -6457,7 +6457,9 @@ async function showArcadeCompletionSummary(): Promise<void> {
       new Promise<null>(resolve => { timeout = window.setTimeout(() => resolve(null), 1800); }),
     ]);
     if (scene && current()) {
-      await scene.playArcadeFinale(ending, current, audioSettings, getDynamicRangeMixMultipliers(audioSettings.dynamicRangeMode));
+      await scene.playArcadeFinale(
+        ending, current, audioSettings, getDynamicRangeMixMultipliers(audioSettings.dynamicRangeMode), getPilotGamepad,
+      );
     }
   } catch {
     // A missing chunk or unsupported browser still gets the illustrated ending and stats.

@@ -26,6 +26,14 @@ test('only the assigned pilot can skip, including when their pad is not the firs
   expect(pilotGamepad([null, pads[2]])).toBe(pads[2]);
 });
 
+test('blocked controller access leaves the keyboard prompt usable', () => {
+  const label = { textContent: '' };
+  const input = new PresentationConfirm(() => { throw new DOMException('Permission denied', 'SecurityError'); }, label);
+  expect(input.poll(false)).toBe(false);
+  expect(input.down).toBe(false);
+  expect(label.textContent).toBe('Enter   Skip');
+});
+
 test('opening, unpausing and reconnecting with confirm held all require a fresh press', () => {
   let active: Gamepad | null = pad(1, 'Xbox', 0);
   const label = { textContent: '' };

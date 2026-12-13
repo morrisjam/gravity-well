@@ -24,7 +24,13 @@ export class PresentationConfirm {
   }
 
   poll(paused: boolean): boolean {
-    const pad = this.read();
+    let pad: Gamepad | null;
+    try {
+      pad = this.read();
+    } catch {
+      // A browser can expose getGamepads but deny access to the current document.
+      pad = null;
+    }
     const same = pad?.index === this.index && pad?.id === this.id;
     if (!same) {
       this.index = pad?.index;
