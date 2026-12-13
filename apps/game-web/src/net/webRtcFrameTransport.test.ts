@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { PlayerFrameInput } from '../sim/types';
-import { OnlineFrameProtocolError, type OnlineFrameSubmission } from './onlineInputPump';
+import { OnlineFrameProtocolError, OnlineInputPump, type OnlineFrameSubmission } from './onlineInputPump';
 import {
   WEB_RTC_FRAME_PROTOCOL_VERSION,
   WebRtcFrameAckTimeoutError,
@@ -590,6 +590,48 @@ describe('WebRtcFrameTransport', () => {
       frame: 1,
       input: input(0.5),
     })]);
+  });
+
+  test('retries a received batch beside fresh input without applying it twice after ACK loss', async () => {
+    const { alice, bob, aliceChannel, bobChannel } = transportPair({
+      alice: { recoverOnChannelFailure: true },
+      bob: { recoverOnChannelFailure: true },
+    });
+    const sender = new OnlineInputPump({ transport: alice, remoteAccountId: BOB_ACCOUNT });
+    const receiver = new OnlineInputPump({ transport: bob, remoteAccountId: ALICE_ACCOUNT });
+    sender.enqueueLocalInput(0, input(0.25));
+    const interrupted = sender.flushOutgoing();
+    aliceChannel.deliverNext();
+    expect(await receiver.pollIncoming()).toBe(1);
+    expect(receiver.getPendingRemoteInputs().get(0)).toEqual(input(0.25));
+    receiver.getPendingRemoteInputs().delete(0);
+
+    // Disconnect with the ACK queued on the old channel.
+    aliceChannel.close();
+    await expect(interrupted).rejects.toBeInstanceOf(WebRtcFrameTransportClosedError);
+    const [nextAlice, nextBob] = linkedChannels();
+    alice.replaceChannel(nextAlice);
+    bob.replaceChannel(nextBob);
+    sender.resumeAfterTransportRecovery();
+    receiver.resumeAfterTransportRecovery();
+    sender.enqueueLocalInput(1, input(-0.5));
+    const retry = sender.flushOutgoing();
+    bobChannel.deliverNext();
+    expect(sender.getOutboundFrameCount()).toBe(2);
+    nextAlice.deliverNext();
+    nextBob.deliverNext();
+
+    expect(await retry).toBe(2);
+    expect(sender.getDiagnostics()).toMatchObject({
+      uploadFailures: 1, uploadRetries: 1, outboundFrames: 0,
+    });
+    expect(await receiver.pollIncoming()).toBe(1);
+    expect(receiver.getPendingRemoteInputs()).toEqual(new Map([[1, input(-0.5)]]));
+    expect(receiver.getDiagnostics()).toMatchObject({
+      contiguousRemoteFrame: 1, duplicateRemoteFrames: 0,
+    });
+    alice.close();
+    bob.close();
   });
 
   test('replacement channels require fresh peer confirmation without losing received input', async () => {

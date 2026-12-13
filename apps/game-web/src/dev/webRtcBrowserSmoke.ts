@@ -4,7 +4,8 @@ import {
   type OnlineSessionLifecycleError,
   type OnlineSessionLifecycleEvent,
 } from '../net/onlineSessionLifecycle';
-import { WebRtcFrameTransport } from '../net/webRtcFrameTransport';
+import { OnlineInputPump } from '../net/onlineInputPump';
+import { WebRtcFrameTransport, WebRtcFrameTransportClosedError } from '../net/webRtcFrameTransport';
 import {
   exchangeWebRtcRecoveryCheckpoint,
   type WebRtcRecoveryCheckpoint,
@@ -103,6 +104,7 @@ interface SmokeTransportRecoveryReport {
   recoveredAttemptId: string;
   connectionPaths: [string, string];
   checkpointChecksum: number;
+  lostAckRetries: number;
   acknowledgedFrames: number[];
   receivedFrameAccounts: Array<string | undefined>;
   peerConfirmations: number[];
@@ -263,18 +265,16 @@ async function runTransportRecoveryDrill(options: {
   iceConfig1: SmokeIceConfig;
   iceConfig2: SmokeIceConfig;
   forceRelay: boolean;
-  peer1: ConnectedWebRtcSession;
-  peer2: ConnectedWebRtcSession;
   frameTransport1: WebRtcFrameTransport;
   frameTransport2: WebRtcFrameTransport;
+  interruptedSender: OnlineInputPump;
   checkpointChecksum: number;
 }): Promise<{
   peer1: ConnectedWebRtcSession;
   peer2: ConnectedWebRtcSession;
   report: SmokeTransportRecoveryReport;
 }> {
-  options.peer1.close();
-  options.peer2.close();
+  const sender = options.interruptedSender;
   await new Promise((resolve) => setTimeout(resolve, 50));
   if (!options.frameTransport1.isRecovering() || !options.frameTransport2.isRecovering()) {
     throw new Error('Closed DataChannels did not enter recoverable transport state on both peers.');
@@ -416,12 +416,19 @@ async function runTransportRecoveryDrill(options: {
     options.frameTransport1.replaceChannel(peer1.channel);
     options.frameTransport2.replaceChannel(peer2.channel);
 
-    const acknowledgements = await Promise.all([
-      options.frameTransport1.submitFrames([{
-        epoch: 1,
-        frame: 120,
-        input: createFrameInput(0.25, false),
-      }]),
+    const retained = await options.frameTransport2.pollFrames(1, 119);
+    if (
+      retained.peerConfirmedThrough !== -1
+      || retained.frames.length !== 1
+      || retained.frames[0].frame !== 120
+      || retained.frames[0].accountId !== options.account1.id
+      || retained.frames[0].input.moveX !== 0.25
+    ) {
+      throw new Error('Replacement channel lost the unacknowledged frame or reused stale confirmation.');
+    }
+    sender.resumeAfterTransportRecovery();
+    const [retried, fresh] = await Promise.all([
+      sender.flushOutgoing(),
       options.frameTransport2.submitFrames([{
         epoch: 1,
         frame: 120,
@@ -432,6 +439,15 @@ async function runTransportRecoveryDrill(options: {
       options.frameTransport1.pollFrames(1, 119),
       options.frameTransport2.pollFrames(1, 119),
     ]);
+    const { uploadRetries, outboundFrames } = sender.getDiagnostics();
+    if (
+      retried !== 1 || uploadRetries !== 1 || outboundFrames !== 0
+      || receivedBy2.frames.length !== 1
+      || receivedBy2.frames[0].frame !== 120
+      || receivedBy2.frames[0].receivedAt !== retained.frames[0].receivedAt
+    ) {
+      throw new Error('Lost ACK retry did not drain exactly once with the original receipt.');
+    }
     await Promise.all([
       options.frameTransport1.confirmFrames(1, 120),
       options.frameTransport2.confirmFrames(1, 120),
@@ -442,8 +458,11 @@ async function runTransportRecoveryDrill(options: {
       options.frameTransport2.pollFrames(1, 120),
     ]);
     if (
-      receivedBy1.frames[0]?.accountId !== options.account2.id
-      || receivedBy2.frames[0]?.accountId !== options.account1.id
+      receivedBy1.frames.length !== 1
+      || receivedBy1.frames[0].frame !== 120
+      || receivedBy1.frames[0].input.moveX !== -0.25
+      || receivedBy1.frames[0].accountId !== options.account2.id
+      || receivedBy2.frames[0].accountId !== options.account1.id
       || confirmedBy1.peerConfirmedThrough !== 120
       || confirmedBy2.peerConfirmedThrough !== 120
     ) {
@@ -462,7 +481,8 @@ async function runTransportRecoveryDrill(options: {
         recoveredAttemptId: advancedSession.transportAttempt.attemptId,
         connectionPaths: [peer1.connectionPath, peer2.connectionPath],
         checkpointChecksum: options.checkpointChecksum,
-        acknowledgedFrames: acknowledgements.map((entry) => entry.acceptedFrames),
+        lostAckRetries: uploadRetries,
+        acknowledgedFrames: [retried, fresh.acceptedFrames],
         receivedFrameAccounts: [
           receivedBy1.frames[0]?.accountId,
           receivedBy2.frames[0]?.accountId,
@@ -788,6 +808,18 @@ async function runSmoke(baseUrl: string, forceRelay: boolean): Promise<Record<st
   let activePeer1 = peer1;
   let activePeer2 = peer2;
 
+  // Register before the transport so it cannot consume the interrupted ACK.
+  let interruptNextAck = false;
+  let droppedAck = false;
+  const interruptAck = (event: MessageEvent<string>): void => {
+    if (interruptNextAck && JSON.parse(event.data).type === 'frame-ack') {
+      event.stopImmediatePropagation();
+      droppedAck = true;
+      peer1.close();
+      peer2.close();
+    }
+  };
+  peer1.channel.addEventListener('message', interruptAck);
   const frameTransport1 = new WebRtcFrameTransport({
     channel: peer1.channel,
     localAccountId: account1.id,
@@ -850,7 +882,28 @@ async function runSmoke(baseUrl: string, forceRelay: boolean): Promise<Record<st
       loadout: loadoutBySide,
       settleTransport: () => new Promise((resolve) => setTimeout(resolve, 10)),
     });
+    // All earlier batches have drained. Lose the ACK after peer 2 stores 120,
+    // leaving the sender one frame beyond the agreed prefix at 119.
+    const interruptedSender = new OnlineInputPump({
+      epoch: 1,
+      remoteAccountId: account2.id,
+      transport: frameTransport1,
+    });
+    interruptedSender.enqueueLocalInput(120, createFrameInput(0.25, false));
+    interruptNextAck = true;
+    try {
+      await interruptedSender.flushOutgoing();
+      throw new Error('Interrupted frame unexpectedly acknowledged.');
+    } catch (error) {
+      if (!droppedAck || !(error instanceof WebRtcFrameTransportClosedError)) {
+        throw error;
+      }
+    }
+    if (interruptedSender.getOutboundFrameCount() !== 1) {
+      throw new Error('Interrupted frame was not retained for retry.');
+    }
     const recovery = await runTransportRecoveryDrill({
+      interruptedSender,
       baseUrl,
       account1,
       account2,
@@ -859,8 +912,6 @@ async function runSmoke(baseUrl: string, forceRelay: boolean): Promise<Record<st
       iceConfig1,
       iceConfig2,
       forceRelay,
-      peer1,
-      peer2,
       frameTransport1,
       frameTransport2,
       checkpointChecksum: rollback.canonicalChecksum,
@@ -932,6 +983,7 @@ async function runSmoke(baseUrl: string, forceRelay: boolean): Promise<Record<st
       lifecycle,
     };
   } finally {
+    peer1.channel.removeEventListener('message', interruptAck);
     lifecycle1.clear();
     lifecycle2.clear();
     frameTransport1.close();

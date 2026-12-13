@@ -1,0 +1,50 @@
+# Gravity Well network checks · 13 December 2026
+
+These are local diagnostics for gameplay and API sources at `52be9ade9653012205677ba5c3a01677422f7e95` plus the recovery test changes here. The desktop runner used that base SHA for both tickets. It built only the smoke pages, so the result does not attest a release bundle.
+
+## What changed
+
+The previous browser drill closed a fully drained channel. The new drill interrupts the forward path after one peer has stored epoch 1 frame 120 but before the sender's input pump can retire it. A smoke-page listener suppresses the application ACK and closes both real peers. The drill requires a closed-transport error and one queued frame. An ordinary ACK or a timeout fails the drill.
+
+After authenticated reconnect and checkpoint agreement through 119, the replacement transport must expose the original receipt with no stale peer confirmation. The pump retries once while the opposite peer sends a fresh input. The receiver must still have one frame 120 with the original receipt timestamp, the upload queue must drain, and both sides must confirm 120. The runner requires `recovery.lostAckRetries === 1`. A linked-channel Vitest also consumes the first input before the cut, delivers the obsolete ACK after replacement and batches the retry with a new input. Only the new input may reach the pending map.
+
+## Repeat locally
+
+From `apps/game-web` with workspace dependencies installed, run the focused checks sequentially.
+
+```sh
+nice -n 15 ../../node_modules/.bin/vitest run --maxWorkers=1 --no-file-parallelism --no-cache --configLoader runner src/net/webRtcFrameTransport.test.ts src/net/webRtcRecoveryCheckpoint.test.ts src/dev/webRtcRollbackScenario.test.ts src/net/rollbackNetworkSoak.test.ts
+nice -n 15 ../../node_modules/.bin/tsx scripts/rollback-network-soak.ts
+```
+
+For Chrome, follow the [local browser setup](WEBRTC_TRANSPORT.md#local-browser-smoke) with an empty migrated loopback PostgreSQL database, disposable keys, guest matchmaking, and separate unused loopback ports. Set the API release SHA and allowed build to the same full SHA as both runner variables. Use empty STUN URLs and a dummy loopback TURN URL with a disposable shared secret so the API issues temporary credentials and the direct harness removes all TURN URLs. Leave forced relay off. Serve the updated smoke pages and run from the repo root with the local origins and SHA substituted.
+
+```sh
+WEBRTC_SMOKE_URL="$WEB_ORIGIN/webrtc-smoke.html" \
+WEBRTC_BROWSER_SMOKE_API_BASE_URL="$API_ORIGIN" \
+WEBRTC_BROWSER_SMOKE_BUILD_VERSION="$SHA" \
+WEBRTC_BROWSER_SMOKE_EXPECT_RELEASE_SHA="$SHA" \
+npm run webrtc:browser-soak -- --duration-seconds 60 --output build-artifacts/direct-60s.json
+```
+
+Stop the temporary services and remove the disposable database and profiles after saving sanitized diagnostics.
+
+## Results
+
+- All 40 tests in four focused files passed. TypeScript reported no diagnostics for the three changed TypeScript entry points and their imports.
+- The default `local-alpha-adverse-v1` simulation ran 3,600 frames with seed 20260713, six frames of one-way base latency, four frames of jitter and 5% attempt loss. It dropped 58 and 62 packets by direction, drained in 13 frames and left zero pending or unrecovered inputs. Both clients matched canonical checksum `569464328`. P1 and P2 rollback depths were 17 and 18 frames at p95, with maxima of 30 and 27.
+- The same-page Chrome phase used two real direct DataChannels in succession. Each side made 10 rollbacks with maximum depth 12 and confirmed frame 119 at canonical checksum `3007441247`. The server observed disconnect and reconnect, advanced generation 1 to 2 and rejected stale signaling with HTTP 409. Both sides agreed the checkpoint, the sender retried exactly once and both confirmed frame 120.
+- Two Windows runs with Node 22.14.0, PostgreSQL 18 and local Chrome took 60.037 and 60.034 seconds for the isolated soak. Each ran 3,600 frames at 60 Hz in 12-frame windows. On each run both contexts used direct paths and acknowledged 3,601 frames each including preflight. Each side recorded 300 rollbacks, maximum depth 12, confirmation through 3,599 and canonical checksum `2647292601`. Neither soak recorded a submit, poll, confirmation or protocol failure or disconnect. The subsequent one-page script stalls lasted 760 and 765 ms. The other peer stayed connected, both confirmed epoch 2 frame 0 after resume and completion resolved.
+- After tightening the reverse-direction frame and input assertions, the final short run passed the same recovery drill and a 60-frame isolated soak in 1.035 seconds. Both sides confirmed 59 with checksum `1113055265`. The initial harness prototype had let the normal listener retire the ACK first. Registering the interceptor before the transport fixed the test setup. No runtime change was needed.
+
+The evidence folder contains `rollback.json`, `vitest.txt`, `typecheck.txt`, `direct-60s.json`, `direct-60s-repeat.json`, `direct-final-1s.json` and final TypeScript source hashes. Browser reports omit local paths, origins, console text and synthetic identifiers.
+
+## Limits and next checks
+
+The controlled interruption runs in the same page. Its checkpoint uses the already verified canonical checksum on both sides. Frame 120 exercises transport and a dedicated outgoing pump only. The separate timed soak runs paired rollback simulations in the runner and sends batches through two storage-isolated Chrome contexts. It introduces delayed application input on a reliable channel. Only the accelerated model injects packet loss and jitter. No WAN, real relay, OS sleep, full game UI or ranked settlement was tested here.
+
+For a separately authorized staging run on the exact candidate build:
+
+1. Use two physical devices on independent networks. Force short-lived TURN for 30 minutes and verify selected relay pairs before and after replacement. Repeat with normal ICE and record actual candidate paths.
+2. Repeat the interruption with one-way delay, jitter and loss under controlled network shaping. Background one device and switch Wi-Fi during outstanding inputs. Within grace, require one generation advance, matching confirmed-prefix checksums, no duplicated or missing inputs, fresh two-way confirmations and matching final replay proofs. Beyond grace, verify the server's terminal outcome and reject late resume.
+3. Restart the staging API with the data channel active. Check heartbeat recovery and settlement on both devices. Retain build, timing, ACK, rollback, disconnect and settlement diagnostics without tokens or candidate addresses.

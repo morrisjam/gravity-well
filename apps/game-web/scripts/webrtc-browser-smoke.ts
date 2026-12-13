@@ -41,6 +41,7 @@ interface BrowserSmokeReport {
     recoveredAttemptId?: string;
     connectionPaths?: string[];
     checkpointChecksum?: number;
+    lostAckRetries?: number;
     acknowledgedFrames?: number[];
     receivedFrameAccounts?: Array<string | null>;
     peerConfirmations?: number[];
@@ -493,6 +494,7 @@ function validateReport(
     || recovery.connectionPaths?.length !== 2
     || recovery.connectionPaths.some((path) => path !== 'direct' && path !== 'relay')
     || recovery.checkpointChecksum !== report.rollback?.canonicalChecksum
+    || recovery.lostAckRetries !== 1
     || recovery.acknowledgedFrames?.length !== 2
     || recovery.acknowledgedFrames.some((count) => count !== 1)
     || recovery.receivedFrameAccounts?.length !== 2
