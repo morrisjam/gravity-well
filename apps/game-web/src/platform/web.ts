@@ -254,6 +254,12 @@ export function createWebPlatformServices(): PlatformServices {
   // Reuse a completed bootstrap while the guest slot is unchanged, even if writes were blocked.
   let resolvedGuest: { stored: string | null; id: string } | null = null;
 
+  // A renewed guest has a new server identity. Keep the device slot across
+  // renewals, including an offline start. An upgrade retains the same mapping
+  // for the account, while sign-out removes the guest pointer to it.
+  const saveKey = (id: string) => 'gravity_well.local_save.' + id;
+  const localSaveId = (id: string) => storage.getItem(saveKey(id)) || id;
+
   function retireAdoptedGuest(accountId: string | null): void {
     if (!accountId) return;
     if (resolvedGuest?.id === accountId) resolvedGuest = null;
@@ -365,7 +371,10 @@ export function createWebPlatformServices(): PlatformServices {
 
     const stored = storage.getItem(GUEST_ACCOUNT_KEY);
     const storedToken = readUsableAccessToken(storage, GUEST_ACCESS_TOKEN_KEY, GUEST_ACCESS_TOKEN_EXPIRES_AT_KEY);
-    if (isUuid(stored) && storedToken) return guestSession(stored);
+    if (isUuid(stored) && storedToken) {
+      if (!storage.getItem(saveKey(stored))) storage.setItem(saveKey(stored), stored);
+      return guestSession(stored);
+    }
     if (resolvedGuest?.stored === stored) return guestSession(resolvedGuest.id);
 
     let payload: GuestAccountResponse | null = null;
@@ -380,7 +389,16 @@ export function createWebPlatformServices(): PlatformServices {
     }
 
     const id = isUuid(payload?.id) ? payload.id : stored || createGuestAccountId();
-    if (stored !== id) storage.setItem(GUEST_ACCOUNT_KEY, id);
+    if (stored !== id) {
+      // An expired, unmarked legacy UUID could have been upgraded by an old
+      // client. Carry forward only a known guest or a local-only fallback.
+      const previous = stored && (storage.getItem(saveKey(stored)) ?? (stored.startsWith('guest_') ? stored : null));
+      storage.setItem(saveKey(id), previous || id);
+      storage.setItem(GUEST_ACCOUNT_KEY, id);
+      if (previous && storage.getItem(GUEST_ACCOUNT_KEY) === id && storage.getItem(saveKey(id)) === previous) {
+        storage.removeItem(saveKey(stored));
+      }
+    }
     if (payload?.id === id && payload.accessToken && payload.accessTokenExpiresAt) {
       writeAccessToken(
         storage,
@@ -402,6 +420,7 @@ export function createWebPlatformServices(): PlatformServices {
     lifecycle: lifecycleAdapter.service,
     lifecycleHooks: lifecycleAdapter.hooks,
     auth: {
+      localSaveId,
       async getSession() {
         return await resolveSession();
       },
@@ -420,18 +439,16 @@ export function createWebPlatformServices(): PlatformServices {
           throw new Error('Password is required.');
         }
 
-        const currentSession = await resolveSession();
-        const upgradeAccountId = request.upgradeCurrentGuest && !currentSession.isAuthenticated && isUuid(currentSession.accountId)
-          ? currentSession.accountId
-          : null;
+        // A refresh during signup could silently upgrade a different, empty guest.
+        const upgradeAccountId = request.upgradeCurrentGuest ? storage.getItem(GUEST_ACCOUNT_KEY) : null;
         const headers: Record<string, string> = { 'content-type': 'application/json' };
-        if (upgradeAccountId) {
-          const accessToken = getAccessToken();
-          if (accessToken) {
-            headers.authorization = `Bearer ${accessToken}`;
-          } else {
-            headers['x-account-id'] = upgradeAccountId;
+        if (request.upgradeCurrentGuest) {
+          const token = upgradeAccountId && getAccessTokenForAccount(upgradeAccountId);
+          if (!isUuid(upgradeAccountId) || !token || getAuthenticatedSession()
+            || (request.expectedGuestId !== undefined && request.expectedGuestId !== upgradeAccountId)) {
+            throw new Error('Guest upgrade unavailable. Reconnect and reload, or uncheck the upgrade option to create a separate account.');
           }
+          headers.authorization = `Bearer ${token}`;
         }
         const response = await fetch(`${profileApiBase}/auth/web/signup`, {
           method: 'POST',

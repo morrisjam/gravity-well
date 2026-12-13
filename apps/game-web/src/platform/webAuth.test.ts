@@ -85,6 +85,47 @@ test('legacy matching guest is retired when the signed-in session expires', asyn
   expect(auth.getAccessToken()).toBe('anonymous');
 });
 
+test.each(['expired', 'offline'])('%s guest keeps local saves through renewal, adoption and reload', async (origin) => {
+  const first = createWebPlatformServices();
+  if (origin === 'expired') fetchMock.mockResolvedValueOnce(Response.json(guest(guestId)));
+  const old = (await first.auth.getSession()).accountId!;
+  const slot = first.auth.localSaveId!(old);
+  await vi.advanceTimersByTimeAsync(65_000);
+  fetchMock.mockResolvedValueOnce(Response.json(guest(otherId))).mockResolvedValueOnce(signedIn(otherId));
+  const next = createWebPlatformServices();
+  expect((await next.auth.getSession()).accountId).toBe(otherId);
+  expect(next.auth.localSaveId!(otherId)).toBe(slot);
+  expect(next.auth.getAccessToken()).toBe('anonymous');
+  await next.auth.signUp({ ...credentials, upgradeCurrentGuest: true, expectedGuestId: otherId });
+  const reloaded = createWebPlatformServices();
+  expect(await reloaded.auth.getSession()).toMatchObject({ isAuthenticated: true, accountId: otherId });
+  expect(reloaded.auth.localSaveId!(otherId)).toBe(slot);
+  const fresh = await reloaded.auth.signOut();
+  expect(reloaded.auth.localSaveId!(fresh.accountId!)).not.toBe(slot);
+  fetchMock.mockResolvedValueOnce(signedIn(otherId));
+  const back = await reloaded.auth.signIn(credentials);
+  expect(reloaded.auth.localSaveId!(back.accountId!)).toBe(slot);
+});
+
+test('an unmarked stale guest from an older installation does not grant another account access to its saves', async () => {
+  const { auth, storage } = createWebPlatformServices();
+  storage.setItem(guestKey, guestId);
+  fetchMock.mockResolvedValueOnce(Response.json(guest(otherId)));
+  expect((await auth.getSession()).accountId).toBe(otherId);
+  expect(auth.localSaveId!(otherId)).toBe(otherId);
+});
+
+test.each(['expired', 'offline', 'changed'])('an %s guest cannot silently upgrade a different account', async (origin) => {
+  const { auth } = createWebPlatformServices();
+  if (origin !== 'offline') fetchMock.mockResolvedValueOnce(Response.json(guest(guestId)));
+  const displayed = (await auth.getSession()).accountId;
+  if (origin === 'expired') await vi.advanceTimersByTimeAsync(65_000);
+  await expect(auth.signUp({
+    ...credentials, upgradeCurrentGuest: true, expectedGuestId: origin === 'changed' ? otherId : displayed,
+  })).rejects.toThrow('Guest upgrade unavailable');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 test.each(['fetch', 'body'])('bounds stalled guest %s and ignores late success', async (stage) => {
   const { auth, storage } = createWebPlatformServices();
   let finish: () => void;

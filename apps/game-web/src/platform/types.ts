@@ -11,6 +11,7 @@ export interface WebAuthSignupRequest {
   password: string;
   displayName?: string | null;
   upgradeCurrentGuest?: boolean;
+  expectedGuestId?: string | null;
 }
 
 export interface WebAuthSigninRequest {
@@ -20,6 +21,8 @@ export interface WebAuthSigninRequest {
 
 export interface PlatformAuthService {
   getSession(): Promise<PlatformAuthSession>;
+  /** Device save keys only. API requests and lifecycle events use the actual account ID. */
+  localSaveId?(accountId: string): string;
   getAccessToken?(): string | null;
   signUp?(request: WebAuthSignupRequest): Promise<PlatformAuthSession>;
   signIn?(request: WebAuthSigninRequest): Promise<PlatformAuthSession>;

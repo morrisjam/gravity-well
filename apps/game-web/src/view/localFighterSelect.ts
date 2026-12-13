@@ -67,7 +67,7 @@ export function createLocalFighterSelect(panel: HTMLElement, choose: (seat: Play
     button.dataset.fighter = id;
     const face = document.createElement('img');
     face.alt = '';
-    face.src = `/assets/pilots/${id}/focused.jpg`;
+    face.src = `./assets/pilots/${id}/focused.jpg`;
     const name = document.createElement('strong');
     name.textContent = fighter.displayName;
     const style = document.createElement('span');

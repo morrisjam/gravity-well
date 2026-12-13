@@ -3669,7 +3669,8 @@ function persistSettings(): void {
 }
 
 function resolveScopedPersistenceUserId(accountId: string | null): string {
-  return accountId?.trim() || `local:${platform.kind}`;
+  const id = accountId?.trim();
+  return id ? platform.auth?.localSaveId?.(id) ?? id : `local:${platform.kind}`;
 }
 
 async function ensureScopedRevision(
@@ -3997,13 +3998,12 @@ async function openWebAuthFlow(action: WebAuthMenuAction, request?: WebAuthMenuR
     if (!password) {
       throw new Error('Password is required.');
     }
-    const currentSession = await auth.getSession();
-    const canUpgradeGuest = !currentSession.isAuthenticated && Boolean(currentSession.accountId);
     session = await auth.signUp({
       email,
       password,
       displayName: request?.displayName?.trim() || null,
-      upgradeCurrentGuest: canUpgradeGuest ? Boolean(request?.upgradeCurrentGuest) : false,
+      upgradeCurrentGuest: Boolean(request?.upgradeCurrentGuest),
+      expectedGuestId: sessionAccountId,
     });
   } else {
     throw new Error('Unknown auth action.');
