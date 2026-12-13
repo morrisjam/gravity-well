@@ -120,14 +120,12 @@ import {
   type PlatformAuthSession,
 } from './platform';
 import {
-  findFirstChecksumMismatch,
   LOCAL_AI_REPLAY_SCHEMA_VERSION,
-  runReplay,
-  validateReplayPayload,
   type ReplayLocalAiProvenance,
   type ReplayPayload,
   type ReplayReviewFocus,
 } from './sim/replay';
+import { prepareReplayReviewFromPayload, type PreparedReplayReview } from './view/prepareReplayReview';
 import type { ReplayReviewData } from './sim/replayReview';
 import {
   describeBalanceReplayComparison,
@@ -331,11 +329,6 @@ import {
 
 type AppPhase = 'home' | 'playing' | 'round_transition' | 'match_over' | 'replay_review' | 'online_dev' | 'online_bootstrap';
 type ReplayReturnPhase = 'home' | 'playing' | 'round_transition';
-interface PreparedReplayReview {
-  data: ReplayReviewData;
-  sourceLabel: string;
-  initialFrame: number;
-}
 interface ReplayComparisonReviewSession {
   comparison: BalanceReplayComparison;
   samples: Record<BalanceReplayVariant, PreparedReplayReview | null>;
@@ -759,6 +752,8 @@ let roundMusic: MusicTrackId | null = null;
 const titleMusic: MusicTrackId = pickTitleTrack();
 let offlineRoundIndex = 0;
 let simulationFrame = 0;
+const localReplay = () => import('./view/localReplay');
+let replayOwner: string;
 let liveAiRoundReplayRecorder: LocalRoundReplayRecorder | null = null;
 let latestAiRoundReplayPayload: ReplayPayload | null = null;
 let balanceLabSampleSequence = 0;
@@ -2802,29 +2797,6 @@ async function openLatestReplay(): Promise<ReplayArchiveViewState> {
   };
 }
 
-async function openLocalReplayFile(file: File): Promise<ReplayArchiveViewState> {
-  const maximumBytes = 16 * 1024 * 1024;
-  if (file.size > maximumBytes) {
-    throw new Error(`Replay file is ${(file.size / 1024 / 1024).toFixed(1)} MB; the local review limit is 16 MB.`);
-  }
-  let payloadRaw: unknown;
-  try {
-    payloadRaw = JSON.parse(await file.text()) as unknown;
-  } catch {
-    throw new Error(`${file.name} is not valid JSON.`);
-  }
-  const opened = await beginReplayReviewFromPayload(payloadRaw, `local:${file.name}`, true);
-  if (!opened) {
-    throw new Error(`${file.name} is invalid or does not reproduce its recorded frame checksums.`);
-  }
-  return {
-    headline: `Opened ${file.name}`,
-    detail: 'The replay was validated locally and opened at its flagged gameplay-flow sequence.',
-    tone: 'success',
-    hint: 'Use frame step, speed controls, contact windows, and Gameplay Flow Review to inspect the loop.',
-  };
-}
-
 async function openLocalFlowReview(reviewCase: LocalFlowReviewCase): Promise<ReplayArchiveViewState> {
   const payloadRaw = await fetchLocalFlowReviewReplay(reviewCase.id);
   const opened = await beginReplayReviewFromPayload(
@@ -3263,7 +3235,18 @@ const startMenu = createStartMenu({
     return await openLatestReplay();
   },
   onOpenLocalReplayFile: async (file: File) => {
-    return await openLocalReplayFile(file);
+    return (await localReplay()).openLocalReplayFile(file, beginReplayReviewFromPayload);
+  },
+  onLocalRound: async (open, active) => {
+    const owner = scopedPersistenceUserId;
+    const { localRounds } = await localReplay();
+    const status = await localRounds.review(owner, open, (data, label) => {
+      if (active() && owner === scopedPersistenceUserId && appPhase === 'home') {
+        beginReplayReview(data, label);
+      }
+    });
+    if (owner !== scopedPersistenceUserId) throw new Error('Player changed');
+    return status;
   },
   onLoadLocalFlowReviews: localFlowReviewToolsEnabled
     ? async () => await fetchLocalFlowReviewCatalog()
@@ -4405,6 +4388,7 @@ function resetRoundState(options: { advanceOfflineRound?: boolean } = {}): void 
           : balanceSparring
             ? 'Balance Sparring'
             : 'AI vs AI';
+    replayOwner = scopedPersistenceUserId;
     liveAiRoundReplayRecorder = new LocalRoundReplayRecorder({
       rulesetVersion: getRuntimeRulesetVersion(),
       simBuildHash: diagnosticsBuildId,
@@ -6079,53 +6063,6 @@ function beginReplayReview(
   }
 }
 
-async function prepareReplayReviewFromPayload(
-  payloadRaw: unknown,
-  sourceLabel: string,
-  requireChecksums = false,
-  reviewFocusOverride?: ReplayReviewFocus,
-): Promise<PreparedReplayReview | null> {
-  const validation = validateReplayPayload(payloadRaw);
-  if (validation.ok === false) {
-    console.error('[replay-review] invalid replay payload', sourceLabel, validation.error);
-    return null;
-  }
-
-  if (requireChecksums && !validation.payload.expectedChecksums) {
-    console.error('[replay-review] local replay is missing deterministic checksums', sourceLabel);
-    return null;
-  }
-
-  if (validation.payload.expectedChecksums) {
-    const mismatch = findFirstChecksumMismatch(
-      runReplay(validation.payload).checksums,
-      validation.payload.expectedChecksums,
-    );
-    if (mismatch) {
-      console.error('[replay-review] deterministic checksum mismatch', sourceLabel, mismatch);
-      return null;
-    }
-  }
-
-  const focus = reviewFocusOverride ?? validation.payload.header.reviewFocus;
-  const focusedSourceLabel = focus ? `${sourceLabel} | ${focus.label}` : sourceLabel;
-  const reviewPayload = reviewFocusOverride
-    ? {
-        ...validation.payload,
-        header: {
-          ...validation.payload.header,
-          reviewFocus: reviewFocusOverride,
-        },
-      }
-    : validation.payload;
-  const { buildReplayReviewData } = await import('./sim/replayReview');
-  return {
-    data: buildReplayReviewData(reviewPayload),
-    sourceLabel: focusedSourceLabel,
-    initialFrame: focus?.focusFrame ?? 0,
-  };
-}
-
 async function beginReplayReviewFromPayload(
   payloadRaw: unknown,
   sourceLabel: string,
@@ -6618,6 +6555,14 @@ function onRoundWin(winner: PlayerId): void {
 
 function commitRoundWin(winner: PlayerId, announced = false): void {
   recordRuntimeDiagnosticEvent('round_ended', simulationFrame, winner);
+  // Capture the committed result once, independently of pause review and the victory shot.
+  const recorder = liveAiRoundReplayRecorder;
+  const owner = replayOwner;
+  const mode = selectedMode;
+  if (recorder && !onlineMatchContext && !lesson && !isLocalBalanceLabMode(mode)) {
+    void localReplay().then(({ localRounds }) => localRounds.save(owner, recorder, mode, winner))
+      .catch(() => console.warn('[replay] Local round save unavailable.'));
+  }
   if (selectedMode === 'training') {
     restartTrainingRound('round_win');
     return;

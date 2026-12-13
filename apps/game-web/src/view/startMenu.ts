@@ -182,6 +182,7 @@ interface StartMenuOptions {
   onJoinCustomRoom?(roomCode: string): Promise<OnlineRoomViewState> | OnlineRoomViewState;
   onRefreshCustomRoom?(roomCode: string): Promise<OnlineRoomViewState> | OnlineRoomViewState;
   onCloseCustomRoom?(roomCode: string): Promise<OnlineRoomViewState> | OnlineRoomViewState;
+  onLocalRound?(open: boolean, active: () => boolean): Promise<ReplayArchiveViewState>;
   onRefreshReplayArchive?(): Promise<ReplayArchiveViewState> | ReplayArchiveViewState;
   onOpenLatestReplay?(): Promise<ReplayArchiveViewState> | ReplayArchiveViewState;
   onOpenLocalReplayFile?(file: File): Promise<ReplayArchiveViewState> | ReplayArchiveViewState;
@@ -538,6 +539,8 @@ export class StartMenu {
   private readonly replayStatusHeadline: HTMLDivElement;
   private readonly replayStatusDetail: HTMLPreElement;
   private readonly replayStatusHint: HTMLDivElement;
+  private replayRevision = 0;
+  private readonly replayRoundButton: HTMLButtonElement;
   private readonly replayRefreshButton: HTMLButtonElement;
   private readonly replayOpenLatestButton: HTMLButtonElement;
   private readonly replayOpenLocalButton: HTMLButtonElement;
@@ -693,7 +696,7 @@ export class StartMenu {
     this.onlineRoomPanel.classList.add('start-utility-panel');
     this.localPanel = this.createPanel('Local', 'Local match setup.');
     this.localPanel.classList.add('start-local-panel');
-    this.replaysPanel = this.createPanel('Replays', 'Review archived and fixture replays.');
+    this.replaysPanel = this.createPanel('Replays', 'Review your last local round, online archive or replay file.');
     this.replaysPanel.classList.add('start-utility-panel');
     this.rankingsPanel = this.createPanel('Rankings', 'Ranked snapshot and leaderboard entry point.');
     this.rankingsPanel.classList.add('start-utility-panel');
@@ -1084,11 +1087,13 @@ export class StartMenu {
     this.replayStatusHeadline = replayStatusPanel.headline;
     this.replayStatusDetail = replayStatusPanel.detail;
     this.replayStatusHint = replayStatusPanel.hint;
-    const replayRefreshRow = this.createActionRow('Refresh Replay Archive', async () => {
+    const replayRoundRow = this.createActionRow('Review Last Local Round', () => this.handleLocalRound(true));
+    this.replayRoundButton = replayRoundRow.button;
+    const replayRefreshRow = this.createActionRow('Refresh Online Archive', async () => {
       await this.handleReplayAction('refresh');
     });
     this.replayRefreshButton = replayRefreshRow.button;
-    const replayOpenLatestRow = this.createActionRow('Open Latest Replay', async () => {
+    const replayOpenLatestRow = this.createActionRow('Open Latest Online Replay', async () => {
       await this.handleReplayAction('open_latest');
     });
     this.replayOpenLatestButton = replayOpenLatestRow.button;
@@ -1164,6 +1169,7 @@ export class StartMenu {
     replayActions.className = 'start-utility-actions';
     replayInfo.appendChild(replayStatusPanel.root);
     const replayRows = [replayRefreshRow.row, replayOpenLatestRow.row, replayOpenLocalRow.row];
+    if (this.options.onLocalRound) replayRows.unshift(replayRoundRow.row);
     if (this.options.onLoadLocalFlowReviews && this.options.onOpenLocalFlowReview) {
       replayRows.push(
         replayFlowRefreshRow.row,
@@ -1419,11 +1425,6 @@ export class StartMenu {
       detail: 'Create a room or enter a code to join one.',
       roomCode: null,
       hint: 'Custom rooms are best for direct invites and private tests.',
-    });
-    this.applyReplayState({
-      headline: 'Replay archive idle',
-      detail: 'Press "Refresh Replay Archive" to load recent matches.',
-      hint: 'Recent online sessions only appear here after the replay payload has been stored.',
     });
     this.applyRankingsState({
       headline: 'No rankings loaded',
@@ -1718,6 +1719,7 @@ export class StartMenu {
   }
 
   private applyReplayState(state: ReplayArchiveViewState): void {
+    this.replayRevision += 1;
     this.applyStatusPanelState(this.replayStatusHeadline, this.replayStatusDetail, this.replayStatusHint, state);
   }
 
@@ -1760,6 +1762,7 @@ export class StartMenu {
 
   private setReplayBusy(busy: boolean): void {
     this.replayBusy = busy;
+    this.replayRoundButton.disabled = busy;
     this.replayRefreshButton.disabled = busy;
     this.replayOpenLatestButton.disabled = busy;
     this.replayOpenLocalButton.disabled = busy || !this.options.onOpenLocalReplayFile;
@@ -1923,6 +1926,8 @@ export class StartMenu {
       && !this.localFlowReviewLoadAttempted
     ) {
       void this.refreshLocalFlowReviews();
+    } else if (screen === 'replays') {
+      void this.handleLocalRound(false);
     }
   }
 
@@ -2326,6 +2331,30 @@ export class StartMenu {
       });
     } finally {
       this.setRoomBusy(false);
+    }
+  }
+
+  private async handleLocalRound(open: boolean): Promise<void> {
+    const callback = this.options.onLocalRound;
+    if (!callback) return;
+    this.applyReplayState({
+      headline: open ? 'Verifying local round' : 'Last local round',
+      detail: 'Reading the save on this device…',
+    });
+    const revision = this.replayRevision;
+    const active = () => revision === this.replayRevision && this.currentScreen === 'replays' && !this.root.hidden;
+    if (open) this.setReplayBusy(true);
+    try {
+      const status = await callback(open, active);
+      if (active()) this.applyReplayState(status);
+    } catch {
+      if (active()) this.applyReplayState({
+        headline: 'Local replay unavailable',
+        detail: 'Reopen Replays to try again.',
+        tone: 'warning',
+      });
+    } finally {
+      if (open) this.setReplayBusy(false);
     }
   }
 
