@@ -3,6 +3,7 @@ import { endings } from './arcadeEnding';
 import { stories, type Beat, type Winner } from './arcadeStories';
 import { makeTableau } from './arcadeTableaux';
 import { PILOT_NAMES } from './matchLines';
+import { pilotPortraitUrl } from './pilotPortraits';
 import './arcadeFinale.css';
 
 interface Levels {
@@ -91,7 +92,7 @@ export async function playArcadeFinale(
   const faces = story.beats.map(({ speaker = id, face }) => {
     const img = new Image();
     img.alt = '';
-    img.src = `./assets/pilots/${speaker}/${face}.jpg`;
+    img.src = pilotPortraitUrl(speaker, face);
     img.onerror = () => { img.hidden = true; };
     return img;
   });

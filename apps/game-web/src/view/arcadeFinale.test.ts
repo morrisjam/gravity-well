@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { stories, type Winner } from './arcadeStories';
 import { PILOT_NAMES } from './matchLines';
+import { pilotPortraitUrl } from './pilotPortraits';
 import { castMatch } from './matchSequence';
 import { PRELOAD_SAMPLE_IDS, SOUND_LIBRARY } from './audio/soundLibrary';
 
@@ -25,7 +26,7 @@ describe('Arcade epilogues', () => {
         expect(beat.stillAt).toBeLessThan(beat.at + duration);
       }
       expect(duration).toBeGreaterThanOrEqual(Math.max(2, beat.line.length / 16));
-      expect(existsSync(`public/assets/pilots/${beat.speaker ?? id}/${beat.face}.jpg`)).toBe(true);
+      expect(existsSync(`public/${pilotPortraitUrl(beat.speaker ?? id, beat.face)}`)).toBe(true);
       const speech = cues.filter(([at, path]) =>
         at >= beat.at && at < beat.at + duration && path.startsWith('pilots/'));
       expect(speech).toHaveLength(beat.line.startsWith('[') ? 0 : 1);

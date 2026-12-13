@@ -64,6 +64,8 @@
 .arc-paint {
   left: 0;
   width: 48%;
+  /* Let the slow zoom reuse the tinted portrait instead of repainting it every frame. */
+  will-change: transform;
   mask-image: linear-gradient(106deg, black 72%, transparent 92%);
   background: var(--ink);
   clip-path: polygon(0 0, 100% 0, 81% 100%, 0 100%);

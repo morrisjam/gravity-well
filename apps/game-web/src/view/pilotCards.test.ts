@@ -1,5 +1,8 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { SELECTABLE_CHARACTER_IDS } from '../sim/characters';
 import { combatCallout, fuelRingDashes, pilotExpression } from './pilotCards';
+import { PILOT_EXPRESSIONS, pilotPortraitUrl } from './pilotPortraits';
 
 const pilot = (overrides: Partial<Parameters<typeof pilotExpression>[0]> = {}) => ({
   id: 'P1' as const, fuel: 300, maxFuel: 300, helpless: 0, recovering: 0, boostActive: false, superBoost: 0, ...overrides,
@@ -7,6 +10,13 @@ const pilot = (overrides: Partial<Parameters<typeof pilotExpression>[0]> = {}) =
 const calm = { fierce: false, shocked: false };
 
 describe('pilot cards', () => {
+  test.each(SELECTABLE_CHARACTER_IDS)('%s ships an ink portrait for every match expression', id => {
+    for (const expression of PILOT_EXPRESSIONS) {
+      const path = pilotPortraitUrl(id, expression);
+      expect(existsSync(`public/${path}`), path).toBe(true);
+    }
+  });
+
   test('one cue covers a counter and its launch, while standalone parries and launches keep their names', () => {
     expect(combatCallout('parried', true)).toBe('Counter');
     expect(combatCallout('launch_hit', true)).toBeUndefined();

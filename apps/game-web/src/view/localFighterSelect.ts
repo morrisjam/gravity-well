@@ -1,6 +1,7 @@
 import { CHARACTER_BY_ID, SELECTABLE_CHARACTER_IDS, type CharacterId } from '../sim/characters';
 import type { PlayerId, PlayersById } from '../sim/types';
 import { FIGHTER_PALETTE_COUNT, FIGHTER_PALETTE_LABELS } from './fighter3d/paletteLabels';
+import { pilotPortraitUrl } from './pilotPortraits';
 import './localFighterSelect.css';
 
 const SEATS = ['P1', 'P2'] as const;
@@ -67,7 +68,7 @@ export function createLocalFighterSelect(panel: HTMLElement, choose: (seat: Play
     button.dataset.fighter = id;
     const face = document.createElement('img');
     face.alt = '';
-    face.src = `./assets/pilots/${id}/focused.jpg`;
+    face.src = pilotPortraitUrl(id, 'focused');
     const name = document.createElement('strong');
     name.textContent = fighter.displayName;
     const style = document.createElement('span');

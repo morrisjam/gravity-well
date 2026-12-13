@@ -3,6 +3,7 @@ import type { PlayerId } from '../sim/types';
 import type { SceneContext } from './scene';
 import type { AudioSystem } from './audio/system';
 import { PILOT_NAMES } from './matchLines';
+import { pilotPortraitUrl } from './pilotPortraits';
 import { MatchSequence, FADE_OUT, sampleId } from './matchSequence';
 import type { createMatchPoses } from './fighter3d/matchPoses';
 
@@ -35,7 +36,7 @@ export class MatchPresentation {
       card.dataset.seat = id;
       const portrait = document.createElement('img');
       const expression = winner ? id === winner ? 'triumphant' : 'defeated' : 'focused';
-      portrait.src = '/assets/pilots/' + cast[id] + '/' + expression + '.jpg';
+      portrait.src = pilotPortraitUrl(cast[id], expression);
       portrait.alt = '';
       const label = document.createElement('span');
       label.textContent = (mirror ? id + '  ' : '') + PILOT_NAMES[cast[id]];

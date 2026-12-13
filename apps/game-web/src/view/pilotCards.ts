@@ -2,14 +2,13 @@ import type { PlayerId, PlayerRenderSnapshot, RenderSnapshot } from '../sim/type
 import { CHARACTER_BY_ID } from '../sim/characters';
 import { DUNK_RECOVERY_FUEL_FRACTION } from '../sim/constants';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './fighter3d/outcomes';
+import { PILOT_EXPRESSIONS, pilotPortraitUrl, type PilotExpression } from './pilotPortraits';
 import type { RoundIntroCall } from './roundCeremony';
 
 // The Event Horizon match HUD: each fighter's portrait in a bottom corner, ringed by its
 // fuel and orbited by its launch breaks, the round count top centre, and a glowing callout
 // when something big lands. Portraits play like live broadcasts (grain, scanlines, a
 // rolling interference band, tearing on a hit) and change expression with the fight.
-
-export type PilotExpression = 'focused' | 'straining' | 'fierce' | 'hurt' | 'desperate' | 'shocked' | 'triumphant' | 'defeated';
 
 interface PilotProfile {
   /** Shown under the name: the pilot's house, or what the fighter is. */
@@ -20,20 +19,12 @@ interface PilotProfile {
   drawn: readonly PilotExpression[];
 }
 
-const ALL_EXPRESSIONS: readonly PilotExpression[] = ['focused', 'straining', 'fierce', 'hurt', 'desperate', 'shocked', 'triumphant', 'defeated'];
-
-// Drawn sets: Shinkawa-style ink portraits generated with Seedream 5.5 (Higgsfield for
-// Vanguard and the Hollow, ElevenLabs for the Abyssal's pilot), sources and provenance in
-// art/reference/portraits/generated/.
 const PILOTS: Readonly<Record<string, PilotProfile>> = {
-  vanguard: { subtitle: 'Valenholm', folder: 'vanguard', drawn: ALL_EXPRESSIONS },
-  duelist: { subtitle: 'Pursuit', folder: 'duelist', drawn: ALL_EXPRESSIONS },
-  // The heavyset pilot from the concept doc (James, 2026-12-09). His house is undecided.
-  abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: ALL_EXPRESSIONS },
-  // Drawn portraits approved by James (2026-12-09); its name and house are undecided.
-  void_seer: { subtitle: 'Assassin', folder: 'void_seer', drawn: ALL_EXPRESSIONS },
-  // The Bell's pilot, drawn portraits approved by James; her name and house are undecided.
-  bell: { subtitle: 'Zoner', folder: 'bell', drawn: ALL_EXPRESSIONS },
+  vanguard: { subtitle: 'Valenholm', folder: 'vanguard', drawn: PILOT_EXPRESSIONS },
+  duelist: { subtitle: 'Pursuit', folder: 'duelist', drawn: PILOT_EXPRESSIONS },
+  abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: PILOT_EXPRESSIONS },
+  void_seer: { subtitle: 'Assassin', folder: 'void_seer', drawn: PILOT_EXPRESSIONS },
+  bell: { subtitle: 'Zoner', folder: 'bell', drawn: PILOT_EXPRESSIONS },
 };
 
 /** One fuel segment per dunk survived: a dunk recovery costs this share of the tank. */
@@ -177,7 +168,7 @@ function createPilot(root: HTMLElement, side: 'p1' | 'p2'): PilotView {
 function portraitUrl(profile: PilotProfile | undefined, expression: PilotExpression): string | null {
   if (!profile?.folder) return null;
   const file = profile.drawn.includes(expression) ? expression : 'standin';
-  return `/assets/pilots/${profile.folder}/${file}.jpg`;
+  return pilotPortraitUrl(profile.folder, file);
 }
 
 export function createPilotCards(root: HTMLElement): PilotCards {

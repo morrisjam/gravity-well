@@ -1,5 +1,5 @@
 import type { endings } from './arcadeEnding';
-import type { PilotExpression } from './pilotCards';
+import type { PilotExpression } from './pilotPortraits';
 import { MATCH_LINES } from './matchLines';
 
 export type Winner = keyof typeof endings;

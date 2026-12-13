@@ -1,17 +1,21 @@
 # Pilot portraits
 
-The HUD shows each fighter's portrait and swaps it by expression (src/view/pilotCards.ts):
-`<character>/<expression>.jpg`, for the expressions focused, straining, fierce, hurt, desperate, shocked, triumphant and defeated. Any missing expression falls back to `standin.jpg` with a colour and framing treatment.
+The five playable fighters share a set of layered Inkscape drawings across fighter select, the HUD, match introductions, victory screens and Arcade endings. Each SVG is both the editable drawing and the game asset. Keep its square viewBox and use self-contained paths so it works in both an image element and a CSS background.
 
-The drawn sets (`<expression>.jpg`, 256 px crops) are Shinkawa-style ink portraits, eight expressions each:
+Use `src/view/pilotPortraits.ts` to resolve `<character>/<expression>.svg`. The HUD preloads the eight expressions for each selected fighter.
 
-- Vanguard's pilot and the Hollow (Duelist), generated with Higgsfield (Seedream 5.5) on 2026-12-08;
-- the Abyssal's pilot, the heavyset pilot from the concept doc, generated with ElevenLabs (Seedream 5.5) on 2026-12-09;
-- the Void Seer's pilot, after the concept doc's young woman in an organic cockpit, generated with ElevenLabs (Seedream 5.5) on 2026-12-09 (provenance in art/reference/portraits/generated/PROVENANCE.md). Its set covers every expression, so it has no `standin.jpg`.
-- the Bell's pilot, the young woman in the white gown from the opening, generated with ElevenLabs (Seedream 5.5) on 2026-12-09 (sources in art/reference/portraits/generated/bell-pilot/, provenance in art/reference/portraits/generated/PROVENANCE.md). Its set also covers every expression, with no `standin.jpg`.
+| Character folder | Fighter |
+| --- | --- |
+| vanguard | Vigil |
+| duelist | The Hollow |
+| abyssal | The Abyssal |
+| bell | Carillon |
+| void_seer | Void Seer |
 
-The Abyssal's crops are the 1536 px square at (256, 128) of each 2048 px original, scaled to 256 px, which matches the framing of the other two sets. The exception is `focused`, cropped to the 1328 px square at (352, 160), because the expression edits came out slightly closer in than it; this keeps his head the same size when the HUD swaps between them. The full-size sources, alternates and provenance (model, prompt, job IDs, credits) are in art/reference/portraits/generated/.
+The match expressions are focused, straining, fierce, hurt, desperate, shocked, triumphant and defeated. Vigil, the Hollow and the Abyssal also have a `standin.svg` for the existing fallback path. All five fighters have full sets, so the game normally shows only the eight match drawings.
 
-The `standin.jpg` files are crops of the concept document's art (art/reference/concept/), which the document captions as AI generated: the ink pilot sketch for Vanguard and the Hollow's skull for Duelist. They are placeholders until the Shinkawa-style sets in art/reference/portraits/ are finished.
+## Art history
 
-The Abyssal's `standin.jpg` is the eye cluster from its concept art (art/reference/abyssal/concept-abyssal-b.jpg), cropped by art/source/abyssal_sprite_v1.py. Its drawn set covers every expression, so the HUD no longer shows the stand-in.
+James approved the ink redraws on 13 December 2026, including Vigil’s revised defeat and stand-in. AI assistants plotted the paths in Inkscape using the previous portraits as references. The earlier generated artwork and its provenance are in `art/reference/portraits/generated/`. The opening film has its own assets.
+
+When revising a portrait, check the large crop in the picker and the small circular HUD crop with both team colours. Keep the eye line and clothing stable between expressions unless the pose changes.

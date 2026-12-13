@@ -13,7 +13,7 @@ world units a metre with its 1 m aim pivot 3.42 units above the fighter's positi
     python3 art/source/abyssal_sprite_v1.py
 
 writes apps/game-web/public/assets/characters/abyssal/abyssal-alpha-atlas-v1.png and
-abyssal-alpha-portrait-v1.png, and apps/game-web/public/assets/pilots/abyssal/standin.jpg,
+abyssal-alpha-portrait-v1.png, and art/review/abyssal_model_v1/standin.jpg,
 and prints the presentation values (world size, anchor, bytes) to copy into
 abyssal.character.presentation.json.
 """
@@ -27,7 +27,8 @@ POSES = ROOT / "art/review/abyssal_model_v1/poses"
 STILLS = ROOT / "art/review/abyssal_model_v1/stills"
 CONCEPT = ROOT / "art/reference/abyssal/concept-abyssal-b.jpg"
 OUT = ROOT / "apps/game-web/public/assets/characters/abyssal"
-PILOT = ROOT / "apps/game-web/public/assets/pilots/abyssal"
+# Keep the historic concept crop out of the shipped Inkscape portrait set.
+PILOT = ROOT / "art/review/abyssal_model_v1"
 
 # Atlas order, four to a row (abyssal.character.presentation.json clips index these).
 FRAMES = (

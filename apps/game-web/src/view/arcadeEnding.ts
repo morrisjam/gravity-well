@@ -1,4 +1,5 @@
 import { CHARACTER_BY_ID, type CharacterId } from '../sim/characters';
+import { pilotPortraitUrl } from './pilotPortraits';
 
 export const endings = {
   vanguard: {
@@ -21,7 +22,7 @@ export const endings = {
     title: 'An echo', ink: '#ffa88c', portrait: 'focused',
     text: 'The Houses leave. Long after the last ship has gone, the Hollow tries the two words again. Rest now.',
   },
-};
+} as const;
 
 export function arcadeEnding(id: CharacterId): HTMLElement | null {
   if (!Object.prototype.hasOwnProperty.call(endings, id)) return null;
@@ -31,7 +32,7 @@ export function arcadeEnding(id: CharacterId): HTMLElement | null {
   panel.style.setProperty('--ink', story.ink);
   const painting = document.createElement('img');
   painting.alt = '';
-  painting.src = `./assets/pilots/${id}/${story.portrait}.jpg`;
+  painting.src = pilotPortraitUrl(id, story.portrait);
   const copy = document.createElement('div');
   const name = document.createElement('small');
   name.textContent = CHARACTER_BY_ID[id].displayName;
