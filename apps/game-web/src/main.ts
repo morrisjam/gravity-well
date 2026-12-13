@@ -127,11 +127,10 @@ import {
 } from './sim/replay';
 import { prepareReplayReviewFromPayload, type PreparedReplayReview } from './view/prepareReplayReview';
 import type { ReplayReviewData } from './sim/replayReview';
-import {
-  describeBalanceReplayComparison,
-  selectBalanceReplaySample,
-  type BalanceReplayComparison,
-  type BalanceReplayVariant,
+import type {
+  BalanceReplayComparison,
+  BalanceReplayVariant,
+  SelectedBalanceReplaySample,
 } from './sim/balanceReplayComparison';
 import {
   createInitialState,
@@ -330,7 +329,7 @@ import {
 type AppPhase = 'home' | 'playing' | 'round_transition' | 'match_over' | 'replay_review' | 'online_dev' | 'online_bootstrap';
 type ReplayReturnPhase = 'home' | 'playing' | 'round_transition';
 interface ReplayComparisonReviewSession {
-  comparison: BalanceReplayComparison;
+  ruleChangeLabel: string;
   samples: Record<BalanceReplayVariant, PreparedReplayReview | null>;
   activeVariant: BalanceReplayVariant;
 }
@@ -5978,13 +5977,16 @@ async function reviewCapturedAiReplayComparison(
     return false;
   }
   const returnPhase = appPhase;
-  let baselineSelection: ReturnType<typeof selectBalanceReplaySample>;
-  let candidateSelection: ReturnType<typeof selectBalanceReplaySample> | null;
+  let baselineSelection: SelectedBalanceReplaySample;
+  let candidateSelection: SelectedBalanceReplaySample | null;
+  let ruleChangeLabel: string;
   try {
+    const { selectBalanceReplaySample, describeBalanceReplayComparison } = await import('./sim/balanceReplayComparison');
     baselineSelection = selectBalanceReplaySample(comparison, 'baseline');
     candidateSelection = comparison.candidate
       ? selectBalanceReplaySample(comparison, 'candidate')
       : null;
+    ruleChangeLabel = describeBalanceReplayComparison(comparison).label;
   } catch (error) {
     console.error('[replay-review] invalid Balance Lab incident comparison', error);
     return false;
@@ -6016,7 +6018,7 @@ async function reviewCapturedAiReplayComparison(
     return false;
   }
   const session: ReplayComparisonReviewSession = {
-    comparison,
+    ruleChangeLabel,
     samples: { baseline, candidate },
     activeVariant: 'baseline',
   };
@@ -6037,7 +6039,7 @@ function createReplayViewerComparisonContext(
   return {
     activeVariant: session.activeVariant,
     candidateAvailable: session.samples.candidate !== null,
-    ruleChangeLabel: describeBalanceReplayComparison(session.comparison).label,
+    ruleChangeLabel: session.ruleChangeLabel,
     initialFrame,
   };
 }
