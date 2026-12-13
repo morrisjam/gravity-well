@@ -17,6 +17,7 @@ async function exercise() {
   await wait(() => assets.assetPreloadState === 'ready', 'asset preload');
   if (window.require || window.process || window.gravityWellSteam) throw new Error('Unexpected bridge');
   await click(/^Enter$/);
+  await wait(() => document.body.innerText.includes('Play offline.'), 'offline guest prompt');
   await click(/^Continue( as Guest)?$/);
   if (button(/^Online$/)) throw new Error('Online play enabled');
   await click(/^Settings$/);
@@ -38,8 +39,17 @@ async function exercise() {
     face.click();
     if (face.getAttribute('aria-pressed') !== 'true') throw new Error('Pick failed');
   }
-  const audio = await fetch('/assets/audio/pilots/01a.mp3');
-  const voice = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await audio.arrayBuffer());
+  const decoder = new OfflineAudioContext(1, 1, 44100);
+  const decode = async id => {
+    const audio = await fetch('/assets/audio/pilots/' + id + '.mp3');
+    return (await decoder.decodeAudioData(await audio.arrayBuffer())).duration;
+  };
+  const voiceSeconds = await decode('01a');
+  const endingSeconds = {};
+  for (const id of ['v1', 'c1', 'a1', 's1', 'h1', 'h2']) {
+    endingSeconds[id] = await decode('arc_' + id);
+    if (endingSeconds[id] < 1) throw new Error('Missing ending recording ' + id);
+  }
   const movie = await fetch('/assets/cinematics/opening.mp4', { headers: { Range: 'bytes=0-31' } });
   if (movie.status !== 206 || (await movie.arrayBuffer()).byteLength !== 32) throw new Error('Film range failed');
   await document.fonts.ready;
@@ -62,7 +72,7 @@ async function exercise() {
   return {
     hud, filmSize, atlases: assets.characterAssetReadyIds,
     before, after, fighters: faces.map(b => b.dataset.fighter), fonts,
-    voiceSeconds: voice.duration, movieStatus: movie.status, stageModels: assets.stageModelLoadedIds,
+    voiceSeconds, endingSeconds, movieStatus: movie.status, stageModels: assets.stageModelLoadedIds,
     preloadBytes: Number(assets.assetPreloadBytes), mode: mode.textContent,
   };
 }

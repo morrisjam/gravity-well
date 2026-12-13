@@ -813,7 +813,9 @@ export class StartMenu {
       this.signInButton.disabled = true;
       this.signUpButton.disabled = true;
       this.signOutButton.disabled = true;
-      this.authStatusLabel.textContent = 'Steam sign-in is automatic in Steam builds. Retry launch from Steam if sign-in fails.';
+      this.authStatusLabel.textContent = import.meta.env.MODE === 'steam-playtest'
+        ? 'Play offline. Settings, Arcade progress and replays stay on this PC.'
+        : 'Steam sign-in is automatic in Steam builds. Retry launch from Steam if sign-in fails.';
       this.authStatusLabel.classList.remove('error');
     }
     loginRows.push(loginBackRow.row);

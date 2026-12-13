@@ -29,8 +29,8 @@ The packaged API base is `gravityWell.steamAuthApiBase` in `package.json` and mu
 
 Extract the entire `GravityWellPlaytest-win32-x64.zip` into a user-writable folder.
 Open `Gravity Well Private Playtest\GravityWellPlaytest.exe`. Choose **Enter → Continue
-as Guest → Local → Mode: Arcade Ladder → Start Local Match**. The shared login screen
-still mentions automatic Steam sign-in. This build always uses a local guest. Close
+as Guest → Local → Mode: Arcade Ladder → Start Local Match**. The game keeps Arcade
+progress, settings and replays in a local guest profile. Close
 with Alt+F4. The profile stays under `%APPDATA%\Gravity Well Private Playtest` when
 you move the unpacked game. Keep this unsigned prototype private.
 
@@ -61,7 +61,7 @@ The renderer cannot navigate away, open windows or access remote services.
 The check extracts the zip to a fresh path containing spaces and runs the packaged
 executable twice, hidden and muted with software rendering. It uses a temporary
 profile, changes Music from 70% to 80% through Settings, picks all five fighters,
-checks assets and reads the first Arcade stage HUD. Check `check.json` for both
+checks the offline prompt, decodes a sample from each ending and reads the first Arcade stage HUD. Check `check.json` for both
 runs. Only the diagnostics path runs the fixed UI checks. It accepts no scripts
 or remote commands. The check leaves full ladder completion, manual input,
 hardware graphics, audible playback and update recovery for an interactive pass.
