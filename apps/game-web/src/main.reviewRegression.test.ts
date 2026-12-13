@@ -171,6 +171,24 @@ describe('account-scoped arcade history integration', () => {
     expect(g.platform.profile.getProfile).toHaveBeenCalledOnce();
   });
 
+  test('a suspend flush without edits still allows a delayed first profile to load', async () => {
+    const { globals: g, switchTo } = persistenceFixture();
+    await switchTo('first-login');
+    let finish!: (value: unknown) => void;
+    g.platform.profile.getProfile = () => new Promise(resolve => { finish = resolve; });
+    Object.assign(g, {
+      lesson: null, selectedMode: 'endless', selectedLoadout: {}, selectedAiDifficulty: 'cadet',
+      selectedMenuThemeId: 'default', selectedStageAtmosphereId: 'default', selectedArcadeSettings: {},
+      audioSettings: {}, STAGE_DEFAULT_REVISION: 1, queueScopedSettingsWrite: vi.fn(),
+    });
+    loadFunctions(['restoreSessionProfile', 'persistSettings'], g);
+    const pending = g.restoreSessionProfile({ accountId: 'first-login' }, g.scopedPersistenceGeneration, false, g.setupRevision);
+    g.persistSettings();
+    finish({ accountId: 'first-login', source: 'remote', settings: { mode: 'arcade' } });
+    await pending;
+    expect(g.applyLoadedProfileSettings).toHaveBeenLastCalledWith({ mode: 'arcade' });
+  });
+
   test.each(['playing', 'picker', 'returned home'])('a late profile cannot replace Arcade setup while %s', async (phase) => {
     const { globals: g, switchTo } = persistenceFixture();
     await switchTo('A');

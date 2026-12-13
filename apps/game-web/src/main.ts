@@ -1226,6 +1226,7 @@ const pauseMenu = createLazyPauseMenu({
   },
   getAudioSettings: () => audioSettings,
   setAudioSettings: (settings) => {
+    setupRevision++;
     audioSettings = sanitiseAudioSettings(settings);
     hud.setVoiceSubtitlesEnabled(audioSettings.subtitlesEnabled);
     persistSettings();
@@ -3167,7 +3168,7 @@ function scheduleRankedQueueAutoRefresh(elapsedSeconds: number): void {
 }
 
 const startMenu = createStartMenu({
-  onOpenSetup: () => { setupRevision++; },
+  onLocalSetupEdit: () => { setupRevision++; },
   onlineMenuEnabled: publicOnlineEntryEnabled,
   initialMode: selectedMode,
   initialMenuThemeId: selectedMenuThemeId,
@@ -3274,11 +3275,13 @@ const startMenu = createStartMenu({
     void inputBindings.whenReady().then(() => pauseMenu.openBindings());
   },
   onMenuThemeChange: (themeId: string) => {
+    setupRevision++;
     selectedMenuThemeId = resolveMenuTheme(themeId).id;
     applyMenuTheme(resolveMenuTheme(selectedMenuThemeId), document.documentElement.style);
     persistSettings();
   },
   onStageAtmosphereChange: (atmosphereId: string) => {
+    setupRevision++;
     selectedStageAtmosphereId = applyStageAtmospherePreset(sceneContext, atmosphereId);
     persistSettings();
   },
@@ -3297,6 +3300,7 @@ const startMenu = createStartMenu({
   },
   getAudioSettings: () => audioSettings,
   setAudioSettings: (settings) => {
+    setupRevision++;
     audioSettings = sanitiseAudioSettings(settings);
     persistSettings();
   },
@@ -3645,7 +3649,6 @@ function applyLoadedProfileSettings(profileSettings: LoadedSettings, persist = t
 }
 
 function persistSettings(): void {
-  setupRevision++;
   const payload: StoredSettings = {
     mode: lesson ? preLessonMode : selectedMode,
     menuThemeId: selectedMenuThemeId,

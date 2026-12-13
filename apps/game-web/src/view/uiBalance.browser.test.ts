@@ -18,6 +18,7 @@ declare global {
       overrides: CharacterBalanceOverrides;
       gamepad?: Gamepad;
       localStarts?: { mode: string; loadout: { P1: string; P2: string } }[];
+      localEdits?: number;
       advanceSample?(): void;
       reviewed?: BalanceReplayComparison;
     };
@@ -293,6 +294,7 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
       const { StartMenu } = await window.uiBalanceImport('/src/view/startMenu.ts');
       const harness = window.uiBalanceTest;
       harness.localStarts = [];
+      harness.localEdits = 0;
       harness.gamepad = {
         id: 'Local pad', connected: true, index: 0, axes: [0, 0], mapping: 'standard', timestamp: 0, vibrationActuator: null,
         buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })),
@@ -308,6 +310,7 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
           held = pressed;
           return actions;
         },
+        onLocalSetupEdit: () => { harness.localEdits!++; },
         onStartMode: (mode: string, loadout: { P1: string; P2: string }) => harness.localStarts!.push({ mode, loadout }),
         onReturnHome: () => {}, onPlayAgain: () => {},
       });
@@ -319,8 +322,11 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
     await button('Continue as Guest').click();
     await button('Local').click();
     const bell = page.locator('.local-faces [data-fighter="bell"]');
+    await bell.waitFor();
+    expect(await page.evaluate(() => window.uiBalanceTest.localEdits)).toBe(0);
     await bell.click();
     await button('Choose fighter for P2').click();
+    expect(await page.evaluate(() => window.uiBalanceTest.localEdits)).toBe(1);
     await bell.focus();
     await page.keyboard.press('Enter');
     expect(await bell.locator('b:visible').allTextContents()).toEqual(['P1', 'P2']);

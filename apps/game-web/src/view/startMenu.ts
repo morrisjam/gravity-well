@@ -193,7 +193,7 @@ interface StartMenuOptions {
   onOpenOnlineDevMenu?(target?: OnlineDevMenuTarget): void;
   onOpenControls?(): void;
   onMenuThemeChange?(themeId: string): void;
-  onOpenSetup?(): void;
+  onLocalSetupEdit?(): void;
   onStageAtmosphereChange?(atmosphereId: string): void;
   onFighterRendererChange?(renderer: FighterRendererPreference): void;
   onFighterPaletteChange?(paletteIndex: number): void;
@@ -966,7 +966,7 @@ export class StartMenu {
 
     const localModeRow = this.createActionRow('', () => {
       this.currentMode = getNextMode(this.currentMode, this.enabledModes, 1);
-      this.refreshLocalRows();
+      this.localSetupEdited();
     });
     this.localModeButton = localModeRow.button;
     this.localModeOptionsLabel = document.createElement('div');
@@ -974,7 +974,7 @@ export class StartMenu {
 
     const localDifficultyRow = this.createActionRow('', () => {
       this.currentAiDifficulty = getNextAiDifficulty(this.currentAiDifficulty, 1);
-      this.refreshLocalRows();
+      this.localSetupEdited();
     });
     this.localDifficultyButton = localDifficultyRow.button;
     this.localDifficultyOptionsLabel = document.createElement('div');
@@ -982,7 +982,7 @@ export class StartMenu {
 
     const localArcadeContinuesRow = this.createActionRow('', () => {
       this.currentArcadeSettings.continues = getNextArcadeContinues(this.currentArcadeSettings.continues, 1);
-      this.refreshLocalRows();
+      this.localSetupEdited();
     });
     this.localArcadeContinuesButton = localArcadeContinuesRow.button;
     this.localArcadeContinuesOptionsLabel = document.createElement('div');
@@ -990,7 +990,7 @@ export class StartMenu {
 
     const localArcadeRetryRow = this.createActionRow('', () => {
       this.currentArcadeSettings.retryEnabled = !this.currentArcadeSettings.retryEnabled;
-      this.refreshLocalRows();
+      this.localSetupEdited();
     });
     this.localArcadeRetryButton = localArcadeRetryRow.button;
 
@@ -1918,7 +1918,6 @@ export class StartMenu {
   private setScreen(screen: StartScreen): void {
     const previousScreen = this.currentScreen;
     this.currentScreen = screen;
-    if (screen === 'local' || screen === 'settings') this.options.onOpenSetup?.();
     if (screen === 'title' && !this.root.hidden) {
       this.opening.enable();
     } else {
@@ -2021,7 +2020,10 @@ export class StartMenu {
       this.localFighters = createLocalFighterSelect(this.localPanel, (seat, id) => {
         if (this.currentScreen !== 'local' || (seat === 'P2' && this.p2CharacterButton.disabled)) return;
         const button = seat === 'P1' ? this.p1CharacterButton : this.p2CharacterButton;
-        if (id !== undefined) this.currentLoadout[seat] = id;
+        if (id !== undefined && this.currentLoadout[seat] !== id) {
+          this.currentLoadout[seat] = id;
+          this.options.onLocalSetupEdit?.();
+        }
         button.focus({ preventScroll: true });
         this.refreshLocalRows();
       });
@@ -2029,6 +2031,11 @@ export class StartMenu {
     } catch (error) {
       console.warn('Fighter portraits unavailable', error);
     }
+  }
+
+  private localSetupEdited(): void {
+    this.options.onLocalSetupEdit?.();
+    this.refreshLocalRows();
   }
 
   private refreshLocalRows(): void {
@@ -2090,7 +2097,7 @@ export class StartMenu {
   private shiftCharacter(playerId: PlayerId, direction: 1 | -1): void {
     const current = this.currentLoadout[playerId];
     this.currentLoadout[playerId] = cycleCharacter(current, direction);
-    this.refreshLocalRows();
+    this.localSetupEdited();
   }
 
   private startLocalMatch(): void {
@@ -2655,12 +2662,12 @@ export class StartMenu {
     const rowIndex = this.getCurrentRowIndex();
     if (rowIndex === 0) {
       this.currentMode = getNextMode(this.currentMode, this.enabledModes, direction);
-      this.refreshLocalRows();
+      this.localSetupEdited();
       return;
     }
     if (rowIndex === 1) {
       this.currentAiDifficulty = getNextAiDifficulty(this.currentAiDifficulty, direction);
-      this.refreshLocalRows();
+      this.localSetupEdited();
       return;
     }
     if (rowIndex === 2) {
@@ -2668,7 +2675,7 @@ export class StartMenu {
         return;
       }
       this.currentArcadeSettings.continues = getNextArcadeContinues(this.currentArcadeSettings.continues, direction);
-      this.refreshLocalRows();
+      this.localSetupEdited();
       return;
     }
     if (rowIndex === 3) {
@@ -2676,7 +2683,7 @@ export class StartMenu {
         return;
       }
       this.currentArcadeSettings.retryEnabled = !this.currentArcadeSettings.retryEnabled;
-      this.refreshLocalRows();
+      this.localSetupEdited();
       return;
     }
     if (rowIndex === 4) {
