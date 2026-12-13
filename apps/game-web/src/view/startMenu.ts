@@ -194,6 +194,7 @@ interface StartMenuOptions {
   onOpenReplayReview?(): void;
   onOpenControls?(): void;
   onMenuThemeChange?(themeId: string): void;
+  onOpenSetup?(): void;
   onStageAtmosphereChange?(atmosphereId: string): void;
   onFighterRendererChange?(renderer: FighterRendererPreference): void;
   onFighterPaletteChange?(paletteIndex: number): void;
@@ -1916,6 +1917,7 @@ export class StartMenu {
   private setScreen(screen: StartScreen): void {
     const previousScreen = this.currentScreen;
     this.currentScreen = screen;
+    if (screen === 'local' || screen === 'settings') this.options.onOpenSetup?.();
     if (screen === 'title' && !this.root.hidden) {
       this.opening.enable();
     } else {

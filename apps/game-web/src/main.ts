@@ -484,6 +484,7 @@ let selectedAiDifficulty: AiDifficultyId = loadedSettings.aiDifficulty;
 let selectedArcadeSettings: ArcadeMenuSettings = loadedSettings.arcade;
 let arcadeHistory: ArcadeRunHistory = loadArcadeHistory();
 let profileSettingsCache: Record<string, unknown> = {};
+let setupRevision = 0;
 let scopedPersistenceUserId = `local:${platform.kind}`;
 let scopedPersistenceGeneration = 0;
 let scopedPersistenceReady = false;
@@ -3166,6 +3167,7 @@ function scheduleRankedQueueAutoRefresh(elapsedSeconds: number): void {
 }
 
 const startMenu = createStartMenu({
+  onOpenSetup: () => { setupRevision++; },
   onlineMenuEnabled: publicOnlineEntryEnabled,
   initialMode: selectedMode,
   initialMenuThemeId: selectedMenuThemeId,
@@ -3643,6 +3645,7 @@ function applyLoadedProfileSettings(profileSettings: LoadedSettings, persist = t
 }
 
 function persistSettings(): void {
+  setupRevision++;
   const payload: StoredSettings = {
     mode: lesson ? preLessonMode : selectedMode,
     menuThemeId: selectedMenuThemeId,
@@ -3895,6 +3898,7 @@ async function bootstrapPlatformProfile(): Promise<void> {
   const restoredSettings = await hydrateScopedPersistence(session.accountId);
   if (restoredSettings === undefined) return;
   const profileGeneration = scopedPersistenceGeneration;
+  const setupAtLogin = setupRevision;
   startMenu.setAccountSummary(formatAccountSummary(session));
   startMenu.setAuthState(session.isAuthenticated);
   try {
@@ -3923,7 +3927,7 @@ async function bootstrapPlatformProfile(): Promise<void> {
   }
 
   try {
-    await restoreSessionProfile(session, profileGeneration, restoredSettings);
+    await restoreSessionProfile(session, profileGeneration, restoredSettings, setupAtLogin);
   } catch (error) {
     if (runtimeConfig.features.debugToolsEnabled) {
       console.warn('[profile] bootstrap hydration failed; continuing without profile sync', error);
@@ -3935,19 +3939,26 @@ async function restoreSessionProfile(
   session: PlatformAuthSession,
   profileGeneration: number,
   restoredSettings: boolean,
+  setupAtLogin: number,
 ): Promise<void> {
   if (!session.accountId || profileGeneration !== scopedPersistenceGeneration) return;
   const profile = await platform.profile.getProfile(session.accountId);
   if (profile.accountId !== session.accountId || sessionAccountId !== session.accountId
     || profileGeneration !== scopedPersistenceGeneration) return;
-  const remoteSettings = asRecord(profile.settings) ?? {};
+  // Local setup and play are available while the profile is loading. Never
+  // change an in-progress ladder or reset a choice in the open picker.
+  const staleSetup = setupAtLogin !== setupRevision || appPhase !== 'home';
+  let remoteSettings = asRecord(profile.settings) ?? {};
+  if (staleSetup) {
+    remoteSettings = buildFullProfileSettingsPayload(remoteSettings, sanitiseArcadeRunHistory(remoteSettings.arcadeHistory));
+  }
   profileSettingsCache = remoteSettings;
   if (session.isAuthenticated && profile.displayName) {
     startMenu.setAccountSummary(`Signed in: ${profile.displayName}`);
   }
   // Cached match-start profiles can predate a later volume or theme change.
   // Keep server profile precedence and always reconcile Arcade history.
-  const profileSettings = restoredSettings && profile.source === 'cache'
+  const profileSettings = staleSetup || (restoredSettings && profile.source === 'cache')
     ? null
     : coerceStoredSettings(remoteSettings);
   if (profileSettings) {
@@ -4006,6 +4017,7 @@ async function openWebAuthFlow(action: WebAuthMenuAction, request?: WebAuthMenuR
   const restoredSettings = await hydrateScopedPersistence(session.accountId);
   if (restoredSettings === undefined) return;
   const profileGeneration = scopedPersistenceGeneration;
+  const setupAtLogin = setupRevision;
   startMenu.setAccountSummary(formatAccountSummary(session));
   startMenu.setAuthState(session.isAuthenticated);
   await refreshEntitlementGate('session');
@@ -4020,7 +4032,7 @@ async function openWebAuthFlow(action: WebAuthMenuAction, request?: WebAuthMenuR
   }
   if (session.accountId) {
     try {
-      await restoreSessionProfile(session, profileGeneration, restoredSettings);
+      await restoreSessionProfile(session, profileGeneration, restoredSettings, setupAtLogin);
     } catch (error) {
       if (runtimeConfig.features.debugToolsEnabled) {
         console.warn('[profile] post-auth hydration failed; session remains active', error);
@@ -4460,6 +4472,7 @@ function beginMode(
   arcadeSettings?: ArcadeMenuSettings,
   rematch = false,
 ): void {
+  setupRevision++;
   clearOnlineBootstrapState();
   balanceLabSampleTargetFrames = null;
   const resolvedMode = resolveStoredMode(mode);

@@ -34,6 +34,7 @@ function persistenceFixture() {
   const globals: Record<string, any> = {
     scopedPersistenceUserId: 'local:web', scopedPersistenceGeneration: 0, scopedPersistenceReady: false,
     sessionAccountId: null, arcadeHistory: history('guest-run'), profileSettingsCache: {},
+    setupRevision: 0, appPhase: 'home',
     scopedSettingsWriteQueue: Promise.resolve(), scopedArcadeHistoryWriteQueue: Promise.resolve(),
     scopedSettingsRevisions: new Map(), scopedArcadeHistoryRevisions: new Map(),
     PLATFORM_PERSISTENCE_KEYS: { settings: 'settings', arcadeHistory: 'history' },
@@ -168,6 +169,26 @@ describe('account-scoped arcade history integration', () => {
     expect(g.arcadeHistory.entries.map(entry => entry.id)).toEqual(['guest-only']);
     expect(g.applyLoadedProfileSettings).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'training' }));
     expect(g.platform.profile.getProfile).toHaveBeenCalledOnce();
+  });
+
+  test.each(['playing', 'picker', 'returned home'])('a late profile cannot replace Arcade setup while %s', async (phase) => {
+    const { globals: g, switchTo } = persistenceFixture();
+    await switchTo('A');
+    g.applyLoadedProfileSettings.mockClear();
+    let finish!: (value: unknown) => void;
+    g.platform.profile.getProfile = () => new Promise(resolve => { finish = resolve; });
+    g.buildFullProfileSettingsPayload = (base, arcadeHistory) => ({ ...base, mode: 'arcade', arcadeHistory });
+    loadFunctions(['restoreSessionProfile'], g);
+    const pending = g.restoreSessionProfile({ accountId: 'A' }, g.scopedPersistenceGeneration, true, g.setupRevision);
+    if (phase === 'playing') g.appPhase = 'playing';
+    else g.setupRevision++;
+    finish({ accountId: 'A', source: 'remote', settings: { mode: 'endless', arcadeHistory: history('server') } });
+    await pending;
+    expect(g.applyLoadedProfileSettings).not.toHaveBeenCalled();
+    expect(g.arcadeHistory.entries.map(entry => entry.id).sort()).toEqual(['run-A', 'server']);
+    expect(g.platform.profile.saveProfile).toHaveBeenCalledWith('A', {
+      settings: expect.objectContaining({ mode: 'arcade' }),
+    });
   });
 
   test('late profile saves cannot restore old account history or settings', async () => {
