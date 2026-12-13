@@ -1,0 +1,205 @@
+{
+  "01": {
+    "first": "vigil",
+    "second": "abyssal",
+    "open": [
+      "01a",
+      "01b"
+    ],
+    "gapMs": 160,
+    "win": [
+      "01c",
+      "01d"
+    ],
+    "seconds": 3.879
+  },
+  "02": {
+    "first": "vigil",
+    "second": "carillon",
+    "open": [
+      "02a",
+      "02b"
+    ],
+    "gapMs": 160,
+    "win": [
+      "02c",
+      "02d"
+    ],
+    "seconds": 4.246
+  },
+  "03": {
+    "first": "vigil",
+    "second": "seer",
+    "open": [
+      "03a",
+      "03b"
+    ],
+    "gapMs": 95,
+    "win": [
+      "03c",
+      "03d"
+    ],
+    "seconds": 2.918
+  },
+  "04": {
+    "first": "vigil",
+    "second": "hollow",
+    "open": [
+      "04a",
+      "04b"
+    ],
+    "gapMs": 180,
+    "win": [
+      "04c",
+      "04d"
+    ],
+    "seconds": 3.72
+  },
+  "05": {
+    "first": "abyssal",
+    "second": "carillon",
+    "open": [
+      "05a",
+      "05b"
+    ],
+    "gapMs": 160,
+    "win": [
+      "05c",
+      "05d"
+    ],
+    "seconds": 5.155
+  },
+  "06": {
+    "first": "abyssal",
+    "second": "seer",
+    "open": [
+      "06a",
+      "06b"
+    ],
+    "gapMs": 95,
+    "win": [
+      "06c",
+      "06d"
+    ],
+    "seconds": 5.244
+  },
+  "07": {
+    "first": "abyssal",
+    "second": "hollow",
+    "open": [
+      "07a",
+      "07b"
+    ],
+    "gapMs": 180,
+    "win": [
+      "07c",
+      "07d"
+    ],
+    "seconds": 5.022
+  },
+  "08": {
+    "first": "carillon",
+    "second": "seer",
+    "open": [
+      "08a",
+      "08b"
+    ],
+    "gapMs": 160,
+    "win": [
+      "08c",
+      "08d"
+    ],
+    "seconds": 5.703
+  },
+  "09": {
+    "first": "carillon",
+    "second": "hollow",
+    "open": [
+      "09a",
+      "09b"
+    ],
+    "gapMs": 180,
+    "win": [
+      "09c",
+      "09d"
+    ],
+    "seconds": 4.506
+  },
+  "10": {
+    "first": "seer",
+    "second": "hollow",
+    "open": [
+      "10a",
+      "10b"
+    ],
+    "gapMs": 180,
+    "win": [
+      "10c",
+      "10d"
+    ],
+    "seconds": 4.204
+  },
+  "11": {
+    "first": "vigil",
+    "second": "vigil",
+    "open": [
+      "11a",
+      "11b"
+    ],
+    "gapMs": 95,
+    "win": [
+      "11c",
+      "11c"
+    ],
+    "seconds": 3.392
+  },
+  "12": {
+    "first": "abyssal",
+    "second": "abyssal",
+    "open": [
+      "12a",
+      "12b"
+    ],
+    "gapMs": 160,
+    "win": [
+      "12c",
+      "12c"
+    ],
+    "seconds": 4.97
+  },
+  "13": {
+    "first": "carillon",
+    "second": "carillon",
+    "open": [
+      "13a",
+      "13b"
+    ],
+    "gapMs": 160,
+    "win": [
+      "13c",
+      "13c"
+    ],
+    "seconds": 4.604
+  },
+  "14": {
+    "first": "seer",
+    "second": "seer",
+    "open": [
+      "14a",
+      "14b"
+    ],
+    "gapMs": 95,
+    "win": [
+      "14c",
+      "14c"
+    ],
+    "seconds": 4.757
+  },
+  "15": {
+    "first": "hollow",
+    "second": "hollow",
+    "open": [],
+    "win": [],
+    "seconds": 0
+  }
+}

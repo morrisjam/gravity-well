@@ -269,6 +269,8 @@ import {
   roundIntroCall,
   roundIntroSnapshot,
 } from './view/roundCeremony';
+import { MatchPresentation } from './view/matchPresentation';
+import { MatchSequence, castMatch, matchSamples } from './view/matchSequence';
 import {
   applyStageAtmospherePreset,
   createScene,
@@ -732,6 +734,7 @@ let startupMenuGuardArmed = true;
 let p1RoundWins = 0;
 let p2RoundWins = 0;
 let roundTransitionRemaining = 0;
+let presentation: MatchPresentation | null = null;
 /** Seconds into the round-start ceremony (roundCeremony.ts); infinite when there is none. */
 let roundIntroElapsed = Number.POSITIVE_INFINITY;
 /**
@@ -3208,7 +3211,7 @@ const startMenu = createStartMenu({
     returnToHome();
   },
   onPlayAgain: () => {
-    beginUserInitiatedMode(selectedMode, selectedLoadout, selectedAiDifficulty, selectedArcadeSettings);
+    beginUserInitiatedMode(selectedMode, selectedLoadout, selectedAiDifficulty, selectedArcadeSettings, true);
   },
   onJoinRankedQueue: async () => {
     return await joinRankedQueue();
@@ -4184,7 +4187,41 @@ function buildOfflineAiControllersForCurrentMode(): Partial<Record<PlayerId, AiC
 
 const combatReadabilityTracker = createLazyCombatReadabilityTracker();
 
+function closePresentation(): void {
+  if (presentation?.sequence.winner && !presentation.sequence.done) {
+    soundDirector.cancelAnnouncements();
+    audioSystem.stopSample('announcer');
+    voiceDuckingUntilSeconds = 0;
+  }
+  presentation?.dispose();
+  presentation = null;
+  delete hudRoot.dataset.cinematic;
+}
+
+function openMatchPresentation(rematch: boolean): void {
+  if (!playsRoundCeremony()) return;
+  const cast = castMatch(state.players.P1.characterId, state.players.P2.characterId);
+  if (!cast) return;
+  const ready = audioSystem.preloadSamples(matchSamples(cast, rematch));
+  if (!rematch) {
+    presentation = new MatchPresentation(new MatchSequence(cast), audioSystem, ready);
+    hudRoot.dataset.cinematic = 'faceoff';
+  }
+}
+
+function beginVictory(winner: PlayerId): boolean {
+  const wins = winner === 'P1' ? p1RoundWins : p2RoundWins;
+  if (wins + 1 !== currentRoundsToWin()) return false;
+  const cast = castMatch(state.players.P1.characterId, state.players.P2.characterId);
+  if (!cast) return false;
+  soundDirector.announceMatchWinner(winner, cast[winner]);
+  presentation = new MatchPresentation(new MatchSequence(cast, winner), audioSystem, Promise.resolve());
+  hudRoot.dataset.cinematic = 'victory';
+  return true;
+}
+
 function resetCombatPresentation(): void {
+  closePresentation();
   combatReadabilityTracker.reset();
   clearCombatVfxRuntime(sceneContext.combatVfxRuntime);
   sceneContext.lastRenderSnapshot = null;
@@ -4394,6 +4431,7 @@ function beginMode(
   loadout?: PlayersById<CharacterId>,
   aiDifficulty?: AiDifficultyId,
   arcadeSettings?: ArcadeMenuSettings,
+  rematch = false,
 ): void {
   clearOnlineBootstrapState();
   balanceLabSampleTargetFrames = null;
@@ -4438,6 +4476,7 @@ function beginMode(
   roundTransitionRemaining = 0;
   soundDirector.startMatch();
   resetRoundState();
+  openMatchPresentation(rematch);
   appPhase = 'playing';
   recordRuntimeDiagnosticEvent('match_started', 0);
   setTrainingFrameDataVisibility(selectedMode === 'training');
@@ -4500,12 +4539,13 @@ function beginUserInitiatedMode(
   loadout?: PlayersById<CharacterId>,
   aiDifficulty?: AiDifficultyId,
   arcadeSettings?: ArcadeMenuSettings,
+  rematch = false,
 ): void {
   startupMenuGuardArmed = false;
   leaveActiveOnlineSessionBeforeTeardown();
   clearOnlineBootstrapState();
   clearOnlineMatchContext();
-  beginMode(mode, loadout, aiDifficulty, arcadeSettings);
+  beginMode(mode, loadout, aiDifficulty, arcadeSettings, rematch);
 }
 
 function ensureDevOpenMenuButton(): void {
@@ -6403,7 +6443,9 @@ function restartArcadeStageFromLoss(action: ArcadeLossAction): void {
   startMenu.hideHome();
   hudRoot.style.visibility = 'visible';
   syncTrainingFrameDataVisibility();
+  soundDirector.startMatch();
   resetRoundState();
+  openMatchPresentation(true);
   accumulator = 0;
   void platform.presence.setStatus('playing');
 }
@@ -6524,7 +6566,7 @@ function onRoundWin(winner: PlayerId): void {
   commitRoundWin(winner);
 }
 
-function commitRoundWin(winner: PlayerId): void {
+function commitRoundWin(winner: PlayerId, announced = false): void {
   recordRuntimeDiagnosticEvent('round_ended', simulationFrame, winner);
   if (selectedMode === 'training') {
     restartTrainingRound('round_win');
@@ -6554,7 +6596,7 @@ function commitRoundWin(winner: PlayerId): void {
     : 2;
   if (p1RoundWins >= roundsToWin || p2RoundWins >= roundsToWin) {
     // The announcer names the match's winner after the fall.
-    soundDirector.announceMatchWinner(winner, state.players[winner].characterId);
+    if (!announced) soundDirector.announceMatchWinner(winner, state.players[winner].characterId);
     if (selectedMode === 'arcade' && arcadeRun) {
       persistRollbackDiagnostics('arcade_match_end');
       const resolution = resolveArcadeMatch(arcadeRun, winner, p1RoundWins, p2RoundWins, Date.now());
@@ -6882,8 +6924,15 @@ function tick(nowMs: number): void {
     ? elapsedSeconds * localRankedRootSmokeConfig.simulationRate
     : elapsedSeconds;
   if (onlineMatchContext || rollbackSession) combatReadabilityTracker.reset();
+  if (presentation && appPhase === 'playing'
+    && presentation.tick(elapsedSeconds, pauseMenu.isPaused(), soundDirector.announcerIdle(nowSeconds))) {
+    const winner = presentation.sequence.winner;
+    closePresentation();
+    // Defer the result and arcade stage transition until the shot finishes.
+    if (winner) commitRoundWin(winner, true);
+  }
   // The round-start ceremony holds the simulation at its starting state until ENGAGE.
-  if (!pauseMenu.isPaused() && appPhase === 'playing' && roundIntroElapsed < ROUND_INTRO_TOTAL_SECONDS) {
+  if (!presentation && !pauseMenu.isPaused() && appPhase === 'playing' && roundIntroElapsed < ROUND_INTRO_TOTAL_SECONDS) {
     roundIntroElapsed += elapsedSeconds;
   }
   const roundIntroHolding = appPhase === 'playing' && roundIntroElapsed < ROUND_INTRO_SECONDS;
@@ -6892,7 +6941,7 @@ function tick(nowMs: number): void {
     roundFinish.elapsed += elapsedSeconds;
     if (!roundFinish.handedOn && appPhase === 'playing' && roundFinish.elapsed >= ROUND_FINISH_SECONDS) {
       roundFinish.handedOn = true;
-      onRoundWin(roundFinish.winner);
+      if (!beginVictory(roundFinish.winner)) onRoundWin(roundFinish.winner);
     }
   }
   const roundCeremonyHolding = roundIntroHolding || (appPhase === 'playing' && roundFinish !== null);
@@ -7180,7 +7229,10 @@ function tick(nowMs: number): void {
     if (!resolvingOnlineRound) {
       roundTransitionRemaining -= elapsedSeconds;
       if (roundTransitionRemaining <= 0) {
+        const nextStage = selectedMode === 'arcade' && p1RoundWins === 0 && p2RoundWins === 0;
+        if (nextStage) soundDirector.startMatch();
         resetRoundState({ advanceOfflineRound: true });
+        if (nextStage) openMatchPresentation(false);
         startMenu.hideRoundBanner();
         appPhase = 'playing';
       }
@@ -7244,21 +7296,27 @@ function tick(nowMs: number): void {
   const nextMusicState = resolveAdaptiveMusicState(appPhase, snapshot);
   musicStateController.setState(nextMusicState, musicClockSeconds);
   const dynamicRange = getDynamicRangeMixMultipliers(audioSettings.dynamicRangeMode);
-  const duckingActive = audioSettings.voiceDuckingEnabled && nowSeconds < voiceDuckingUntilSeconds;
+  const exchange = presentation?.sequence;
+  const duckingActive = audioSettings.voiceDuckingEnabled && (nowSeconds < voiceDuckingUntilSeconds
+    || !!exchange?.speech || (exchange && !exchange.winner && !!exchange.cast.lines.opening));
   const duckingFactor = duckingActive ? 0.58 : 1;
   const musicStateGain = musicStateController.tick(musicClockSeconds);
-  audioSystem.setBusVolume('master', audioSettings.masterVolume * dynamicRange.master);
+  const openingPlaying = appPhase === 'home' && startMenu.openingPlaying;
+  audioSystem.setBusVolume('master', openingPlaying ? 0 : audioSettings.masterVolume * dynamicRange.master);
   audioSystem.setBusVolume('music', audioSettings.musicVolume * dynamicRange.music * musicStateGain * duckingFactor);
   audioSystem.setBusVolume('sfx', audioSettings.sfxVolume * dynamicRange.sfx * duckingFactor);
   audioSystem.setBusVolume('voice', audioSettings.voiceVolume * dynamicRange.voice);
 
-  const roundCall = appPhase === 'playing'
+  const roundCall = !presentation && appPhase === 'playing'
     ? roundIntroCall(roundIntroElapsed, roundCallLabel(p1RoundWins, p2RoundWins, currentRoundsToWin()))
     : null;
   // The match as shown: the round-start boost-in, or the loser's fall after the winning dunk.
   let shownSnapshot: RenderSnapshot | null = null;
   if (appPhase === 'home') {
-    renderMenuBackdrop(sceneContext, snapshot, nowSeconds, getMenuBackdropFocus());
+    if (!openingPlaying) renderMenuBackdrop(sceneContext, snapshot, nowSeconds, getMenuBackdropFocus());
+  } else if (presentation && appPhase === 'playing') {
+    renderMenuBackdrop(sceneContext, snapshot, presentation.sequence.elapsed, presentation.backdropFocus);
+    presentation.draw(sceneContext, audioSettings.subtitlesEnabled);
   } else {
     const finishShown = roundFinish
       && (appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over');
@@ -7269,6 +7327,8 @@ function tick(nowMs: number): void {
   }
   const musicPlays = appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over';
   if (!musicPlays) {
+    roundMusic = null;
+  } else if (presentation && !presentation.sequence.winner) {
     roundMusic = null;
   } else if (appPhase === 'playing' && !roundFinish) {
     roundMusic = roundMusicTrack(
@@ -7664,6 +7724,7 @@ window.addEventListener('beforeunload', () => {
   window.removeEventListener('unhandledrejection', handleRuntimeUnhandledRejection);
   canvas.removeEventListener('webglcontextlost', handleRendererContextLost);
   canvas.removeEventListener('webglcontextrestored', handleRendererContextRestored);
+  closePresentation();
   startMenu.dispose();
   onlineDevMenu?.dispose();
   replayViewer.dispose();

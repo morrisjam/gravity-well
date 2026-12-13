@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fuelRingDashes, pilotExpression } from './pilotCards';
+import { combatCallout, fuelRingDashes, pilotExpression } from './pilotCards';
 
 const pilot = (overrides: Partial<Parameters<typeof pilotExpression>[0]> = {}) => ({
   id: 'P1' as const, fuel: 300, maxFuel: 300, helpless: 0, recovering: 0, boostActive: false, superBoost: 0, ...overrides,
@@ -7,6 +7,14 @@ const pilot = (overrides: Partial<Parameters<typeof pilotExpression>[0]> = {}) =
 const calm = { fierce: false, shocked: false };
 
 describe('pilot cards', () => {
+  test('one cue covers a counter and its launch, while standalone parries and launches keep their names', () => {
+    expect(combatCallout('parried', true)).toBe('Counter');
+    expect(combatCallout('launch_hit', true)).toBeUndefined();
+    expect(combatCallout('clash', true)).toBe('Clash');
+    expect(combatCallout('parried', false)).toBe('Parry');
+    expect(combatCallout('launch_hit', false)).toBe('Launch');
+  });
+
   test('fuel ring lights whole segments and part of the next, always leaving the gaps', () => {
     const lengths = (share: number) => fuelRingDashes(share).split(' ').map(Number);
     const full = lengths(1);

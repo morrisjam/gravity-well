@@ -849,7 +849,7 @@ def rescale() -> None:
     bpy.context.view_layer.update()
 
 
-def build_character() -> None:
+def build_character(*, game_detail: bool = False) -> None:
     build_head()
     build_mantle()
     build_jets()
@@ -858,6 +858,9 @@ def build_character() -> None:
     for k in TENTACLES:
         build_tentacle(k)
     build_fx_anchors()
+    if game_detail:
+        from abyssal_detail import build_game_armour
+        build_game_armour(EYE_LAYOUT, HEAD_RADII[0], on_head, jet_points)
     rescale()
 
 
@@ -1183,10 +1186,21 @@ def build_clips() -> None:
     trail_down = {name: (-24.0 if i == 0 else -8.0, 0.0, 0.0) for k in TENTACLES for i, name in enumerate(tentacle_bones(k))}
     trail_up = {name: ((8.0 if (k - 1) % 3 == 0 else 24.0) if i == 0 else 6.0, 0.0, 0.0) for k in TENTACLES for i, name in enumerate(tentacle_bones(k))}
     sweep_forward = {name: (-46.0 if i == 0 else -12.0, 0.0, 0.0) for k in TENTACLES for i, name in enumerate(tentacle_bones(k))}
-    fwd_open, fwd_shut = swim(MOVE_FORWARD_BODY, MOVE_FORWARD_WHIP, None, (0.0, -0.04, 0.0), {}, {})
+    # Spread the crown on intake and trail its tips after the mantle pushes.
+    spread = tentacle_fan(14.0, 2.0, per_spread=2.0, down=-6.0)
+    fwd_open, fwd_shut = swim(MOVE_FORWARD_BODY, MOVE_FORWARD_WHIP, None, (0, -.064, 0), spread, {})
+    fwd_open = add_pose(fwd_open, {"body": (-8, 0, -3), "mantle_2": (3, 0, 0)})
+    fwd_shut = add_pose(fwd_shut, {"body": (4, 0, 2)})
+    flick = add_pose(fwd_shut, {tentacle_bones(k)[-1]: (-11 if k % 2 else 8, 0, 0) for k in TENTACLES})
     back_open, back_shut = swim(MOVE_BACK_BODY, MOVE_BACK_WHIP_L, MOVE_BACK_WHIP_R, (0.0, 0.04, 0.0), {}, sweep_forward)
     up_open, up_shut = swim(MOVE_UP_BODY, MOVE_FORWARD_WHIP, None, (0.0, 0.0, 0.03), trail_down, trail_down)
     down_open, down_shut = swim(MOVE_DOWN_BODY, IDLE_WHIP_L, IDLE_WHIP_R, (0.0, 0.0, -0.03), trail_up, trail_up)
+
+    # Rear up before the reverse stroke. The clubs stay cocked.
+    back_open = add_pose(back_open, {"body": (-9, 0, 4), "mantle_3": (4, 0, 0)})
+    back_shut = add_pose(back_shut, {"body": (5, 0, -4)})
+    up_open = add_pose(up_open, {"body": (-8, 0, 0), "mantle_2": (-5, 0, 0)})
+    down_shut = add_pose(down_shut, {"body": (10, 0, 0), "mantle_2": (5, 0, 0)})
 
     # Lash.
     tentacles_back = tentacle_fan(16.0, 6.0, per_spread=2.0, growth=1.2)
@@ -1286,7 +1300,7 @@ def build_clips() -> None:
     S.clips = (
         Clip("idle", 48, (Key(1, idle), Key(49, idle)), loop=True, notes="coiled hover: mantle up at the opponent, whips cocked forward under the arrowhead, tentacles undulating"),
         Clip("boost", 24, loop(24, (boost, boost_a, boost, boost_b)), loop=True, hover=0.0, notes="mantle-first dart: level, fins folded, tentacles and whips streamlined behind, buffeting"),
-        Clip("move_forward", 24, (Key(1, fwd_open), Key(10, fwd_shut, "out"), Key(16, fwd_shut), Key(25, fwd_open)), loop=True, hover=0.0, snap=1.3, notes="swimming at the opponent: mantle level, a crown stroke and a jet pulse per loop"),
+        Clip("move_forward", 24, (Key(1, fwd_open), Key(10, fwd_shut, "out"), Key(15, flick), Key(25, fwd_open)), loop=True, hover=0.0, snap=1.3, notes="swimming at the opponent: mantle level, a crown stroke and a jet pulse per loop"),
         Clip("move_back", 24, (Key(1, back_open), Key(10, back_shut, "out"), Key(16, back_shut), Key(25, back_open)), loop=True, hover=0.0, snap=1.3, notes="backing off: reared up, clubs raised, the crown sweeping forward to shove it back"),
         Clip("move_up", 24, (Key(1, up_open), Key(10, up_shut, "out"), Key(16, up_shut), Key(25, up_open)), loop=True, hover=0.0, snap=1.3, notes="climbing: mantle steeply up, tentacles stroking down beneath it"),
         Clip("move_down", 24, (Key(1, down_open), Key(10, down_shut, "out"), Key(16, down_shut), Key(25, down_open)), loop=True, hover=0.0, snap=1.3, notes="dropping: mantle tipped down, tentacles streaming up behind"),
@@ -1797,7 +1811,7 @@ def main() -> None:
     build_materials()
     build_rig()
     S.rig.data.pose_position = "REST"
-    build_character()
+    build_character(game_detail=options["export"])
     if S.style == "toon":
         apply_outlines()
     S.rig.data.pose_position = "POSE"

@@ -21,6 +21,8 @@ const DUNKED_SHARE = 0.5;
 
 type Range = readonly [number, number];
 
+// Align the first active sample of every launch and dunk with its impact
+// cue. A first-tick hit can end the active phase immediately.
 /** Where each gameplay phase lives in one character's baked clips. */
 export interface ClipSegments {
   idle: { clip: string; frames: number };
@@ -29,7 +31,7 @@ export interface ClipSegments {
   /** Played once, at its own pace, as the fighter leaves rest (the Bell's lids open on "Engage"). */
   wake?: { clip: string; frames: number };
   boost: { clip: string; frames: number };
-  helpless: { clip: string; frames: number };
+  helpless: { clip: string; frames: number; returnToIdleSeconds?: number };
   launch: { clip: string; startup: Range; active: Range; recovery: Range };
   dunk: { clip: string; startup: Range; active: Range; recovery: Range };
   /**
@@ -39,6 +41,8 @@ export interface ClipSegments {
    */
   special: { clip: string; startup: Range; active: Range; guard?: Range; arrive?: Range; recovery: Range };
   parry: { clip: string; active: Range; hold: Range };
+  /** Animate the outgoing guard when the sim returns to idle without recovery. */
+  wingReturn?: { parryEnd: number; seconds: number };
   break: { clip: string; active: Range };
   dunked: { clip: string; range: Range };
   recover: { clip: string; range: Range };
@@ -52,10 +56,11 @@ export const VANGUARD_SEGMENTS: ClipSegments = {
   rest: { clip: 'VG_rest', frames: 48 },
   boost: { clip: 'VG_boost', frames: 24 },
   helpless: { clip: 'VG_helpless', frames: 48 },
-  launch: { clip: 'VG_launch', startup: [3, 10], active: [10, 14], recovery: [14, 36] },
-  dunk: { clip: 'VG_dunk', startup: [2, 17], active: [17, 21], recovery: [21, 48] },
+  launch: { clip: 'VG_launch', startup: [3, 13], active: [13, 14], recovery: [14, 36] },
+  dunk: { clip: 'VG_dunk', startup: [2, 20], active: [20, 21], recovery: [21, 48] },
   special: { clip: 'VG_bastion', startup: [1, 7], active: [7, 12], guard: [12, 28], recovery: [28, 44] },
   parry: { clip: 'VG_parry', active: [1, 14], hold: [14, 28] },
+  wingReturn: { parryEnd: 40, seconds: 0.20 },
   break: { clip: 'VG_break', active: [1, 14] },
   dunked: { clip: 'VG_dunked', range: [1, 17] },
   recover: { clip: 'VG_recover', range: [1, 18] },
@@ -66,9 +71,10 @@ export const VANGUARD_SEGMENTS: ClipSegments = {
 export const DUELIST_SEGMENTS: ClipSegments = {
   idle: { clip: 'DU_idle', frames: 36 },
   boost: { clip: 'DU_boost', frames: 24 },
-  helpless: { clip: 'DU_helpless', frames: 48 },
-  launch: { clip: 'DU_launch', startup: [3, 8], active: [8, 12], recovery: [12, 32] },
-  dunk: { clip: 'DU_dunk', startup: [2, 18], active: [18, 22], recovery: [22, 48] },
+  // Give the paired wings time to fold as the Duelist turns out of a tumble.
+  helpless: { clip: 'DU_helpless', frames: 48, returnToIdleSeconds: 0.18 },
+  launch: { clip: 'DU_launch', startup: [3, 10], active: [10, 12], recovery: [12, 32] },
+  dunk: { clip: 'DU_dunk', startup: [2, 20], active: [20, 22], recovery: [22, 48] },
   special: { clip: 'DU_dash', startup: [1, 4], active: [4, 10], recovery: [10, 26] },
   parry: { clip: 'DU_parry', active: [1, 12], hold: [12, 26] },
   break: { clip: 'DU_break', active: [1, 14] },
@@ -82,8 +88,8 @@ export const ABYSSAL_SEGMENTS: ClipSegments = {
   idle: { clip: 'AB_idle', frames: 48 },
   boost: { clip: 'AB_boost', frames: 24 },
   helpless: { clip: 'AB_helpless', frames: 48 },
-  launch: { clip: 'AB_launch', startup: [3, 8], active: [8, 12], recovery: [12, 32] },
-  dunk: { clip: 'AB_dunk', startup: [2, 18], active: [18, 22], recovery: [22, 48] },
+  launch: { clip: 'AB_launch', startup: [3, 10], active: [10, 12], recovery: [12, 32] },
+  dunk: { clip: 'AB_dunk', startup: [2, 20], active: [20, 22], recovery: [22, 48] },
   special: { clip: 'AB_reel', startup: [1, 13], active: [13, 19], recovery: [19, 48] },
   parry: { clip: 'AB_parry', active: [1, 12], hold: [12, 26] },
   break: { clip: 'AB_break', active: [1, 14] },
@@ -100,8 +106,8 @@ export const VOID_SEER_SEGMENTS: ClipSegments = {
   idle: { clip: 'VS_idle', frames: 48 },
   boost: { clip: 'VS_boost', frames: 24 },
   helpless: { clip: 'VS_helpless', frames: 48 },
-  launch: { clip: 'VS_launch', startup: [3, 8], active: [8, 12], recovery: [12, 32] },
-  dunk: { clip: 'VS_dunk', startup: [2, 18], active: [18, 22], recovery: [22, 48] },
+  launch: { clip: 'VS_launch', startup: [3, 10], active: [10, 12], recovery: [12, 32] },
+  dunk: { clip: 'VS_dunk', startup: [2, 20], active: [20, 22], recovery: [22, 48] },
   special: { clip: 'VS_void_step', startup: [1, 10], active: [10, 16], arrive: [16, 26], recovery: [26, 40] },
   parry: { clip: 'VS_parry', active: [1, 12], hold: [12, 26] },
   break: { clip: 'VS_break', active: [1, 14] },
@@ -121,8 +127,8 @@ export const BELL_SEGMENTS: ClipSegments = {
   wake: { clip: 'BL_intro', frames: 36 },
   boost: { clip: 'BL_boost', frames: 24 },
   helpless: { clip: 'BL_helpless', frames: 48 },
-  launch: { clip: 'BL_launch', startup: [1, 13], active: [13, 17], recovery: [17, 44] },
-  dunk: { clip: 'BL_dunk', startup: [2, 20], active: [20, 24], recovery: [24, 56] },
+  launch: { clip: 'BL_launch', startup: [1, 15], active: [15, 17], recovery: [17, 44] },
+  dunk: { clip: 'BL_dunk', startup: [2, 22], active: [22, 24], recovery: [24, 56] },
   special: { clip: 'BL_shard', startup: [1, 6], active: [6, 8], recovery: [8, 20] },
   parry: { clip: 'BL_parry', active: [1, 10], hold: [10, 26] },
   break: { clip: 'BL_break', active: [1, 14] },
@@ -368,11 +374,31 @@ export function advanceClipMemory(memory: ClipMemory, own: FighterSnapshot, game
     memory.switchedAt = gameTime;
     const restChange = segments.rest !== undefined
       && (pose.clip === segments.rest.clip || memory.current.clip === segments.rest.clip);
-    memory.blendSeconds = attackOf(key) ? ATTACK_BLEND_SECONDS : restChange ? REST_BLEND_SECONDS : BLEND_SECONDS;
+    const returning = memory.current.clip === segments.helpless.clip && pose.clip === segments.idle.clip;
+    const idleBlend = returning ? segments.helpless.returnToIdleSeconds : undefined;
+    memory.blendSeconds = attackOf(key) ? ATTACK_BLEND_SECONDS : restChange ? REST_BLEND_SECONDS : idleBlend ?? BLEND_SECONDS;
   }
   memory.current = pose;
   memory.lastGameTime = gameTime;
   memory.lastElapsed = own.presentationElapsedSeconds ?? null;
+  // An unbroken guard can go directly to hover. Sample its authored fold on the
+  // outgoing layer so the wing travels around the shoulder. Gameplay and effects
+  // already see idle, and a new action replaces the blend immediately.
+  const from = memory.previous;
+  if (from && segments.wingReturn && pose.clip === segments.idle.clip) {
+    const special = from.clip === segments.special.clip;
+    const held = special ? segments.special.guard : from.clip === segments.parry.clip ? segments.parry.hold : undefined;
+    const start = special ? held?.[0] : segments.parry.active[1] - 2;
+    if (held && start !== undefined && from.frame >= start && from.frame <= held[1]) {
+      const t = Math.max(0, (gameTime - memory.switchedAt) / segments.wingReturn.seconds);
+      if (t < 1) {
+        const end = special ? segments.special.recovery[1] : segments.wingReturn.parryEnd;
+        const frame = t === 0 ? from.frame : through([held[1], end], t);
+        return { current: pose, previous: { clip: from.clip, frame }, weight: t * t, reset };
+      }
+      memory.previous = null;
+    }
+  }
   const weight = memory.previous ? Math.min(1, (gameTime - memory.switchedAt) / memory.blendSeconds) : 1;
   if (weight >= 1) memory.previous = null;
   return { current: pose, previous: memory.previous, weight, reset };

@@ -4,7 +4,8 @@ Vanguard against the Void Seer above the Well, 19 cuts on the temp score's beat 
 (opening_rite_timing.py), getting faster toward the crescendo:
   R03 the talon ignites, the fin-vanes snap open, it sinks into a low coil;
   R04/R05 its Talon Lunge straight into his lance: shockwave, then the grind;
-  R06 his pilot straining; R07 the break;
+  R06 the lock, side-on and wide, under the pilots' face-off (opening_rite_faceoff.py,
+  superimposed R04-R07 in the edit); R07 the break;
   R08 the Void Step: it smears out and reappears behind him, vanes flaring;
   R09 his wing comes up as a wall and its Tail Lash cracks against it;
   R10/R11 his boost and the strike on its pauldron; R12 it recoils, eye flaring;
@@ -18,8 +19,9 @@ Lunge, Execution, Void Step and Tail Lash poses, rebuilt with its own vanes/tail
 solvers), with cinematic materials here. Both characters share gw_rig_common's single
 state, so each one's state is saved after it is built and swapped in before it is
 posed or baked (opening_rite_common.save_state / use_state). Its pilot is the dark-haired
-young woman with the violet-glowing blindfold; R12 can become her flinch once
-pilots/pilot_seer.blend exists.
+young woman with the violet-glowing blindfold. Since James's note of 2026-12-10 both pilots
+appear once, together, in the face-off over the clash, so R06 is mech action again and R12
+stays the Seer itself recoiling (PILOT_INSERT turns the old R06 cockpit insert back on).
 
 The fight is authored once in continuous "action time"; each shot maps its edit frames
 onto a stretch of it (with slow motion and overlaps) and carries its own camera.
@@ -361,6 +363,7 @@ class SparkBurst:
 # --------------------------------------------------------------------------------------
 
 VG_PIT = Vector((600.0, 0.0, 0.0))
+PILOT_INSERT = False     # the old R06 cockpit insert; the face-off replaced it (2026-12-10)
 
 
 def seated(P, rig):
@@ -626,10 +629,10 @@ def make_shots(F: Fight, pits) -> List[C.Shot]:
         loc = P_CLASH + Vector((0.5, -2.2, 0.75)) + Vector((-0.3 * u, 0.25 * u, 0)) + sh(t, 0.035, 2.4, 4)
         return loc, P_CLASH, 12.0, None, 2.3
 
-    def r06(u, t):   # Vanguard's pilot straining
-        head = pits["vg_rig"].matrix_world @ pits["vg_rig"].pose.bones["head"].bone.head_local
-        loc = VG_PIT + Vector((0.30, -1.0, 1.50)) + sh(t, 0.006, 2.0, 5)
-        return loc, VG_PIT + Vector((0.0, -0.12, 1.58)), 3.0, None, None
+    def r06(u, t):   # the lock, side-on and wide from R04's side, low: the pair small in the centre, the
+        # flash between them, room either side for the superimposed pilots
+        loc = P_CLASH + Vector((C.lerp(0.5, 0.1, u), -8.2, -0.9)) + sh(t, 0.045, 2.6, 5)
+        return loc, P_CLASH + Vector((0.0, 0.0, 0.15)), 1.5, None, None
 
     def r07(u, t):   # reverse: over the Seer's shoulder at Vanguard, they break apart
         s = sc(t)
@@ -728,7 +731,7 @@ def make_shots(F: Fight, pits) -> List[C.Shot]:
         "R03_seer_ignites": (32, 0.0, "the talon ignites violet, the fin-vanes snap open, it sinks into a low coil", "medium, low on its talon side", "slow drift", r03),
         "R04_clash": (30, 0.0, "the rush: the Talon Lunge straight into the lance on the bar line, shockwave (slow motion)", "wide, side-on", "slow truck; impact shake", r04),
         "R05_grind": (70, 16.0, "lance point and talon point locked, grinding, sparks", "insert, tight", "drift in, shake", r05),
-        "R06_vanguard_pilot": (45, 0.0, "his pilot strains against the lock (proxy pilot)", "close-up", "handheld", r06),
+        "R06_lock": (35, 0.0, "the lock, side-on: lance and talon grinding at the flash, under the pilots' face-off", "wide, side-on, low", "slow creep; grind shake", r06),
         "R07_break": (30, 0.0, "over the Seer's shoulder: they break apart", "over-shoulder medium", "impact shake", r07),
         "R08_void_step": (28, 0.0, "the Void Step: it crouches, smears out, and reappears behind him with the vanes flaring", "wide", "whip pan after the smear", r08),
         "R09_wall": (30, 0.0, "his wing comes up as a wall; the Tail Lash cracks against it", "low two-shot across them", "jolt on the hit", r09),
@@ -767,7 +770,7 @@ def build(opts):
     C.build_mist(radius=150.0, top=30.0, density=0.003, swirl_rate=0.02, frames=560)
     fx = FX()
     F = Fight()
-    pits = build_pilots(fx)
+    pits = build_pilots(fx) if PILOT_INSERT else None
     shots = make_shots(F, pits)
     end = C.layout_shots(shots)
     C.build_cameras(shots)
@@ -949,12 +952,14 @@ def bake(F: Fight, shots, E, pits):
     rng = random.Random(9)
     # The pilot set renders only in its own insert: the real pilot (pilot_vanguard.blend)
     # is heavy, and evaluating it on every frame of the fight cost ~3.6 s a frame.
-    pit_objs = set(pits["vg_rig"].users_collection[0].all_objects)
-    pit_objs |= set(bpy.data.collections["Cockpit_Vanguard"].all_objects)
-    pit_objs |= {o for o in bpy.data.objects if o.name.startswith("L_vg_")}
+    pit_objs = set()
+    if pits:
+        pit_objs = set(pits["vg_rig"].users_collection[0].all_objects)
+        pit_objs |= set(bpy.data.collections["Cockpit_Vanguard"].all_objects)
+        pit_objs |= {o for o in bpy.data.objects if o.name.startswith("L_vg_")}
     for f, s in samples:
         t = s.action_time(f)
-        in_pit = s.name == "R06_vanguard_pilot"
+        in_pit = PILOT_INSERT and s.name == "R06_vanguard_pilot"
         for o in pit_objs:
             o.hide_render = not in_pit
             o.keyframe_insert("hide_render", frame=f)
@@ -1106,14 +1111,15 @@ def bake(F: Fight, shots, E, pits):
         sa = t - T_SPLASH
         E["throat_flash"].data.energy = 250000 * C.ease_out(sa / 2) * (1 - C.smooth((sa - 2) / 14)) if sa >= 0 else 0.0
         E["throat_flash"].data.keyframe_insert("energy", frame=f)
-        # Pilots
-        prig = pits["vg_rig"]
-        for bone, (x, y, z) in pilot_pose_vanguard(t).items():
-            if bone in prig.pose.bones:
-                P.set_bone_rot(prig, bone, x, y, z, frame=f)
-        vf = 12 * (0.6 + 0.4 * math.sin(t * 1.9) * math.sin(t * 3.3)) * C.smooth((t - 84) / 2) * (1 - C.smooth((t - 112) / 4))
-        pits["vg_flash"].data.energy = vf
-        pits["vg_flash"].data.keyframe_insert("energy", frame=f)
+        # Pilots (the old R06 insert, off since the face-off)
+        if pits:
+            prig = pits["vg_rig"]
+            for bone, (x, y, z) in pilot_pose_vanguard(t).items():
+                if bone in prig.pose.bones:
+                    P.set_bone_rot(prig, bone, x, y, z, frame=f)
+            vf = 12 * (0.6 + 0.4 * math.sin(t * 1.9) * math.sin(t * 3.3)) * C.smooth((t - 84) / 2) * (1 - C.smooth((t - 112) / 4))
+            pits["vg_flash"].data.energy = vf
+            pits["vg_flash"].data.keyframe_insert("energy", frame=f)
         # Camera
         C.key_camera(s, f, t)
     for o in bpy.data.objects:

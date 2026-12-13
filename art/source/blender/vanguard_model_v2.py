@@ -9,7 +9,7 @@ Then compose the review sheets and GIFs with the system Python (needs Pillow):
   python3 art/source/blender/vanguard_model_v2_review.py
 
 Design changes from canon v1 (art/reference/vanguard/README.md), requested 2026-12-07/08:
-- the single left-shoulder wing is a jointed, curved wing of plates and primary feathers.
+- the single left-shoulder wing is a jointed wing with one tapered end plate.
   It drapes over the shoulder like a half cape, wraps forward over the left forearm to
   guard, extends forward as a wall, tucks back in a dive and spreads like a bird wing in
   flight;
@@ -43,7 +43,7 @@ from gw_rig_common import (  # noqa: E402  (the shared module sits beside this s
     build_materials, chain_loft, check_clipping, clear_scene, ease, evaluate, export_glb,
     front_projector, inset_polygon, loft, merged, mirror_outline, mirrored, mix_pose, oval,
     parse_args, place_camera, plate, pose_bone_world, render_clips, render_to, ring,
-    sample_keys, sculpt_sphere, section_frame, setup_scene, shell_patch, side_projector,
+    part_from_data, sample_keys, sculpt_sphere, section_frame, setup_scene, shell_patch, side_projector,
     sweep, write_metrics,
 )
 
@@ -129,10 +129,6 @@ WING_POINTS: Tuple[Vec3, ...] = (
     (0.37, 0.26, 0.81),
     (0.385, 0.27, 0.53),
 )
-# Primary feathers hang from the last joint, offset across the wing (leading edge first).
-FEATHER_OFFSETS: Tuple[float, ...] = (0.13, 0.05, -0.03)
-FEATHER_LENGTH = 0.4
-
 LANCE_DIRECTION = Vector((-0.12, -0.62, -0.78)).normalized()
 # Blade tip, in metres from the grip along the lance.
 LANCE_TIP_T = 1.46
@@ -157,11 +153,6 @@ def wing_axes(index: int) -> Tuple[Vector, Vector, Vector, Vector]:
     if u_axis.x < 0.0:
         u_axis = -u_axis
     return a, u_axis, v_axis, u_axis.cross(v_axis).normalized()
-
-
-def feather_root(index: int) -> Vector:
-    _, u_axis, _, _ = wing_axes(2)
-    return Vector(WING_POINTS[3]) + u_axis * FEATHER_OFFSETS[index]
 
 
 def bone_specs() -> List[BoneSpec]:
@@ -190,10 +181,6 @@ def bone_specs() -> List[BoneSpec]:
         name = f"wing_{index + 1}"
         specs.append(BoneSpec(name, WING_POINTS[index], WING_POINTS[index + 1], parent, FRONT))
         parent = name
-    _, _, v_axis, _ = wing_axes(2)
-    for index in range(len(FEATHER_OFFSETS)):
-        root = feather_root(index)
-        specs.append(BoneSpec(f"wing_feather_{index + 1}", tuple(root), tuple(root + v_axis * FEATHER_LENGTH), "wing_3", FRONT))
     grip = lance_grip()
     specs.append(BoneSpec("lance", tuple(grip), tuple(grip + LANCE_DIRECTION * 0.3), "hand.R", UP))
     # Thrust controls: the right hand can follow an IK target so the lance travels in a
@@ -723,14 +710,14 @@ def seam_edge(v0: float, start: float, end: float, shift: float) -> List[Vec2]:
 
 
 # (trailing u, leading u) at each plate's top and bottom. Each plate starts exactly as wide
-# as the one above ends, and the last ends at the outer primaries' edges, so the outline
-# tapers without steps into the point.
-FEATHER_HALF_WIDTH = 0.046
-PRIMARY_SPAN = (FEATHER_OFFSETS[-1] - FEATHER_HALF_WIDTH, FEATHER_OFFSETS[0] + FEATHER_HALF_WIDTH)
+# as the plate above it. The cap follows the last plate without its own hinge.
+CAP_SPAN = (-0.076, 0.176)
+CAP_POINT = (0.070, 0.478)
+CAP_LAYER = 0.083
 WING_PLATE_EDGES: Tuple[Tuple[float, float, float, float], ...] = (
     (-0.05, 0.28, -0.12, 0.27),
     (-0.12, 0.27, -0.10, 0.23),
-    (-0.10, 0.23, PRIMARY_SPAN[0], PRIMARY_SPAN[1]),
+    (-0.10, 0.23, CAP_SPAN[0], CAP_SPAN[1]),
 )
 SHOULDER_CAP: List[Vec2] = [(-0.05, -0.03), (0.04, -0.10), (0.18, -0.19), (0.28, -0.06)]
 
@@ -747,30 +734,49 @@ def wing_plate_outline(index: int) -> List[Vec2]:
     return top + bottom + side
 
 
-# Primaries: three blades below the last plate whose tops follow its seam and whose tips
-# lean in to meet in one point under the seam apexes. The middle one is longest.
-FEATHER_LENGTHS: Tuple[float, ...] = (0.45, 0.50, 0.45)
-
-
-def feather_outline(index: int) -> List[Vec2]:
-    offset, length, w = FEATHER_OFFSETS[index], FEATHER_LENGTHS[index], FEATHER_HALF_WIDTH
-    lean = SEAM_APEX_U - offset  # tip offset across the wing, toward the shared point
-    top = [(u - offset, v) for u, v in seam_edge(segment_length(2), offset - w, offset + w, -segment_length(2) - SEAM_OVERLAP)]
-    return top + [
-        (w * 0.92 + lean * 0.45, length * 0.45),
-        (lean + 0.008, length - 0.03),
-        (lean, length),
-        (lean - 0.008, length - 0.03),
-        (-w * 0.92 + lean * 0.45, length * 0.45),
-    ]
-
-
-def feather_tip(index: int) -> Vector:
-    _, u_axis, v_axis, _ = wing_axes(2)
-    return feather_root(index) + u_axis * (SEAM_APEX_U - FEATHER_OFFSETS[index]) + v_axis * (FEATHER_LENGTHS[index] - 0.02)
-
-
 WING_CURVE = 0.9  # plate edges wrap forward around the body
+
+
+def cap_position(u: float, v: float, depth: float = 0.0) -> Vector:
+    _, across, along, normal = wing_axes(2)
+    offset = CAP_LAYER - WING_CURVE * (u - SEAM_APEX_U) ** 2 + depth
+    return Vector(WING_POINTS[3]) + across * u + along * v + normal * offset
+
+
+def build_wing_cap() -> None:
+    """One closed shell. Both navy faces share their perimeter with the amber rim."""
+    top = seam_edge(0.0, *CAP_SPAN, -SEAM_OVERLAP)
+    outer = top + [(0.151, 0.192), CAP_POINT, (-0.050, 0.166)]
+    inner = inset_polygon(outer, 0.015)
+    count = len(outer)
+    verts, faces, border, sides = [], [], [], []
+    # The cap tucks behind the last chevron and follows its curve on both sides.
+    for side in (1, -1):
+        start = len(verts)
+        for ring, depth in ((outer, 0.0105), (inner, 0.014)):
+            verts.extend(cap_position(u, v, side * depth) for u, v in ring)
+        center = len(verts)
+        verts.append(cap_position(0.055, 0.152, side * 0.016))
+        for k in range(count):
+            a, b = start + k, start + (k + 1) % count
+            border.append(len(faces))
+            faces.append((a, b, b + count, a + count))
+            faces.append((a + count, b + count, center))
+    back = count * 2 + 1
+    for k in range(count):
+        j = (k + 1) % count
+        sides.append(len(faces))
+        faces.append((k, k + back, j + back, j))
+    cap = part_from_data("wing_end_plate", verts, faces, "armor", "wing_3",
+                         flat_faces=sides, bevel=0.002)
+    mesh = cap.data
+    if "outline" in S.materials:
+        mesh.materials[1] = S.materials["trim"]
+        mesh.materials.append(S.materials["outline"])
+    else:
+        mesh.materials.append(S.materials["trim"])
+    for face in border + sides:
+        mesh.polygons[face].material_index = 1
 
 
 def wing_plate(name: str, outline: Sequence[Vec2], origin: Vector, u_axis: Vector, v_axis: Vector, bone: str, layer: float, curve_mid: float) -> None:
@@ -802,13 +808,7 @@ def build_wing() -> None:
             cap=0.2,
             subsurf=1,
         )
-    _, u_axis, v_axis, _ = wing_axes(2)
-    for index in range(len(FEATHER_OFFSETS)):
-        outline = feather_outline(index)
-        root = feather_root(index)
-        # Feather coordinates start at the feather root, so shift the shared curve centre.
-        local_mid = curve_mid - FEATHER_OFFSETS[index]
-        wing_plate(f"wing_feather_{index + 1}", outline, root, u_axis, v_axis, f"wing_feather_{index + 1}", 0.08 + 0.02 * index, local_mid)
+    build_wing_cap()
 
 
 # --------------------------------------------------------------------------------------
@@ -864,7 +864,7 @@ def build_lance() -> None:
 FX_ANCHORS: Tuple[Tuple[str, str, Callable[[], Vector]], ...] = (
     ("fx_lance_tip", "lance", lambda: lance_grip() + LANCE_DIRECTION * (LANCE_TIP_T - 0.02)),
     ("fx_lance_butt", "lance", lambda: lance_grip() - LANCE_DIRECTION * 0.48),
-    ("fx_wing_tip", "wing_feather_1", lambda: feather_tip(0)),
+    ("fx_wing_tip", "wing_3", lambda: cap_position(*CAP_POINT)),
     ("fx_wing_mid", "wing_2", lambda: Vector(WING_POINTS[1]).lerp(Vector(WING_POINTS[2]), 0.5) + wing_axes(1)[1] * 0.06),
     ("fx_wing_root", "wing_1", lambda: Vector(WING_POINTS[0])),
     ("fx_back", "chest", lambda: Vector((0.0, 0.16, 1.42))),
@@ -913,7 +913,6 @@ def build_character() -> None:
 #   wing_1: +X swings the wing forward over the shoulder, -X sweeps it back, +Z lifts it
 #      out sideways; Y -90 stands the panel on its leading edge. With Y -70 (flight),
 #      -110 holds the wing straight up and -30 sweeps it back and low behind him.
-#   wing_feather_*: Z fans a feather within the wing's plane.
 #   foot: -X points the toes. lance: +X raises the tip, Y spins it, Z swings it sideways.
 #   "_loc" offsets the whole body in world metres.
 
@@ -922,24 +921,22 @@ def build_character() -> None:
 
 
 
+def sail(shoulder: Vec3, middle: float, tip: float, yaw: float = 3) -> Pose:
+    return {"wing_1": shoulder, "wing_2": (middle, -3, yaw), "wing_3": (tip, 0, yaw)}
+
+
 WING_CAPE: Pose = {"wing_1": (0.0, 0.0, 9.0), "wing_2": (0.0, 0.0, -3.0)}
 WING_TUCK: Pose = {"wing_1": (-28.0, 0.0, -2.0), "wing_2": (6.0, 0.0, 0.0), "wing_3": (6.0, 0.0, 0.0)}
 WING_GUARD: Pose = {
     "wing_1": (115.0, 0.0, 18.0),
     "wing_2": (-120.0, 35.0, 0.0),
     "wing_3": (8.0, 0.0, 0.0),
-    "wing_feather_1": (0.0, 0.0, -6.0),
-    "wing_feather_2": (0.0, 0.0, -14.0),
-    "wing_feather_3": (0.0, 0.0, -22.0),
 }
 # Wall: the wing arches up over the shoulder, then its outer segments drop in front.
 WING_WALL: Pose = {
     "wing_1": (122.0, -90.0, 50.0),
     "wing_2": (-40.0, 0.0, 30.0),
     "wing_3": (-10.0, 0.0, 24.0),
-    "wing_feather_1": (0.0, 0.0, 6.0),
-    "wing_feather_2": (0.0, 0.0, 14.0),
-    "wing_feather_3": (0.0, 0.0, 22.0),
 }
 # Spread: the wing rises above and behind the body (relative to the torso) and stands on
 # its leading edge, so the game camera sees the full span like a bird's upstroke.
@@ -947,26 +944,17 @@ WING_SPREAD_UP: Pose = {
     "wing_1": (-112.0, -70.0, 24.0),
     "wing_2": (0.0, 0.0, 10.0),
     "wing_3": (0.0, 0.0, 12.0),
-    "wing_feather_1": (0.0, 0.0, -15.0),
-    "wing_feather_2": (0.0, 0.0, 12.0),
-    "wing_feather_3": (0.0, 0.0, 41.0),
 }
 # Upright spread: out, back and a little up, so it reads from the game camera and his left.
 WING_SPREAD_OPEN: Pose = {
     "wing_1": (-20.0, -60.0, 100.0),
     "wing_2": (0.0, 0.0, 8.0),
     "wing_3": (0.0, 0.0, 10.0),
-    "wing_feather_1": (0.0, 0.0, -13.0),
-    "wing_feather_2": (0.0, 0.0, 12.0),
-    "wing_feather_3": (0.0, 0.0, 39.0),
 }
 WING_SPREAD_DOWN: Pose = {
     "wing_1": (-28.0, -70.0, 28.0),
     "wing_2": (0.0, 0.0, 14.0),
     "wing_3": (0.0, 0.0, 12.0),
-    "wing_feather_1": (0.0, 0.0, -7.0),
-    "wing_feather_2": (0.0, 0.0, 8.0),
-    "wing_feather_3": (0.0, 0.0, 25.0),
 }
 
 # The upright hover he keeps only when completely at rest (James, 2026-12-08: the upright
@@ -1081,9 +1069,6 @@ GLIDE: Pose = {
     "wing_1": (-22.0, 30.0, 100.0),
     "wing_2": (0.0, -30.0, -6.0),
     "wing_3": (0.0, 0.0, -6.0),
-    "wing_feather_1": (0.0, 0.0, -6.0),
-    "wing_feather_2": (0.0, 0.0, 10.0),
-    "wing_feather_3": (0.0, 0.0, 26.0),
 }
 GLIDE_WRIST: Vec3 = (-0.04, -0.34, -0.10)
 GLIDE_LANCE = Vector((0.0, -1.0, -0.12)).normalized()
@@ -1095,15 +1080,13 @@ GLIDE_DRIFT: Pose = add_pose(
         "hips": (-2.0, 5.0, 0.0),
         "wing_1": (0.0, 0.0, 4.0),
         "wing_3": (0.0, 0.0, 3.0),
-        "wing_feather_2": (0.0, 0.0, 3.0),
-        "wing_feather_3": (0.0, 0.0, 6.0),
         "thigh.L": (3.0, 0.0, 0.0),
         "shin.R": (-6.0, 0.0, 0.0),
     },
 )
 
 # Boost: a powered dash. Steeper than the glide, wing swept back tight like a stooping
-# falcon with the primaries flared, legs together and the lance couched forward.
+# falcon with the wing extended, legs together and the lance couched forward.
 BOOST: Pose = {
     "hips": (70.0, 0.0, 0.0),
     "spine": (2.0, 0.0, 0.0),
@@ -1121,9 +1104,6 @@ BOOST: Pose = {
     "wing_1": (-22.0, 0.0, 28.0),
     "wing_2": (0.0, 0.0, 6.0),
     "wing_3": (0.0, 0.0, 8.0),
-    "wing_feather_1": (0.0, 0.0, -4.0),
-    "wing_feather_2": (0.0, 0.0, 6.0),
-    "wing_feather_3": (0.0, 0.0, 14.0),
 }
 # Directional movement, blended in game by the direction he is moving relative to his
 # facing (src/view/fighter3d/riggedFighter.ts), so every heading reads at a glance and the
@@ -1178,9 +1158,6 @@ MOVE_BACK: Pose = merged(
         "wing_1": (-20.0, -60.0, 100.0),
         "wing_2": (0.0, 0.0, 12.0),
         "wing_3": (0.0, 0.0, 12.0),
-        "wing_feather_1": (0.0, 0.0, -13.0),
-        "wing_feather_2": (0.0, 0.0, 12.0),
-        "wing_feather_3": (0.0, 0.0, 39.0),
     },
 )
 # The beat's other end: the wing swept back to its full span. On the far side of the
@@ -1229,8 +1206,8 @@ MOVE_DOWN: Pose = merged(
 )
 
 # Buffeting at speed: small, fast, uneven shakes rather than a smooth cycle.
-BOOST_SHAKE_A: Pose = add_pose(BOOST, {"hips": (2.0, 0.0, 1.5), "wing_1": (3.0, 0.0, -3.0), "wing_feather_3": (0.0, 0.0, 4.0), "shin.L": (5.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.02)})
-BOOST_SHAKE_B: Pose = add_pose(BOOST, {"hips": (-1.5, 0.0, -1.0), "wing_1": (-2.0, 0.0, 2.0), "wing_feather_2": (0.0, 0.0, -3.0), "shin.R": (4.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.015)})
+BOOST_SHAKE_A: Pose = add_pose(BOOST, {"hips": (2.0, 0.0, 1.5), "wing_1": (3.0, 0.0, -3.0), "shin.L": (5.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.02)})
+BOOST_SHAKE_B: Pose = add_pose(BOOST, {"hips": (-1.5, 0.0, -1.0), "wing_1": (-2.0, 0.0, 2.0), "shin.R": (4.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.015)})
 
 # Thrust bodies. The right arm is posed by IK from the lance line, not by these angles.
 LAUNCH_CHAMBER_BODY: Pose = merged(
@@ -1243,12 +1220,11 @@ LAUNCH_CHAMBER_BODY: Pose = merged(
         "head": (-4.0, 26.0, -4.0),
         "upper_arm.L": (50.0, 0.0, -24.0),
         "forearm.L": (85.0, 0.0, 0.0),
-        "thigh.L": (60.0, 0.0, 5.0),
-        "shin.L": (-100.0, 0.0, 0.0),
-        "thigh.R": (46.0, 0.0, -4.0),
-        "shin.R": (-85.0, 0.0, 0.0),
-        "wing_1": (-12.0, 0.0, 16.0),
-        "_loc": (0.0, 0.05, 0.0),
+        # Wind back with the wing cocked above the far shoulder.
+        **sail((-50, -48, 61), -8, -10),
+        "thigh.L": (86, 12, 14), "shin.L": (-110, 0, 0),
+        "thigh.R": (23, -9, -14), "shin.R": (-70, 0, 0),
+        "_loc": (0, .084, -.072),
     },
 )
 LAUNCH_EXTEND_BODY: Pose = merged(
@@ -1261,14 +1237,13 @@ LAUNCH_EXTEND_BODY: Pose = merged(
         "head": (-12.0, -16.0, 4.0),
         "upper_arm.L": (-35.0, 0.0, 18.0),
         "forearm.L": (30.0, 0.0, 0.0),
-        "thigh.L": (-12.0, 0.0, 3.0),
-        "shin.L": (-25.0, 0.0, 0.0),
         "foot.L": (-50.0, 0.0, 0.0),
-        "thigh.R": (-28.0, 0.0, -3.0),
-        "shin.R": (-12.0, 0.0, 0.0),
         "foot.R": (-50.0, 0.0, 0.0),
-        **WING_TUCK,
         "_loc": (0.0, -0.14, 0.02),
+        # Fan aft as the body drives forward. Keep the two boots distinct.
+        **sail((-25, -50, -12), 6, 5),
+        "thigh.L": (8, 0, 8), "shin.L": (-42, 0, 0),
+        "thigh.R": (-26, 0, -6), "shin.R": (-14, 0, 0),
     },
 )
 DUNK_ANTICIPATION: Pose = merged(
@@ -1302,21 +1277,20 @@ DUNK_CHAMBER_BODY: Pose = merged(
         "head": (18.0, 30.0, -6.0),
         "upper_arm.L": (22.0, 0.0, 4.0),
         "forearm.L": (72.0, 0.0, 0.0),
-        "thigh.L": (70.0, 0.0, 8.0),
         "shin.L": (-110.0, 0.0, 0.0),
-        "thigh.R": (44.0, 0.0, -2.0),
-        "shin.R": (-80.0, 0.0, 0.0),
-        **WING_SPREAD_UP,
         "_loc": (0.0, 0.0, 0.10),
+        **sail((-58, -51, 25), -10, -9, 1),
+        "thigh.R": (12, -7, -10), "shin.R": (-54, 0, 0),
+        "thigh.L": (80, 12, 14),
     },
 )
 DUNK_THRUST_BODY: Pose = merged(
     FLOAT_BASE,
     {
         # Unwound past square into the dive, so the stab rides the whole body's turn.
-        "hips": (62.0, 22.0, -10.0),
-        "spine": (8.0, 10.0, -4.0),
-        "chest": (6.0, 16.0, -6.0),
+        "hips": (37.0, 16.0, -6.0),
+        "spine": (6.0, 8.0, -2.0),
+        "chest": (3.0, 13.0, -4.0),
         "neck": (-16.0, -10.0, 0.0),
         "head": (-6.0, -12.0, 4.0),
         # Left arm flung out to the side for balance, clear of the tucking wing.
@@ -1328,18 +1302,15 @@ DUNK_THRUST_BODY: Pose = merged(
         "thigh.R": (12.0, 0.0, -4.0),
         "shin.R": (-48.0, 0.0, 0.0),
         "foot.R": (-50.0, 0.0, 0.0),
-        **WING_TUCK,
         "_loc": (0.0, 0.0, -0.12),
+        **sail((-28, -49, -14), 5, -3, 1),
     },
 )
 
 # Thrust lines: wrist position at the chamber (relative to the right shoulder, metres)
 # and the lance direction. The thrust drives the wrist straight along that direction.
-LAUNCH_WRIST: Vec3 = (-0.05, 0.14, -0.30)
+LAUNCH_WRIST: Vec3 = (-0.15, 0.14, -0.30)
 LAUNCH_DIRECTION = Vector((0.0, -1.0, 0.12)).normalized()
-# Out to his side and a little forward, so the wound-up body turns inside the lance line.
-DUNK_WRIST: Vec3 = (-0.34, -0.16, 0.20)
-DUNK_DIRECTION = Vector((0.0, -0.3, -1.0)).normalized()
 IK_REACH = 0.55
 
 KEY_POSES: Dict[str, Pose] = {
@@ -1369,7 +1340,7 @@ KEY_POSES: Dict[str, Pose] = {
 
 # Secondary motion: each listed bone chases its keyed target as a damped spring
 # (frequency in Hz, damping ratio). Stiff, well-damped springs keep the spine tight;
-# loose ones give the wing and feathers overshoot and settle. Unlisted channels
+# loose ones give the wing overshoot and settle. Unlisted channels
 # (hips, root motion and the IK lance target) drive the motion directly.
 SPRINGS: Dict[str, Tuple[float, float]] = {
     "spine": (4.5, 0.75),
@@ -1393,13 +1364,10 @@ SPRINGS: Dict[str, Tuple[float, float]] = {
     "foot.R": (1.9, 0.4),
     "wing_root": (4.0, 0.6),
     # The wing's shoulder joint is damped harder so its overshoot never swings
-    # through the pauldron; the outer segments and feathers stay loose.
+    # through the pauldron; the outer segments stay loose.
     "wing_1": (3.0, 0.7),
     "wing_2": (2.2, 0.38),
     "wing_3": (1.9, 0.34),
-    "wing_feather_1": (1.7, 0.3),
-    "wing_feather_2": (1.6, 0.3),
-    "wing_feather_3": (1.5, 0.3),
 }
 
 
@@ -1433,8 +1401,6 @@ def hover_motion(phase: float, amount: float) -> Pose:
         "wing_1": (wave(1, 1.0, 1.5), 0.0, wave(1, 1.3, 1.5)),
         "wing_2": (wave(1, 1.5, 2.5) + wave(2, 0.4, 0.8), 0.0, 0.0),
         "wing_3": (wave(1, 2.0, 3.0), 0.0, 0.0),
-        "wing_feather_2": (0.0, 0.0, wave(2, 1.1, 1.5)),
-        "wing_feather_3": (0.0, 0.0, wave(1, 2.6, 3.0)),
         "lance": (wave(1, 1.8, 2.0), wave(2, 0.4, 2.0), 0.0),
     }
 
@@ -1495,9 +1461,6 @@ BREAK_HIT: Pose = merged(
         "wing_1": (-40.0, 0.0, 70.0),
         "wing_2": (20.0, 0.0, 0.0),
         "wing_3": (25.0, 0.0, 0.0),
-        "wing_feather_1": (0.0, 0.0, -10.0),
-        "wing_feather_2": (0.0, 0.0, 14.0),
-        "wing_feather_3": (0.0, 0.0, 34.0),
         "_loc": (0.0, 0.08, 0.0),
     },
 )
@@ -1601,7 +1564,7 @@ CRUMPLED: Pose = merged(
         "shin.L": (-120.0, 0.0, 0.0),
         "thigh.R": (80.0, 0.0, -4.0),
         "shin.R": (-115.0, 0.0, 0.0),
-        **WING_TUCK,
+        **sail((-8, -47, 17), 22, 26),
         "_loc": (0.0, 0.0, -0.05),
     },
 )
@@ -1633,9 +1596,6 @@ GUT_HIT: Pose = merged(
         "wing_1": (24.0, -50.0, 88.0),
         "wing_2": (0.0, 0.0, 16.0),
         "wing_3": (0.0, 0.0, 14.0),
-        "wing_feather_1": (0.0, 0.0, -10.0),
-        "wing_feather_2": (0.0, 0.0, 10.0),
-        "wing_feather_3": (0.0, 0.0, 30.0),
         "_loc": (0.0, 0.0, -0.08),
     },
 )
@@ -1644,7 +1604,7 @@ GUT_HIT_PEAK: Pose = add_pose(GUT_HIT, {
     "spine": (6.0, 0.0, 0.0), "head": (10.0, 0.0, 0.0),
     "upper_arm.L": (14.0, 0.0, -4.0), "upper_arm.R": (12.0, 0.0, -8.0),
     "thigh.L": (10.0, 0.0, 4.0), "thigh.R": (12.0, 0.0, -4.0),
-    "wing_1": (10.0, 0.0, 8.0),
+    "wing_1": (4.0, 0.0, 11.0),
 })
 GUT_FLAIL_A: Pose = add_pose(GUT_HIT, {
     "upper_arm.L": (22.0, 0.0, -4.0), "forearm.L": (-10.0, 0.0, 0.0),
@@ -1777,15 +1737,289 @@ def thrust_line(chamber: Pose, extended: Pose, wrist_offset: Vec3, direction: Ve
     return wrist, (-b + math.sqrt(max(0.0, b * b - 4.0 * c))) / 2.0
 
 
+
+def vigil_idle_keys() -> Tuple[Key, ...]:
+    # Coiled hover. Keep the lifted knee and clear the far boot. The hanging
+    # plates open just enough for their outline to clear the fighter's back.
+    # The trunk rises first, then the boot and outer plate follow through.
+    ready = merged(FLOAT_BASE, {
+        "hips": (14,5,-2), "spine": (7,0,1), "chest": (11,-12,2),
+        "head": (-12,11,-3), "neck": (-9,3,0),
+        "wing_1": (-29,-52,-15), "wing_2": (15,-5,7), "wing_3": (16,-4,3),
+        "upper_arm.L": (49,0,-8), "forearm.L": (89,0,0), "hand.L": (2,0,0),
+        "upper_arm.R": (4,0,8), "forearm.R": (49,0,0), "lance": (-11,0,0),
+        "thigh.L": (88,13,18), "shin.L": (-78,0,0), "foot.L": (-27,0,0),
+        "thigh.R": (-6,-8,-11), "shin.R": (-37,0,0), "foot.R": (-30,0,0),
+    })
+    def key(frame, y, z, hip, spine, chest, turn, neck, guard, elbow, arm, wrist,
+            front, tuck, trail, calf, foot, wing, mid, tip):
+        return Key(frame,add_pose(ready,{
+            "_loc": (0,y,z), "hips": (hip,turn * -0.6,0),
+            "spine": (spine,0,0), "chest": (chest,turn,0),
+            "neck": (neck,0,0), "head": (-0.85*(hip + spine + chest + neck), -0.4*turn, 0),
+            "upper_arm.L": (guard,0,0), "forearm.L": (elbow,0,0),
+            "upper_arm.R": (arm,0,0), "forearm.R": (0.6*(hip+spine+chest)-arm+0.3*wrist,0,0),
+            "lance": (0.10*(hip+spine+chest),0,0),
+            "thigh.L": (front,0,0), "shin.L": (tuck,0,0),
+            "thigh.R": (trail,0,0), "shin.R": (calf,0,0), "foot.R": (foot,0,0),
+            "wing_1": (wing*0.72, mid*0.43,0), "wing_2": (mid,0,0), "wing_3": (tip,0,0),
+        }))
+    low=key(1,-.016,-.038,2,1,1,-1,-2, 3,2, -2,0, 2,-1, 5,-7,1, -2,-3,-4)
+    return (
+        low,
+        key(8,-.018,-.017,1,0,-1,-2,-1, 2,1,-1,-1,2,-2,6,-8,-1, -4,-5,-6),
+        key(17,.006,.032,-1,-1,-2,-1,1, -2,-2,1,0,0,-1,-1,-2,-4, 0,-3,-4),
+        key(23,.015,.043,-2,-1,-1,1,2, -3,-1,2,1,-1,1,-5,4,-3, 3,0,-1),
+        key(30,.014,.029,-1,0,1,2,1, -1,1,2,2,-2,2,-7,7,0, 4,4,3),
+        key(40,-.005,-.013,1,1,1,1,-1, 1,2,0,0,0,2,-1,2,3, 1,3,4),
+        Key(49,low.pose),
+    )
+
+def shield_keys(bastion: bool) -> Tuple[Key, ...]:
+    # Keep the rear boot, guard arm and wing moving from the actual fighting hover.
+    # The shoulder drives the turn. The tip trails it, then folds back below the knee.
+    ready = vigil_idle_keys()[0].pose
+    closed = merged(ready, {
+        "hips": (17, -3, -5), "spine": (10, -18, 2), "chest": (9, -34, 1),
+        "neck": (-8, 18, 0), "head": (-7, 25, -4),
+        "upper_arm.L": (37, 0, -14), "forearm.L": (105, 0, 0), "hand.L": (0, 0, 0),
+        "upper_arm.R": (-22, 11, 18), "forearm.R": (58, 0, 0), "hand.R": (-1, -20, -13),
+        "lance": (7, 0, 49),
+        "thigh.L": (83, 13, 13), "shin.L": (-109, 0, 0), "foot.L": (-29, 0, 0),
+        "thigh.R": (35, -13, -19), "shin.R": (-76, 0, 0), "foot.R": (-16, 0, 0),
+        "_loc": (0, 0.035, -0.065),
+        "wing_1": (135, 5, 14), "wing_2": (-93, -5, -4), "wing_3": (-27, 1, 3),
+    })
+    if not bastion:
+        # Quicker deflection with a higher elbow and a longer rear leg.
+        closed = add_pose(closed, {
+            "thigh.R": (-31, 0, 0), "shin.R": (16, 0, 0),
+            "hips": (-4, 0, 0), "upper_arm.L": (-2, 0, 0),
+            "wing_1": (-3, 0, 9), "wing_2": (12, 0, 1), "wing_3": (1, 0, 0),
+            "_loc": (0, -0.06, 0.06),
+        })
+    sweep = merged(mix_pose(ready, closed, 0.47), {
+        "wing_1": (65, -27, 89), "wing_2": (-24, -2, 4), "wing_3": (0, 0, 3),
+        "upper_arm.L": (25, 0, -12), "forearm.L": (80, 0, 0),
+        "head": (-10, 18, -1),
+    })
+    anticipate = merged(mix_pose(ready, sweep, .38), {
+        "wing_1": (8, -40, 63), "wing_2": (7, -4, 5), "wing_3": (12, -2, 3),
+    })
+    plant = add_pose(closed, {
+        "wing_1": (2, -2, 1), "wing_2": (13, 0, 0), "wing_3": (10, 0, 0),
+        "hips": (2, 0, 0), "neck": (-1, 0, 0),
+        "_loc": (0, -.055, -.02),
+    })
+    brace = add_pose(closed, {
+        "hips": (-1, 0, 0), "chest": (1, 0, 0), "head": (2, 0, 0),
+        "wing_1": (-1, 0, 0), "wing_3": (-2, 0, 0),
+        "shin.R": (-4, 0, 0), "_loc": (0, .027, -.016),
+    })
+    breathe = add_pose(closed, {
+        "head": (-2, 0, 0), "thigh.R": (-3, 0, 0), "foot.R": (-3, 0, 0),
+        "wing_1": (1, 0, 0), "wing_3": (1, 0, 0), "_loc": (0, -.008, .016),
+    })
+    release = merged(mix_pose(ready, closed, .55), {
+        "wing_1": (65, -16, 91), "wing_2": (-28, -4, 1), "wing_3": (-4, 1, 1),
+        "upper_arm.L": (28, 0, -12), "forearm.L": (77, 0, 0),
+    })
+    settle = add_pose(ready, {
+        "wing_1": (15, 5, 33), "wing_2": (-6, 0, 2), "wing_3": (-13, 0, 0),
+        "thigh.R": (8, 0, 0), "shin.R": (-12, 0, 0),
+    })
+    end = 44 if bastion else 40
+    return (
+        Key(1, ready), Key(2, anticipate), Key(3, sweep),
+        Key(6 if bastion else 5, plant), Key(9, brace), Key(13, closed), Key(21, breathe), Key(28, closed),
+        Key(end - 10 if bastion else 32, release), Key(end - 6, settle), Key(end - 2, ready), Key(end, ready),
+    )
+
+
+def travel_keys(body: Pose, beat: Pose, follow: Pose, *, count: int = 24, peak: int = 10) -> Tuple[Key, ...]:
+    """A drive and release, with a delayed peak for boots and outer plates."""
+    lag = max(2, count // 8)
+    phase = (Key(1, {}), Key(peak, beat), Key(count + 1, {}))
+    secondary = (Key(1, {}), Key(peak + lag, follow), Key(count + 1, {}))
+    return tuple(
+        Key(f, add_pose(add_pose(body, sample_keys(phase, f, True)), sample_keys(secondary, f, True)))
+        for f in sorted({1, peak - lag, peak, peak + lag, count - lag, count + 1})
+    )
+
+
+def travel_clips() -> Tuple[Clip, ...]:
+    # The countdown keeps its upright posture. Drape the armour beside the leg,
+    # then let the tip float just after the chest rises.
+    rest = merged(REST_FLOAT, {
+        **sail((-19, -47, -23), 7, 7, 1),
+        "thigh.R": (4, -4, -7), "shin.R": (-21, 0, 0),
+        "thigh.L": (32, 4, 7), "shin.L": (-48, 0, 0),
+    })
+    rest_keys = travel_keys(rest, {
+        "_loc": (0, 0, .026), "chest": (-2, -2, 0), "head": (-2, 3, 0),
+        "upper_arm.L": (3, 0, 0), "wing_1": (-3, -3, -2),
+    }, {"wing_2": (2, 0, 1), "wing_3": (4, 0, 2), "foot.R": (-5, 0, 0)}, count=48, peak=22)
+
+    # The guard hand leads the approach. The bent near leg stays separate from
+    # the straight trailing leg even at the game's small match scale.
+    approach = merged(MOVE_FORWARD, {
+        **sail((-33, -48, -18), 9, 10),
+        "hips": (32, 5, -3), "chest": (6, -12, 2), "head": (-18, 8, 0),
+        "upper_arm.L": (33, 0, -6), "forearm.L": (72, 0, 0),
+        "upper_arm.R": (-6, 0, 8), "forearm.R": (54, 0, 0), "lance": (-8, 0, 0),
+        "thigh.L": (55, 9, 12), "shin.L": (-75, 0, 0),
+        "thigh.R": (-16, -6, -8), "shin.R": (-25, 0, 0),
+    })
+    forward = travel_keys(approach, {
+        "_loc": (0, -.046, .04), "hips": (3, -3, 0), "neck": (-3, 0, 0),
+        "thigh.L": (-10, 0, 0), "upper_arm.L": (-7, 0, 2), "wing_1": (7, 2, -2),
+    }, {"wing_2": (5, 0, 0), "wing_3": (7, 0, -1), "shin.L": (8, 0, 0), "foot.R": (-6, 0, 0)})
+
+    # In retreat the wing brakes the body in one measured stroke. It stays
+    # behind the helmet throughout the beat, keeping the guard silhouette free.
+    retreat = merged(MOVE_BACK, {
+        **sail((-92, -59, 8), -6, -8, 2),
+        "hips": (-18, 5, 0), "spine": (-8, 7, 0), "chest": (-6, 2, 0),
+        "neck": (14, -7, 0), "head": (12, -5, 0),
+        "thigh.L": (67, 6, 10), "thigh.R": (44, -8, -9),
+        "shin.L": (-42, 0, 0), "shin.R": (-56, 0, 0),
+    })
+    back = travel_keys(retreat, {
+        "hips": (-4, 3, 0), "chest": (3, 0, 0), "upper_arm.L": (9, 0, 0),
+        "wing_1": (29, 8, -10), "thigh.L": (8, 0, 0), "_loc": (0, .05, .052),
+    }, {"wing_2": (17, 0, -4), "wing_3": (21, 0, -4), "shin.R": (-10, 0, 0), "foot.L": (7, 0, 0)}, peak=9)
+
+    climb = merged(MOVE_UP, {
+        **sail((-46, -65, -26), 6, 8, 1),
+        # Turn the chest into the climb so the wing clears the body even when retreating.
+        "hips": (-2, 6, 0), "spine": (-4, 9, 0), "chest": (-4, 7, 0), "neck": (-4, -8, 0),
+        "thigh.R": (-9, -4, -7), "shin.R": (-13, 0, 0),
+        "thigh.L": (20, 4, 6), "shin.L": (-29, 0, 0),
+        "upper_arm.L": (-5, 0, 5), "forearm.L": (30, 0, 0),
+        "head": (-10, -5, 0),
+    })
+    up = travel_keys(climb, {
+        "_loc": (0, .01, .056), "hips": (-3, 2, 0), "head": (2, 0, 0),
+        "thigh.L": (-8, 0, 0), "wing_1": (5, 3, -3), "upper_arm.L": (-6, 0, 0),
+    }, {"wing_2": (3, 0, 0), "wing_3": (5, 0, 0), "foot.R": (7, 0, 0), "shin.L": (6, 0, 0)})
+    drop = merged(MOVE_DOWN, {
+        **sail((-89, -60, -22), -12, -12, 2),
+        "upper_arm.L": (45, 0, 13), "forearm.L": (48, 0, 0),
+        "thigh.L": (88, 10, 15), "shin.L": (-104, 0, 0),
+        "thigh.R": (41, -9, -10), "shin.R": (-81, 0, 0),
+        "head": (-6, 8, 0),
+    })
+    down = travel_keys(drop, {
+        "_loc": (0, -.02, -.052), "hips": (4, -2, 0), "neck": (-2, 0, 0),
+        "thigh.R": (17, 0, 0), "thigh.L": (6, 0, 0), "wing_1": (12, -3, 4),
+    }, {"wing_2": (3, 0, 2), "wing_3": (4, 0, 2), "shin.R": (-12, 0, 0), "foot.L": (-6, 0, 0)}, peak=14)
+    return (
+        Clip("rest", 48, rest_keys, loop=True, hover=.48, notes="Quiet countdown hover with draped plates"),
+        Clip("move_forward", 24, forward, loop=True, hover=0, notes="Drive forward, leading knee unfolds"),
+        Clip("move_back", 24, back, loop=True, hover=0, notes="Recoil behind a raised hand and one braking stroke"),
+        Clip("move_up", 24, up, loop=True, hover=0, notes="Long climbing line, boots trailing"),
+        Clip("move_down", 24, down, loop=True, hover=0, notes="Knees compress under a raised wing"),
+    )
+
+
+def loss_of_balance(ready: Pose) -> Tuple[Key, ...]:
+    # Recoil at the shoulder. The last plate continues opening after the chest stops.
+    hit = merged(BREAK_HIT, sail((-55, -50, -10), 10, 6))
+    fling = merged(add_pose(hit, {
+        "chest": (-4, 0, 0), "head": (5, 0, -3), "shin.R": (15, 0, 0),
+    }), sail((-81, -44, -5), -10, -10))
+    slump = merged(STAGGER, {**sail((-23, -50, -21), 10, 12),
+        "thigh.L": (54, 0, 7), "shin.L": (-91, 0, 0),
+        "thigh.R": (6, 0, -8), "shin.R": (-36, 0, 0),
+    })
+    return (
+        Key(1, ready), Key(3, hit), Key(6, fling), Key(14, slump),
+        Key(17, add_pose(slump, {"wing_3": (13, 0, 0), "head": (-7, 0, 0)})), Key(22, ready),
+    )
+
+
+def tumble_keys() -> Tuple[Key, ...]:
+    # Open to slow the turn, tuck to accelerate. Close on a full revolution.
+    wide = merged(HELPLESS_SPLAY, {**sail((-53, -52, -10), -5, -9), "hips": (0, 0, 0)})
+    roll = merged(HELPLESS_FLAIL, {**sail((-29, -43, -5), 11, 7), "hips": (72, 0, 10)})
+    tuck = merged(HELPLESS_SPLAY, {**sail((-27, -43, -18), 5, 13),
+        "hips": (174, 0, 0), "spine": (11, 0, 3), "head": (19, -6, 7),
+        "thigh.L": (71, 0, 19), "shin.L": (-82, 0, 0), "shin.R": (-20, 0, 0),
+        "upper_arm.L": (38, 0, 34), "forearm.L": (58, 0, 0),
+    })
+    spill = merged(HELPLESS_FLAIL, {**sail((-64, -49, -5), -9, 0),
+        "hips": (286, 0, -10), "upper_arm.L": (68, 0, 44), "head": (-8, 14, -6),
+        "thigh.R": (48, 0, -29), "shin.R": (-53, 0, 0),
+    })
+    return (
+        Key(1, wide, "linear"), Key(13, roll, "linear"), Key(25, tuck, "linear"),
+        Key(37, spill, "linear"), Key(49, merged(wide, {"hips": (360, 0, 0)})),
+    )
+
+
+def climb_keys(ready: Pose) -> Tuple[Key, ...]:
+    # Lead with the root. The outer plates finish opening as the feet trail.
+    catch = merged(UNFURL, {**sail((-5, -55, 68), 9, 12),
+        "thigh.L": (48, 0, 13), "shin.L": (-83, 0, 0),
+        "thigh.R": (23, 0, -6), "shin.R": (-45, 0, 0),
+    })
+    rise = merged(CLIMB, {**sail((0, -52, 93), -6, -5), "shin.L": (-21, 0, 0)})
+    crest = merged(CLIMB, {**sail((-9, -53, 55), 3, 5),
+        "spine": (-2, 0, 0), "head": (-4, 0, 0), "_loc": (0, 0, -.02),
+        "upper_arm.L": (13, 0, 12), "forearm.L": (39, 0, 0),
+        "thigh.L": (24, 3, 8), "shin.L": (-44, 0, 0),
+    })
+    return (
+        Key(1, CRUMPLED), Key(4, catch, "out"), Key(8, rise), Key(12, crest),
+        Key(17, ready), Key(18, ready),
+    )
+
+
+def wing_demo(ready: Pose) -> Tuple[Key, ...]:
+    # Show the same two shield motions and timings used by the playable clips.
+    open_wing = merged(ready, sail((-76, -54, -8), -5, -8))
+    parry = shield_keys(bastion=False)
+    wall = shield_keys(bastion=True)
+    return (
+        Key(1, ready), Key(16, open_wing), Key(24, add_pose(open_wing, {"wing_3": (9, 0, 0)})),
+        Key(32, ready), *(Key(32 + k.frame, k.pose, k.ease) for k in parry if k.frame <= 34),
+        *(Key(68 + k.frame, k.pose, k.ease) for k in wall),
+    )
+
+
 def build_clips() -> None:
-    glide, e = ik_key(GLIDE, shoulder_world(GLIDE) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, None)
-    glide_drift, _ = ik_key(GLIDE_DRIFT, shoulder_world(GLIDE_DRIFT) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, e)
+    # Bank the shoulder clear of the collar. The plates move little in steady flight.
+    cruise = merged(GLIDE, {
+        **sail((-28, -54, -14), 1, -6, -1),
+        "thigh.L": (6, 0, 7), "shin.L": (-30, 0, 0),
+        "thigh.R": (-10, 0, -6), "shin.R": (-14, 0, 0),
+        "upper_arm.L": (-7, 0, 12), "forearm.L": (32, 0, 0),
+    })
+    bank = add_pose(cruise, {
+        "_loc": (0, -.025, .05), "hips": (-3, 7, 1), "head": (2, -3, 0),
+        "wing_1": (-9, -5, 3), "wing_2": (4, 0, 0), "wing_3": (7, 0, 0),
+        "shin.L": (9, 0, 0), "foot.R": (6, 0, 0),
+    })
+    dash = merged(BOOST, {
+        **sail((-25, -42, -28), 15, 10, 2),
+        "thigh.L": (6, 3, 5), "shin.L": (-22, 0, 0),
+        "thigh.R": (-14, 0, -4), "shin.R": (-9, 0, 0),
+        "upper_arm.L": (-8, 0, 8), "forearm.L": (28, 0, 0),
+    })
+    glide, e = ik_key(cruise, shoulder_world(cruise) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, None)
+    glide_drift, _ = ik_key(bank, shoulder_world(bank) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, e)
     boost_keys = []
-    for body in (BOOST, BOOST_SHAKE_A, BOOST, BOOST_SHAKE_B):
+    for body in (
+        dash,
+        add_pose(dash, {"hips": (3, 2, 1), "head": (-2, 0, 0), "wing_1": (3, 0, 2), "wing_3": (5, 0, 1), "_loc": (0, -.02, .024)}),
+        add_pose(dash, {"wing_2": (-5, 0, 0), "wing_3": (-7, 0, 0), "shin.L": (7, 0, 0)}),
+        add_pose(dash, {"hips": (-2, -2, -1), "wing_1": (-4, -3, 0), "foot.R": (6, 0, 0), "_loc": (0, .01, -.018)}),
+    ):
         key, e = ik_key(body, shoulder_world(body) + Vector(GLIDE_WRIST), GLIDE_LANCE, UP, e)
         boost_keys.append(key)
 
-    start, e = fk_hand_key(FLOAT_BASE)
+    ready = vigil_idle_keys()[0].pose
+    start, e = fk_hand_key(ready)
 
     wrist, reach = thrust_line(LAUNCH_CHAMBER_BODY, LAUNCH_EXTEND_BODY, LAUNCH_WRIST, LAUNCH_DIRECTION)
     launch_chamber, e = ik_key(LAUNCH_CHAMBER_BODY, wrist, LAUNCH_DIRECTION, UP, e)
@@ -1794,20 +2028,43 @@ def build_clips() -> None:
     lunge_body = add_pose(LAUNCH_EXTEND_BODY, {"hips": (4.0, 0.0, 0.0), "_loc": (0.0, -0.03, 0.0)})
     launch_strike, e = ik_key(lunge_body, wrist + LAUNCH_DIRECTION * reach, LAUNCH_DIRECTION, UP, e)
     launch_extend, e = ik_key(LAUNCH_EXTEND_BODY, wrist + LAUNCH_DIRECTION * (reach - 0.05), LAUNCH_DIRECTION, UP, e)
-    launch_end, _ = fk_hand_key(FLOAT_BASE, e)
+    launch_end, _ = fk_hand_key(ready, e)
+    launch_push = add_pose(launch_extend, {
+        "wing_1": (7, 0, 0), "wing_2": (8, 0, 0), "wing_3": (7, 0, 0),
+        "shin.L": (9, 0, 0), "foot.R": (-6, 0, 0),
+    })
+    launch_load = add_pose(launch_coil, {
+        "wing_1": (-9, 0, 4), "wing_2": (-7, 0, 0), "wing_3": (4, 0, 0),
+        "head": (-3, 0, 0),
+    })
 
-    dunk_start, e = fk_hand_key(FLOAT_BASE)
-    dunk_dip, e = fk_hand_key(DUNK_ANTICIPATION, e)
-    wrist, reach = thrust_line(DUNK_CHAMBER_BODY, DUNK_THRUST_BODY, DUNK_WRIST, DUNK_DIRECTION)
-    dunk_chamber, e = ik_key(DUNK_CHAMBER_BODY, wrist, DUNK_DIRECTION, FRONT, e)
-    peak_body = add_pose(DUNK_CHAMBER_BODY, {"spine": (-4.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.03)})
-    dunk_peak, e = ik_key(peak_body, wrist - DUNK_DIRECTION * 0.06, DUNK_DIRECTION, FRONT, e)
-    drive_body = add_pose(DUNK_THRUST_BODY, {"hips": (6.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.04)})
-    dunk_drive, e = ik_key(drive_body, wrist + DUNK_DIRECTION * reach, DUNK_DIRECTION, FRONT, e)
-    dunk_thrust, e = ik_key(DUNK_THRUST_BODY, wrist + DUNK_DIRECTION * (reach - 0.04), DUNK_DIRECTION, FRONT, e)
-    recoil_body = add_pose(DUNK_THRUST_BODY, {"hips": (-6.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.03)})
-    dunk_recoil, e = ik_key(recoil_body, wrist + DUNK_DIRECTION * (reach - 0.12), DUNK_DIRECTION, FRONT, e)
-    dunk_end, _ = fk_hand_key(FLOAT_BASE, e)
+    lift = sample_keys((Key(1, start), Key(7, launch_chamber), Key(10, launch_load)), 4, False)
+    launch_lift = merged(lift, sail((-78, -48, 3), -4, 3))
+
+    dunk_start, e = fk_hand_key(ready)
+    dunk_dip, e = fk_hand_key(merged(DUNK_ANTICIPATION, {"thigh.R": (18, -6, -8)}), e)
+    # The hand rises before travelling out and down. Gameplay samples the impact
+    # at frame 20 to aim the whole clip, so give the actor a forward reach there.
+    def arc_key(body: Pose, offset: Vec3, elevation: float, prev: Euler) -> Tuple[Pose, Euler]:
+        angle = math.radians(elevation)
+        direction = Vector((0, -math.cos(angle), math.sin(angle)))
+        return ik_key(body, shoulder_world(body) + Vector(offset), direction, UP, prev)
+
+    dunk_chamber, e = arc_key(DUNK_CHAMBER_BODY, (-.38, -.17, .27), 42, e)
+    peak_body = add_pose(DUNK_CHAMBER_BODY, {"spine": (-4, 0, 0), "_loc": (0, 0, .03)})
+    dunk_peak, e = arc_key(peak_body, (-.26, -.12, .42), 63, e)
+    drive_body = add_pose(DUNK_THRUST_BODY, {"hips": (3, 0, 0), "_loc": (0, -.03, -.03)})
+    # A hit can jump directly from 17 to 21. Start the downswing in startup.
+    sweep_body = merged(mix_pose(peak_body, drive_body, .51), sail((-85, -48, -6), -8, -4))
+    dunk_sweep, e = arc_key(sweep_body, (-.28, -.4, .14), 6, e)
+    dunk_drive, e = arc_key(drive_body, (-.14, -.48, -.18), -31, e)
+    dunk_thrust, e = arc_key(DUNK_THRUST_BODY, (-.17, -.42, -.29), -44, e)
+    recoil_body = add_pose(DUNK_THRUST_BODY, {"hips": (-4, 0, 0), "_loc": (0, 0, .03)})
+    dunk_recoil, e = arc_key(recoil_body, (-.23, -.36, -.22), -41, e)
+    dunk_end, _ = fk_hand_key(ready, e)
+    dip = merged(dunk_dip, sail((-34, -45, -16), 12, 8))
+    wind = sample_keys((Key(1, dunk_start), Key(6, dip), Key(12, dunk_chamber), Key(14, dunk_peak)), 10, False)
+    dunk_lift = merged(wind, sail((-99, -49, 13), -12, -8))
 
     KEY_POSES.update(
         {
@@ -1820,8 +2077,8 @@ def build_clips() -> None:
         }
     )
     S.clips = (
-        Clip("idle", 48, (Key(1, FLOAT_BASE), Key(49, FLOAT_BASE)), loop=True, notes="fighting hover loop: a floating squat, wing draped as a half cape"),
-        Clip("rest", 48, (Key(1, REST_FLOAT), Key(49, REST_FLOAT)), loop=True, notes="upright hover for complete rest (the round's countdown), wing draped as a half cape"),
+        Clip("idle", 48, vigil_idle_keys(), loop=True, hover=0.18, notes="coiled hover, left wing half open, boot and outer plate follow the rise"),
+        *travel_clips(),
         Clip(
             "glide",
             48,
@@ -1839,39 +2096,26 @@ def build_clips() -> None:
             hover=0.0,
             notes="powered dash loop, wing swept back tight, buffeting at speed",
         ),
-        # Directional movement loops (see MOVE_FORWARD): each breathes a little so a held
-        # heading stays alive; the retreat beats its wing.
-        Clip("move_forward", 24, (Key(1, MOVE_FORWARD), Key(13, add_pose(MOVE_FORWARD, {"hips": (2.0, 0.0, 0.0), "wing_1": (-3.0, 0.0, 3.0), "_loc": (0.0, 0.0, 0.015)})), Key(25, MOVE_FORWARD)), loop=True, hover=0.0, notes="moving toward the opponent: leaning in, wing swept back"),
-        Clip("move_back", 24, (Key(1, MOVE_BACK), Key(13, MOVE_BACK_STROKE), Key(25, MOVE_BACK)), loop=True, hover=0.0, notes="pulling away: leaning back, soles toward the enemy, lance levelled, wing beating between raised and swept back"),
-        Clip("move_up", 24, (Key(1, MOVE_UP), Key(13, add_pose(MOVE_UP, {"_loc": (0.0, 0.0, 0.02), "shin.L": (-4.0, 0.0, 0.0), "shin.R": (4.0, 0.0, 0.0)})), Key(25, MOVE_UP)), loop=True, hover=0.0, notes="climbing: stretched, legs trailing straight, wing tight"),
-        Clip("move_down", 24, (Key(1, MOVE_DOWN), Key(13, add_pose(MOVE_DOWN, {"wing_1": (6.0, 0.0, -6.0), "_loc": (0.0, 0.0, -0.015)})), Key(25, MOVE_DOWN)), loop=True, hover=0.0, notes="sinking: knees up, wing raised and spread to drag"),
         Clip(
             "parry",
             40,
-            (
-                Key(1, FLOAT_BASE),
-                Key(4, GUARD_PASS),
-                Key(8, GUARD_OVERSHOOT),
-                Key(11, guard_settle(GUARD)),
-                Key(14, GUARD),
-                Key(28, GUARD),
-                Key(33, GUARD_PASS),
-                Key(40, FLOAT_BASE),
-            ),
-            hover=0.5,
-            snap=1.5,
-            notes="wing whips over the shoulder and wraps the left forearm, holds, returns",
+            shield_keys(bastion=False),
+            hover=0.12,
+            snap=1.85,
+            notes="short wing deflection, high guard, return",
         ),
         Clip(
             "launch",
             36,
             (
                 Key(1, start),
+                Key(4, launch_lift),
                 Key(7, launch_chamber),
-                Key(10, launch_coil),
+                Key(10, launch_load),
                 Key(13, launch_strike),
-                Key(16, launch_extend),
-                Key(26, launch_extend),
+                Key(16, launch_push),
+                Key(21, launch_extend),
+                Key(26, add_pose(launch_extend, {"thigh.L": (10, 0, 0), "wing_3": (-7, 0, 0)})),
                 Key(36, launch_end),
             ),
             hover=0.3,
@@ -1883,64 +2127,44 @@ def build_clips() -> None:
             48,
             (
                 Key(1, dunk_start),
-                Key(6, dunk_dip),
-                Key(13, dunk_chamber),
-                Key(17, dunk_peak),
+                Key(6, dip),
+                Key(10, dunk_lift),
+                Key(12, dunk_chamber),
+                Key(14, add_pose(dunk_peak, {"wing_1": (-8, 0, 2), "wing_3": (14, 0, 0)})),
+                Key(17, dunk_sweep),
                 Key(20, dunk_drive),
-                Key(23, dunk_thrust),
-                Key(27, dunk_recoil),
+                Key(23, add_pose(dunk_thrust, {"wing_2": (13, 0, 0), "wing_3": (15, 0, 0), "shin.R": (10, 0, 0)})),
+                Key(27, add_pose(dunk_recoil, {"wing_1": (-11, 0, 0), "wing_2": (-5, 0, 0), "shin.R": (-12, 0, 0)})),
                 Key(31, dunk_thrust),
-                Key(37, dunk_thrust),
+                Key(37, add_pose(dunk_thrust, {"wing_1": (-8, 0, 0), "thigh.L": (14, 0, 0)})),
                 Key(48, dunk_end),
             ),
             hover=0.3,
             snap=1.3,
-            notes="dip, wing lifts him as the lance is raised point-down, then a straight downward stab into a dive",
+            notes="dip, lift over the shoulder and arc diagonally forward through the dunk",
         ),
         Clip(
             "wing_cycle",
             112,
-            (
-                Key(1, FLOAT_BASE),
-                Key(8, SPREAD_PASS),
-                Key(16, merged(FLOAT_BASE, WING_SPREAD_OPEN)),
-                Key(30, merged(FLOAT_BASE, WING_SPREAD_OPEN)),
-                Key(36, GUARD_PASS),
-                Key(42, GUARD_OVERSHOOT),
-                Key(46, GUARD),
-                Key(56, GUARD),
-                Key(63, GUARD_PASS),
-                Key(74, WALL),
-                Key(88, WALL),
-                Key(97, WALL_RETURN),
-                Key(106, FLOAT_BASE),
-                Key(112, FLOAT_BASE),
-            ),
+            wing_demo(ready),
             camera_azimuth=40.0,
-            hover=0.6,
+            hover=0.12,
             hover_cycles=2.0,
-            notes="half cape -> spread -> guard -> wall -> half cape, seen from his left",
+            snap=1.85,
+            notes="open the wing, parry, brace in Bastion, return to hover",
         ),
         Clip(
             "bastion",
             44,
-            (
-                Key(1, FLOAT_BASE),
-                Key(4, BASTION_PASS),
-                Key(7, BASTION_PLANT),
-                Key(10, BASTION),
-                Key(28, BASTION),
-                Key(36, WALL_RETURN),
-                Key(44, FLOAT_BASE),
-            ),
-            hover=0.3,
-            snap=1.5,
-            notes="Guard Bastion special: the wing swings over and plants as a wall, holds, returns",
+            shield_keys(bastion=True),
+            hover=0.12,
+            snap=1.85,
+            notes="Guard Bastion: shoulder turn into a closed wing shield, brace, release",
         ),
         Clip(
             "break",
             22,
-            (Key(1, FLOAT_BASE), Key(3, BREAK_HIT), Key(6, add_pose(BREAK_HIT, {"chest": (-4.0, 0.0, 0.0), "wing_1": (-8.0, 0.0, 6.0)})), Key(14, STAGGER), Key(22, FLOAT_BASE)),
+            loss_of_balance(ready),
             hover=0.2,
             snap=1.4,
             notes="guard knocked open: head snaps back, wing flung wide, then a hunched stagger",
@@ -1948,10 +2172,7 @@ def build_clips() -> None:
         Clip(
             "helpless",
             48,
-            tuple(
-                Key(1 + 12 * i, add_pose(HELPLESS_SPLAY if i % 2 == 0 else HELPLESS_FLAIL, {"hips": (90.0 * i, 0.0, 12.0 * math.sin(i * 1.7))}), "linear")
-                for i in range(5)
-            ),
+            tumble_keys(),
             loop=True,
             hover=0.0,
             notes="launched and tumbling end over end, limbs and wing loose",
@@ -1962,7 +2183,7 @@ def build_clips() -> None:
         Clip(
             "dunked",
             17,
-            (Key(1, FLOAT_BASE), Key(2, GUT_HIT, "out"), Key(4, GUT_HIT_PEAK), Key(7, GUT_FLAIL_A), Key(10, GUT_FLAIL_B), Key(13, GUT_FLAIL_A), Key(17, CRUMPLED)),
+            (Key(1, ready), Key(2, GUT_HIT, "out"), Key(4, GUT_HIT_PEAK), Key(7, GUT_FLAIL_A), Key(10, GUT_FLAIL_B), Key(13, GUT_FLAIL_A), Key(17, CRUMPLED)),
             hover=0.0,
             snap=1.4,
             camera_azimuth=-30.0,
@@ -1972,7 +2193,7 @@ def build_clips() -> None:
         Clip(
             "recover",
             18,
-            (Key(1, CRUMPLED), Key(4, UNFURL, "out"), Key(8, CLIMB), Key(13, add_pose(CLIMB, {"spine": (4.0, 0.0, 0.0), "head": (4.0, 0.0, 0.0), "_loc": (0.0, 0.0, -0.02)})), Key(18, FLOAT_BASE)),
+            climb_keys(ready),
             hover=0.4,
             camera_azimuth=-30.0,
             camera_elevation=22.0,
@@ -2182,8 +2403,15 @@ def main() -> None:
     build_rig()
     S.rig.data.pose_position = "REST"
     build_character()
+    if options["export"]:
+        # The opening calls build_character() directly. Keep its approved
+        # silhouette and surfaces independent of the in-game close-ups.
+        from vanguard_detail import build_game_armour
+        build_game_armour(HEAD_CENTER, wing_axes, segment_length, WING_CURVE)
     if S.style == "toon":
         apply_outlines()
+        # The cap uses two surface materials before its ink slot.
+        bpy.data.objects["wing_end_plate"].modifiers["Outline"].material_offset = 2
     S.rig.data.pose_position = "POSE"
     calibrate_pole()
     build_clips()

@@ -14,6 +14,22 @@ function drawnPoints(ribbon: Ribbon): number {
 describe('effect ribbons', () => {
   const view = new THREE.Vector3(0, 0, 60);
 
+  test('softens a turn while both ends remain anchored and history stays intact', () => {
+    const ribbon = new Ribbon(8, 0.3, 1, [1, 0.8, 0.2]);
+    const path = [new THREE.Vector3(), new THREE.Vector3(1, 0, 0), new THREE.Vector3(1, 1, 0)];
+    for (const point of path) ribbon.update(1 / 60, point, true, view);
+    const positions = ribbon.mesh.geometry.getAttribute('position');
+    const mid = (i: number) => new THREE.Vector3().fromBufferAttribute(positions, i * 2)
+      .lerp(new THREE.Vector3().fromBufferAttribute(positions, i * 2 + 1), 0.5);
+    expect(mid(0).distanceTo(path[2])).toBeLessThan(1e-6);
+    expect(mid(2).distanceTo(path[0])).toBeLessThan(1e-6);
+    const corner = mid(1);
+    expect(corner.x).toBeLessThan(1);
+    expect(corner.y).toBeGreaterThan(0);
+    ribbon.update(0, path[2], false, view);
+    expect(mid(1).distanceTo(corner)).toBeLessThan(1e-6);
+  });
+
   test('follow ordinary travel', () => {
     const ribbon = new Ribbon(8, 0.3, 1, [1, 0.8, 0.2]);
     for (let step = 0; step < 4; step += 1) ribbon.update(1 / 60, new THREE.Vector3(step * 0.8, 0, 0), true, view);
@@ -130,6 +146,90 @@ describe('the wall skim\'s effects', () => {
     fx.update(1 / 60, 'VG_idle', 4, forward, up, view);
     expect(lit(fx)).toBe(before);
     expect(fx.shake).toBe(0);
+    fx.dispose();
+  });
+});
+
+describe('Bastion guard diamond', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function guardFx() {
+    const context = { createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, fillStyle: '' };
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
+    const fx = new FighterFx(new THREE.Group(), {
+      fps: 24, clips: { VG_bastion: [{ type: 'wall', start: 4, end: 32 }] },
+    }, VANGUARD_PALETTES[0]);
+    const field = (id: number) => fx.group.children.find((mesh) =>
+      mesh instanceof THREE.Mesh && (mesh.material as THREE.ShaderMaterial).uniforms?.uShape?.value === id
+    ) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    const advance = (frame: number) => fx.update(1 / 60, 'VG_bastion', frame, new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -12, 60));
+    return { fx, wall: field(1), disc: field(0), advance };
+  }
+
+  test('the diamond draws over the armour while the normal parry keeps its depth test', () => {
+    const { fx, wall, disc } = guardFx();
+    expect(wall.material.depthTest).toBe(false);
+    expect(wall.material.depthWrite).toBe(false);
+    expect(wall.material.blending).toBe(THREE.NormalBlending);
+    expect(disc.material.depthTest).toBe(true);
+    expect(disc.material.blending).toBe(THREE.AdditiveBlending);
+    fx.dispose();
+  });
+
+  test('tracks the live guard even if hit stop holds an earlier animation frame', () => {
+    const { fx, wall, advance } = guardFx();
+    fx.bastionActive = false;
+    advance(6);
+    expect(wall.visible).toBe(false);
+    fx.bastionActive = true;
+    advance(6);
+    expect(wall.visible).toBe(true);
+    expect(wall.material.uniforms.uOpacity.value).toBe(1);
+    fx.bastionActive = false;
+    advance(18);
+    expect(wall.visible).toBe(false);
+    fx.dispose();
+  });
+
+  test('the model viewer can still play the authored cue without a simulation', () => {
+    const { fx, wall, advance } = guardFx();
+    advance(1);
+    expect(wall.visible).toBe(false);
+    advance(18);
+    expect(wall.visible).toBe(true);
+    advance(40);
+    expect(wall.visible).toBe(false);
+    fx.dispose();
+  });
+});
+
+describe('Carillon accents', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test.each([
+    ['wake', 'fx_eye', 1],
+    ['peal', 'fx_ring', 1],
+    ['toll', 'fx_ring', 2],
+    ['shard', 'fx_shard_launch', 0],
+  ] as const)('%s fires once at the animated anchor when frames are skipped', (type, name, waves) => {
+    const context = { createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {}, fillStyle: '' };
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => context }) });
+    const model = new THREE.Group();
+    const anchor = new THREE.Object3D();
+    anchor.name = name;
+    anchor.position.set(6, 3, 2);
+    model.add(anchor);
+    const fx = new FighterFx(model, { fps: 24, clips: { sample: [{ type, frame: 4 }] } }, VANGUARD_PALETTES[0]);
+    const advance = (frame: number) => fx.update(1 / 60, 'sample', frame, new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 60));
+    const visible = () => fx.group.children.filter(o => o.visible && o.position.equals(anchor.position));
+    advance(2);
+    expect(visible()).toHaveLength(0);
+    advance(6);
+    advance(6);
+    expect(visible().filter(o => o instanceof THREE.Mesh)).toHaveLength(waves);
+    expect(visible().filter(o => o instanceof THREE.Sprite)).toHaveLength(type === 'wake' || type === 'shard' ? 1 : 0);
     fx.dispose();
   });
 });

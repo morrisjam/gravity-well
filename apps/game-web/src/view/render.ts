@@ -35,6 +35,7 @@ import {
 } from './actionReadability';
 import {
   advanceCameraZoom,
+  frameRiggedPair,
   cameraDampingAlpha,
   fitCombatCameraDistance,
   forecastCameraBoundary,
@@ -367,19 +368,28 @@ const NEUTRAL_CAMERA_MIN_Z = 52;
 /** Impact shake at full strength, as a fraction of the camera's distance. */
 const IMPACT_SHAKE_SCALE = 0.012;
 export type CombatCameraContext = Pick<SceneContext,
-  'camera' | 'cameraTarget' | 'lookAtTarget' | 'cameraPlayerTracks' | 'launchCameraActive'
+  'camera' | 'arenaCamera' | 'cameraTarget' | 'lookAtTarget' | 'cameraPlayerTracks' | 'launchCameraActive'
   | 'cameraZoomState' | 'cameraRenderedPitchDegrees' | 'cameraPitchDegrees'
   | 'cameraLaunchPitchBoostDegrees' | 'cameraLookAtYOffset'>;
 
-export function updateCamera(context: CombatCameraContext, snapshot: RenderSnapshot, deltaSeconds: number, reset: boolean): void {
+export function updateCamera(context: CombatCameraContext, snapshot: RenderSnapshot, deltaSeconds: number, reset: boolean): THREE.PerspectiveCamera | THREE.OrthographicCamera {
   const launchActive = snapshot.players.P1.helpless > 0 || snapshot.players.P2.helpless > 0;
   context.launchCameraActive = launchActive;
-  const forecasts = (['P1', 'P2'] as const).map((id) => forecastCameraBoundary(
-    snapshot.players[id].pos,
-    context.cameraPlayerTracks[id],
-    reset ? 0 : deltaSeconds,
-    snapshot.players[id].helpless > 0 || snapshot.players[id].superBoost > 0,
-  ));
+  const { P1, P2 } = snapshot.players;
+  const riggedPair = usesRiggedFighter(P1.characterId) && usesRiggedFighter(P2.characterId);
+  const forecasts = (['P1', 'P2'] as const).map((id) => {
+    const actor = snapshot.players[id];
+    const target = snapshot.players[id === 'P1' ? 'P2' : 'P1'];
+    const track = context.cameraPlayerTracks[id];
+    // A boost aimed into the opponent can stop on contact long before it
+    // crosses the arena. Keep full anticipation for a real launch.
+    const pursuing = riggedPair && actor.helpless <= 0 && actor.superBoost > 0
+      && actor.presentationAction === 'dunk'
+      && (actor.pos.x - track.x) * (target.pos.x - actor.pos.x)
+        + (actor.pos.y - track.y) * (target.pos.y - actor.pos.y) > 0;
+    return forecastCameraBoundary(actor.pos, track, reset ? 0 : deltaSeconds,
+      actor.helpless > 0 || actor.superBoost > 0, pursuing ? 0.32 : riggedPair ? 0.8 : 1);
+  });
 
   syncCameraTrackToWorld(context.cameraPlayerTracks.P1, snapshot.players.P1.pos.x, snapshot.players.P1.pos.y);
   syncCameraTrackToWorld(context.cameraPlayerTracks.P2, snapshot.players.P2.pos.x, snapshot.players.P2.pos.y);
@@ -397,66 +407,70 @@ export function updateCamera(context: CombatCameraContext, snapshot: RenderSnaps
     minY = Math.min(minY, minY + (forecast.destination.y - minY) * weight);
     maxY = Math.max(maxY, maxY + (forecast.destination.y - maxY) * weight);
   }
-  // Make room on the arrival side before the wrap; otherwise chasing the
-  // departure side forces an unnecessarily huge zoom on narrow viewports.
-  const framingX = (minX + maxX) * 0.5;
-  const framingY = (minY + maxY) * 0.5;
+  const { camera, arenaCamera, lookAtTarget } = context;
+  const aspect = camera.aspect;
+  lookAtTarget.z = 0;
+  // Parallel projection already exposes the depth of the funnel. A shallower,
+  // fixed pitch keeps its throat visible and the vertical scale constant.
+  if (riggedPair) {
+    context.cameraRenderedPitchDegrees = resolveStageCameraPitchDegrees(
+      context.cameraPitchDegrees * 0.5 + orbitCameraPitchDegrees(), 0, false,
+    );
+    const pitch = THREE.MathUtils.degToRad(context.cameraRenderedPitchDegrees);
+    const launchTarget = P1.presentationAction === 'launch' ? p2 : P2.presentationAction === 'launch' ? p1 : undefined;
+    const edge = Math.min(forecasts[0]?.secondsToEdge ?? Infinity, forecasts[1]?.secondsToEdge ?? Infinity);
+    context.cameraZoomState = frameRiggedPair(p1, p2, { minX, maxX, minY, maxY }, lookAtTarget,
+      reset ? null : context.cameraZoomState, aspect, pitch, context.cameraLookAtYOffset, deltaSeconds, edge, launchTarget);
+    const height = context.cameraZoomState.distance;
+    const half = height / 2;
+    arenaCamera.left = -half * aspect;
+    arenaCamera.right = half * aspect;
+    arenaCamera.top = half;
+    arenaCamera.bottom = -half;
+    arenaCamera.updateProjectionMatrix();
+    // Lens size is independent of camera depth. Keep the clip planes fixed.
+    context.cameraTarget.set(lookAtTarget.x, lookAtTarget.y - Math.sin(pitch) * 160, Math.cos(pitch) * 160);
+    arenaCamera.position.copy(context.cameraTarget);
+    arenaCamera.lookAt(lookAtTarget);
+    fighterView.pitch = pitch;
+    return arenaCamera;
+  }
 
-  // Stage-authored pitch changes presentation only; simulation coordinates remain strictly 2D.
-  // Orbit fighters tip the well back a little further, like a floor beneath them.
-  const targetPitchDegrees = resolveStageCameraPitchDegrees(
-    context.cameraPitchDegrees + orbitCameraPitchDegrees(),
-    context.cameraLaunchPitchBoostDegrees,
-    launchActive,
-  );
+  // Sprite matches retain the stage's perspective camera and launch tilt.
+  const targetPitchDegrees = resolveStageCameraPitchDegrees(context.cameraPitchDegrees,
+    context.cameraLaunchPitchBoostDegrees, launchActive);
   context.cameraRenderedPitchDegrees = reset ? targetPitchDegrees
     : context.cameraRenderedPitchDegrees + (targetPitchDegrees - context.cameraRenderedPitchDegrees)
       * cameraDampingAlpha(deltaSeconds, 3);
-  const cameraPitchDegrees = context.cameraRenderedPitchDegrees;
+  const pitchDegrees = context.cameraRenderedPitchDegrees;
+  const pitch = THREE.MathUtils.degToRad(pitchDegrees);
   const alpha = reset ? 1 : cameraDampingAlpha(deltaSeconds);
-  context.lookAtTarget.x += (framingX - context.lookAtTarget.x) * alpha;
-  context.lookAtTarget.y += (framingY + context.cameraLookAtYOffset - context.lookAtTarget.y) * alpha;
-  context.lookAtTarget.z = 0;
-  const pitch = THREE.MathUtils.degToRad(cameraPitchDegrees);
+  lookAtTarget.x += ((minX + maxX) * 0.5 - lookAtTarget.x) * alpha;
+  lookAtTarget.y += ((minY + maxY) * 0.5 + context.cameraLookAtYOffset - lookAtTarget.y) * alpha;
   const fitOptions = {
-    players: [p1, p2],
-    center: context.lookAtTarget,
-    pitchDegrees: cameraPitchDegrees,
-    verticalFovDegrees: context.camera.fov,
-    aspect: context.camera.aspect,
-    minDistance: NEUTRAL_CAMERA_MIN_Z / Math.cos(pitch)
-      / Math.min(1, Math.max(0.1, context.camera.aspect)),
+    players: [p1, p2], center: lookAtTarget, pitchDegrees, verticalFovDegrees: camera.fov, aspect,
+    minDistance: NEUTRAL_CAMERA_MIN_Z / Math.cos(pitch) / Math.min(1, Math.max(0.1, aspect)),
   };
   const combatDistance = fitCombatCameraDistance(fitOptions);
   let desiredDistance = combatDistance;
   for (const forecast of forecasts) {
     if (!forecast) continue;
-    const boundaryDistance = fitCombatCameraDistance({
-      ...fitOptions,
-      players: [p1, p2, forecast.destination],
-    });
-    desiredDistance = Math.max(desiredDistance,
-      combatDistance + (boundaryDistance - combatDistance) * forecast.weight);
+    const boundaryDistance = fitCombatCameraDistance({ ...fitOptions, players: [p1, p2, forecast.destination] });
+    desiredDistance = Math.max(desiredDistance, combatDistance + (boundaryDistance - combatDistance) * forecast.weight);
   }
-  // Allow the ordinary framing inset to absorb camera lag. Only the outer
-  // safety frame forces an immediate pullback after an unexpected teleport.
-  const safetyDistance = fitCombatCameraDistance({
-    ...fitOptions, horizontalInset: 0.94, verticalInset: 0.84,
-  });
+  const safetyDistance = fitCombatCameraDistance({ ...fitOptions, horizontalInset: 0.94, verticalInset: 0.84 });
   context.cameraZoomState = advanceCameraZoom(reset ? null : context.cameraZoomState,
     desiredDistance, safetyDistance, deltaSeconds);
   const distance = context.cameraZoomState.distance;
-  context.cameraTarget.set(context.lookAtTarget.x,
-    context.lookAtTarget.y - Math.sin(pitch) * distance, Math.cos(pitch) * distance);
-  context.camera.position.copy(context.cameraTarget);
-  fighterView.distance = distance;
-  fighterView.pitch = pitch;
+  context.cameraTarget.set(lookAtTarget.x, lookAtTarget.y - Math.sin(pitch) * distance, Math.cos(pitch) * distance);
+  camera.position.copy(context.cameraTarget);
   const far = Math.max(500, distance + 400);
-  if (context.camera.far !== far) {
-    context.camera.far = far;
-    context.camera.updateProjectionMatrix();
+  if (camera.far !== far) {
+    camera.far = far;
+    camera.updateProjectionMatrix();
   }
-  context.camera.lookAt(context.lookAtTarget);
+  camera.lookAt(lookAtTarget);
+  return camera;
 }
 
 const shakeOffset = new THREE.Vector3();
@@ -466,17 +480,20 @@ const shakeLookAt = new THREE.Vector3();
  * Rigged fighters' impacts shake the camera, as does `extra` (the well's flash, 0..1). The
  * wobble is a function of game time, not random, so replays and rewinds shake the same way.
  */
-function applyImpactShake(context: SceneContext, gameTime: number, extra = 0): void {
+function applyImpactShake(context: SceneContext, camera: THREE.Camera, gameTime: number, extra = 0): void {
   const shake = Math.max(extra, getCharacterVisualShake(context.playerVisuals.P1), getCharacterVisualShake(context.playerVisuals.P2));
   if (shake <= 0) return;
-  const amount = shake * shake * context.camera.position.distanceTo(context.lookAtTarget) * IMPACT_SHAKE_SCALE;
+  // The perspective camera also moves its aim halfway with the shake.
+  // A parallel translation needs only half the travel for the same effect.
+  const strength = camera === context.arenaCamera ? 0.5 : 1;
+  const amount = shake * shake * (context.cameraZoomState?.distance ?? 0) * IMPACT_SHAKE_SCALE * strength;
   shakeOffset.set(
     Math.sin(gameTime * 71.3) * Math.sin(gameTime * 23.9),
     Math.sin(gameTime * 63.1 + 1.7) * Math.sin(gameTime * 29.3),
     0,
   ).multiplyScalar(amount);
-  context.camera.position.add(shakeOffset);
-  context.camera.lookAt(shakeLookAt.copy(context.lookAtTarget).addScaledVector(shakeOffset, 0.5));
+  camera.position.add(shakeOffset);
+  if (camera !== context.arenaCamera) camera.lookAt(shakeLookAt.copy(context.lookAtTarget).addScaledVector(shakeOffset, 0.5));
 }
 
 export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): void {
@@ -493,17 +510,17 @@ export function renderFrame(context: SceneContext, snapshot: RenderSnapshot): vo
   context.lastRenderSnapshot = snapshot;
   updateStageClock(context, snapshot);
 
+  const camera = updateCamera(context, snapshot, cameraDelta, resetCamera);
   updatePlayerMeshes(context, snapshot);
-  // After the fighters are placed, so its arena-wrap squash composes with their scale.
+  // The vortex applies its wrap effect after the sprite scales have been set.
   context.stageVortex?.update(context, snapshot.gameTime, snapshot);
   updatePlayerIndicators(context, snapshot);
   updateProjectileMeshes(context, snapshot);
   updateWormholeBackdrop(context, snapshot);
-  updateCamera(context, snapshot, cameraDelta, resetCamera);
-  const pulseShake = wellPulseFor(context).update(snapshot.wellPulseSeconds, context.camera);
-  applyImpactShake(context, snapshot.gameTime, pulseShake);
+  const pulseShake = wellPulseFor(context).update(snapshot.wellPulseSeconds, camera);
+  applyImpactShake(context, camera, snapshot.gameTime, pulseShake);
 
-  context.renderer.render(context.scene, context.camera);
+  context.renderer.render(context.scene, camera);
 }
 
 const wellPulses = new WeakMap<SceneContext, WellPulse>();
@@ -554,7 +571,6 @@ export function renderMenuBackdrop(
   updateWormholeBackdrop(context, stage);
   context.lastRenderSnapshot = null;
 
-  fighterView.distance = MENU_CAMERA_DISTANCE;
   const far = MENU_CAMERA_DISTANCE + 400;
   if (context.camera.far !== far) {
     context.camera.far = far;

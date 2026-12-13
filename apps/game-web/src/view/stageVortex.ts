@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { RenderSnapshot } from '../sim/types';
 import { ARENA_RADIUS, ARENA_WRAP_RADIUS } from '../sim/constants';
 import { fighterLighting, fighterWell } from './fighter3d/lighting';
+import { usesRiggedFighter } from './fighter3d/preferences';
 import type { SceneContext, StageVortexRuntime } from './scene';
 import type { StageAtmosphereTokens } from './stageAtmosphere';
 
@@ -26,7 +27,7 @@ const INFLOW_POINTS = 900;
 const SPARK_CAPACITY = 192;
 const RIPPLE_SLOTS = 4;
 const RIPPLE_SECONDS = 0.6;
-/** Fighters shrink into the membrane as they pass through it, and grow back out after a wrap. */
+/** Sprites shrink into the membrane and grow back out after a wrap. */
 const SQUASH_MIN = 0.42;
 const EMERGE_SECONDS = 0.22;
 const LEAVE_SECONDS = 0.12;
@@ -188,6 +189,9 @@ function funnelMaterial(): THREE.ShaderMaterial {
         // Lightning lights the clouds around the bolt.
         vec3 toFlash = vPos - uFlash.xyz;
         colour += uEdge * uFlash.w * exp(-dot(toFlash, toFlash) / 1600.0) * (0.3 + 0.7 * density);
+        // Preserve the hot centre but lower the glare across the fighting plane.
+        float shoulder = 1.0 - smoothstep(0.0, 0.8, centre);
+        colour *= 1.0 - 0.24 * shoulder * smoothstep(0.20, 0.9, d);
         colour = mix(uSpace, colour * uOpacity, outer);
         gl_FragColor = vec4(colour, 1.0);
         #include <colorspace_fragment>
@@ -280,9 +284,8 @@ function membraneGeometry(): THREE.BufferGeometry {
 function pointScaleHook(points: THREE.Points, material: THREE.ShaderMaterial): void {
   const buffer = new THREE.Vector2();
   points.onBeforeRender = (renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) => {
-    const fov = (camera as THREE.PerspectiveCamera).fov ?? 50;
     renderer.getDrawingBufferSize(buffer);
-    material.uniforms.uScale.value = buffer.y / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
+    material.uniforms.uScale.value = buffer.y * camera.projectionMatrix.elements[5] * 0.5;
   };
 }
 
@@ -312,8 +315,8 @@ function inflowPoints(): THREE.Points {
         vec3 p = vec3(cos(theta) * r, sin(theta) * r, funnelZ(r) + 0.4);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vAlpha = smoothstep(0.0, 0.15, s) * (1.0 - smoothstep(0.82, 1.0, s));
-        gl_PointSize = aSeed.w * (0.22 + r * 0.006) * uScale / max(0.001, -mv.z);
         gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSeed.w * (0.22 + r * 0.006) * uScale / max(0.001, gl_Position.w);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
@@ -357,8 +360,8 @@ function sparkPoints(): THREE.Points {
         vec3 p = position + aVelocity * age * (1.0 - 0.45 * clamp(t, 0.0, 1.0));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float alive = step(0.0, age) * step(t, 1.0);
-        gl_PointSize = alive * aLife.z * (1.0 - 0.6 * t) * uScale / max(0.001, -mv.z);
         gl_Position = projectionMatrix * mv;
+        gl_PointSize = alive * aLife.z * (1.0 - 0.6 * t) * uScale / max(0.001, gl_Position.w);
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor;
@@ -642,9 +645,8 @@ class StageVortex implements StageVortexRuntime {
   }
 
   /**
-   * Arena wraps, read from consecutive snapshots: a fighter leaving through the edge shrinks
-   * into the membrane with a ripple and sparks thrown outward, and comes out the far side with
-   * a matching ripple, sparks drawn inward and a quick grow back to size.
+   * A fighter crossing the edge sends sparks outward at the exit and draws
+   * them inward on the far side. Both ends ripple for either renderer.
    */
   private updateWraps(context: SceneContext, snapshot: RenderSnapshot): void {
     for (const id of ['P1', 'P2'] as const) {
@@ -670,6 +672,9 @@ class StageVortex implements StageVortexRuntime {
         memory = { x: pos.x, y: pos.y, time: snapshot.gameTime, radialSpeed: 0, emergedAt: -Infinity };
         this.memory.set(id, memory);
       }
+      // A rig already compensates for the camera at its own depth. Scaling
+      // its parent here would shrink it a second time around the crossing.
+      if (usesRiggedFighter(snapshot.players[id].characterId)) continue;
       // Leaving: shrink into the membrane, starting just before contact so it reads at launch speed.
       const through = THREE.MathUtils.clamp((radius - ARENA_RADIUS) / (ARENA_WRAP_RADIUS - ARENA_RADIUS), 0, 1);
       let leaving = 1 - (1 - SQUASH_MIN) * through * through;

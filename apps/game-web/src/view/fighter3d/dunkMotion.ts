@@ -14,6 +14,15 @@ const smoothstep = (t: number): number => {
 /** Share of the recovery spent plunging, and where the climb back out starts. */
 const PLUNGE_END = 0.45;
 const CLIMB_START = 0.6;
+/** Hold the impact facing through the first recoil, before tracking the opponent again. */
+export const DUNK_RECOIL_END = 0.12;
+
+/** Release the tip toward the camera as the body folds. Keeping both rotations
+ * through the climb would put the head, torso and legs on top of one another. */
+export function dunkedTiltWeight(progress: number): number {
+  const start = 0.15;
+  return 1 - smoothstep((progress - start) / (PLUNGE_END - start));
+}
 
 /** Depth into the well (0..1 of the plunge) over a dunked fighter's recovery progress. */
 export function dunkedDepth(progress: number): number {

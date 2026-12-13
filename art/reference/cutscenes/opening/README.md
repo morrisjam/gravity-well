@@ -152,7 +152,29 @@ The picture gets cut to the music. Originally the plan read: a dedicated track f
 
 `gravity_well_opening_full_take3_edit.mp3` is the whole soundtrack in that order, with the Hollow's sound bed taken from its v2 animatic.
 
+**The score master now (2026-12-11): `opening_score_smooth_edit.mp3`, with Bell fix B.** It's in /home/james/gwrev-render/music_opening/.
+- **The smooth edit** (/tmp/gwrev/music_splice3.py) replaced the take 3 edit after James asked for no jarring stops and a Hollow that isn't silent. It runs 114.9 s:
+  - take 3 to bar 28;
+  - take 2's Bell;
+  - take 3's Sight;
+  - take 2's Rite to the dunk at 92.571 s;
+  - take 4 from the dunk: the impact, the pulse, the Hollow's music, and the logo hit at 108.0 s.
+- **Bell fix B** (James asked "isnt there something wrong with the music when we see the bell lady?" and picked B):
+  - The problem: the smooth edit melted take 3's next loud section, with a hit at 48.07 s, over three bars into the Bell's picture.
+  - Now take 3 stops before that hit, and take 2's Bell comes in two bars earlier so it lands on the cut. Take 3 returns at bar 34, and the rest is unchanged.
+  - It's built by `bellfix/make_bellfix.py`. The old master is kept as `opening_score_smooth_edit_pre-bellfix.mp3`.
+- **Two pops fixed in the mix** (`opening_full_animatic.py`):
+  - The Oil Lake bed runs 16 ms past its slot, so its recovered SFX stem there is inverted score. It now stops on the cut to the Bell.
+  - `bell_tolls_only.wav` is cut hard at the Bell's last frame. The tolls now end on the cut to the Sight with a 60 ms fade.
+- The Sight's bed was mixed on the old master, so its stem is recovered against `opening_score_smooth_edit_pre-bellfix.mp3`.
+- Cut v5.1 (`gravity_well_opening_cut_v5.1_*`; first sent as cut v6) is the first full cut with all of this: cut v5's picture with the new audio.
+
 ### James's calls (2026-12-09, late)
 - Bell: the bell's white-gold eye opens on the second toll (f289). Approved.
 - Bell: the paler white-gold accent value is right.
 - Pilot portraits for the Void Seer (A take 2, blindfold) and the Bell (take 4): all 8 expressions approved. They are the reference for the 3D pilots too: Seer = soft cloth blindfold, two violet eyes glowing through, loose dark hair; Bell = soft feminine face, pale blonde hair.
+
+### James on the full animatic v1 (2026-12-10)
+"It's great." Weakest: Vanguard and the Seer. Bell, Abyssal, Hollow and the final fight are great.
+- Vigil: doesn't like the pilot's walk; the mech should stand up at the same time as him, with weight; the Well in the sky should have a purple tinge.
+- Sight: the station should be more sci-fi, not like a human station; the t'ai chi should be more animalistic kung fu, more dynamic.

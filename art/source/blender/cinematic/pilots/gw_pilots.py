@@ -980,25 +980,39 @@ def set_drape(rig, value: float = 1.0, frame: Optional[float] = None) -> None:
                 kb.keyframe_insert("value", frame=frame)
 
 
-def set_blindfold(rig, on: Optional[bool] = None, glow: Optional[float] = None, frame: Optional[float] = None) -> None:
-    """The Seer's blindfold: on=True/False shows or hides the band, knot and tails; glow 0..1 burns
-    the single violet eye through the cloth (emission strength up to 18). Both keyable."""
-    pid = rig.get("gw_pilot_id", "")
+def set_eye_glow(rig, value: float, frame: Optional[float] = None) -> None:
+    """The Seer's violet eye-glow, 0..1: it shines through the blindfold's weave as two eyes, and
+    burns in her irises when the blindfold is off. Keyable. (Every "Glow" Value node in the
+    pilot's materials.)"""
+    seen = set()
     for o in rig.children_recursive:
-        if not o.name.startswith(f"PILOT_{pid}_blindfold"):
-            continue
-        if on is not None:
+        for slot in getattr(o, "material_slots", []):
+            m = slot.material
+            if m is None or m.name in seen or not m.node_tree:
+                continue
+            seen.add(m.name)
+            node = m.node_tree.nodes.get("Glow")
+            if node is not None:
+                node.outputs[0].default_value = value
+                if frame is not None:
+                    node.outputs[0].keyframe_insert("default_value", frame=frame)
+
+
+def set_blindfold(rig, on: Optional[bool] = None, glow: Optional[float] = None, frame: Optional[float] = None) -> None:
+    """The Seer's blindfold (on by default): on=True/False shows or hides the wrapped band, knot and
+    tails; glow 0..1 is set_eye_glow(). Both keyable."""
+    pid = rig.get("gw_pilot_id", "")
+    if on is not None:
+        for o in rig.children_recursive:
+            if not o.name.startswith(f"PILOT_{pid}_blindfold"):
+                continue
             o.hide_render = not on
             o.hide_viewport = not on
             if frame is not None:
                 o.keyframe_insert("hide_render", frame=frame)
                 o.keyframe_insert("hide_viewport", frame=frame)
-        if glow is not None and o.active_material and o.active_material.node_tree:
-            node = o.active_material.node_tree.nodes.get("Glow")
-            if node is not None:
-                node.outputs[0].default_value = glow
-                if frame is not None:
-                    node.outputs[0].keyframe_insert("default_value", frame=frame)
+    if glow is not None:
+        set_eye_glow(rig, glow, frame=frame)
 
 
 def look_eyes(rig, yaw: float = 0.0, pitch: float = 0.0, frame: Optional[float] = None) -> None:

@@ -57,6 +57,14 @@ const CALLOUTS: Partial<Record<FighterOutcome, string>> = {
   clash: 'Clash',
 };
 
+// A guard can start a counter on the very tick that it deflects the attack.
+// Keep one cue through that launch, including the frame it goes into recovery.
+export function combatCallout(outcome: FighterOutcome, counterLaunch: boolean): string | undefined {
+  if (counterLaunch && outcome === 'parried') return 'Counter';
+  if (counterLaunch && outcome === 'launch_hit') return undefined;
+  return CALLOUTS[outcome];
+}
+
 interface PilotView {
   root: HTMLDivElement;
   face: HTMLDivElement;
@@ -184,6 +192,7 @@ export function createPilotCards(root: HTMLElement): PilotCards {
   let calloutHideAt = 0;
   let roundsKey = '';
   let previous: Record<PlayerId, OutcomeFrame> | null = null;
+  const counterLaunch = { P1: false, P2: false };
   let lastGameTime = -Infinity;
 
   function showCallout(text: string, side: 'p1' | 'p2', now: number): void {
@@ -254,7 +263,11 @@ export function createPilotCards(root: HTMLElement): PilotCards {
     update(snapshot: RenderSnapshot): void {
       const now = performance.now() / 1000;
       // A rewind or seek starts the outcome history afresh rather than reading it as events.
-      if (snapshot.gameTime < lastGameTime || snapshot.gameTime - lastGameTime > 0.5) previous = null;
+      if (snapshot.gameTime < lastGameTime || snapshot.gameTime - lastGameTime > 0.5) {
+        previous = null;
+        counterLaunch.P1 = counterLaunch.P2 = false;
+        callout.classList.remove('show');
+      }
       lastGameTime = snapshot.gameTime;
       const current = {
         P1: outcomeFrame(snapshot.players.P1, snapshot.players.P2, snapshot.winner),
@@ -269,11 +282,13 @@ export function createPilotCards(root: HTMLElement): PilotCards {
             if (outcome === 'launch_hit' || outcome === 'dunk_hit') view.fierceUntil = now + FIERCE_SECONDS;
             if (outcome === 'got_parried') view.shockedUntil = now + SHOCKED_SECONDS;
             if (outcome === 'launched' || outcome === 'dunked' || outcome === 'got_parried') view.glitchUntil = now + GLITCH_SECONDS;
-            const text = CALLOUTS[outcome];
+            if (outcome === 'parried') counterLaunch[id] = player.presentationAction === 'launch';
+            const text = combatCallout(outcome, counterLaunch[id]);
             // A clash is seen by both; call it once.
             if (text && (outcome !== 'clash' || id === 'P1')) showCallout(text, id === 'P1' ? 'p1' : 'p2', now);
           }
         }
+        if (player.presentationAction !== 'launch') counterLaunch[id] = false;
         setExpression(view, pilotExpression(player, snapshot.winner, { fierce: now < view.fierceUntil, shocked: now < view.shockedUntil }));
         view.root.classList.toggle('glitch', now < view.glitchUntil);
         const share = player.maxFuel > 0 ? player.fuel / player.maxFuel : 0;

@@ -16,6 +16,37 @@ npm run dev -w @gravity-well/game-web
 
 Generated `build-artifacts/` and `steam-artifact/` trees are excluded from Vite file watching. They can contain gigabytes of deterministic replay evidence and do not participate in HMR; the local flow-review endpoint reads requested reports directly from disk. Restart an older dev-server process after changing this configuration so the exclusion takes effect.
 
+## Title screen opening
+
+After 30 seconds of inactivity on the title screen with the **Enter** button, the game requests
+`public/assets/cinematics/opening.mp4` and plays it once. A key, click, tap or controller input
+skips the film and leaves the title screen ready for the next input. Login, submenus and matches
+never start the film. Switching tabs or leaving the title stops playback.
+
+The opening uses the master and music volumes. Browsers that block autoplay with sound get a
+muted first play. Keep the game copy below the [Cloudflare Pages file limit](https://developers.cloudflare.com/pages/platform/limits/)
+and use an MP4 with its playback metadata at the front so the browser can start streaming it.
+
+## Match introductions and victory poses
+
+Local matches open with a short exchange before the first countdown. To skip, press
+and release Enter, Space or the bottom face button on a standard controller, or tap
+**Skip**. Pause holds the speech and animation. The voice volume and subtitles controls
+work independently. Play Again and arcade stage retries go straight to the countdown.
+
+Each speaker gets a close-up, with a cut halfway through the pause before the reply.
+After the decisive fall, the camera holds the full victory pose through the announcer's
+call, then cuts in for the winner's line. Two Hollows stay in a silent wide shot.
+These cameras only run during the exchange and victory pose.
+
+Endless mode has no final winner. Training, Balance Sparring,
+online rounds and replay playback keep their existing timing.
+
+The shot uses the match's GLBs and palettes. Its pose keys live in
+`src/view/fighter3d/matchPoses.ts`. The dialogue, gaps and clip IDs are in
+`src/view/matchLines.ts`. Use the [voice direction](../../production/MATCH_VOICE_DIRECTION.md)
+to locate the recordings.
+
 ## Build and preview
 
 ```bash

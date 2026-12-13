@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { DEFAULT_FX_STYLE, FighterFx, type FxStyle, type FxTimeline } from './fighterFx';
-import { FighterMaterials, createAfterimageMaterial, isOutlined } from './toonMaterials';
+import { FighterMaterials, createAfterimageMaterial, isOutlined, type FighterShading } from './toonMaterials';
 import type { FighterPalette } from './palettes';
 import { CLIP_FPS, type ClipFrame } from './clipMapping';
 import { orbitModelTurn, type BodyDirection } from './aim';
-import { mergePrimitivesByMaterial, parseFighterGlb, type FighterClipData, type FighterGlbData, type FighterTrackData, type TrackPath } from './fighterGlb';
+import { prepareFighterGeometry, parseFighterGlb, type FighterClipData, type FighterTrackData, type TrackPath } from './fighterGlb';
 import vanguardModelUrl from './generated/vanguard-v2.glb?url';
 import vanguardCuesUrl from './generated/vanguard-v2.fx.json?url';
 import duelistModelUrl from './generated/duelist-v1.glb?url';
@@ -162,6 +162,11 @@ const WELL_LEAN_DEGREES: Readonly<Record<string, number>> = { vanguard: 32, duel
  * same differences between characters.
  */
 const ORBIT_ELEVATION_DEGREES: Readonly<Record<string, number>> = { vanguard: 25, duelist: 19, abyssal: 15, void_seer: 21, bell: 12 };
+// Keep the authored lean within 35 degrees of the screen plane.
+// A completely end-on pose gets the full counter-tilt.
+const PROFILE_DEPTH = Math.sin(THREE.MathUtils.degToRad(35));
+const PROFILE_TILT = THREE.MathUtils.degToRad(66);
+const PROFILE_TILT_RATE = 4.5 * Math.PI;
 /** The Void Step's afterimage: how long it takes to fade, and how bright it starts. */
 const AFTERIMAGE_SECONDS = 0.32;
 const AFTERIMAGE_OPACITY = 0.7;
@@ -189,7 +194,7 @@ const FX_STYLES: Readonly<Record<string, FxStyle>> = {
 
 export interface FighterAsset {
   characterId: string;
-  data: FighterGlbData;
+  data: ReturnType<typeof prepareFighterGeometry>;
   timeline: FxTimeline;
   /** Per clip: track lookup by node * 3 + path, for blending two clips. */
   trackIndex: Map<string, Map<number, FighterTrackData>>;
@@ -206,8 +211,7 @@ export function loadFighterAsset(characterId: string): Promise<FighterAsset> {
       fetch(urls.model).then((response) => response.arrayBuffer()),
       fetch(urls.cues).then((response) => response.json() as Promise<FxTimeline>),
     ]).then(([buffer, timeline]) => {
-      const data = parseFighterGlb(buffer);
-      data.primitives = mergePrimitivesByMaterial(data);
+      const data = prepareFighterGeometry(parseFighterGlb(buffer));
       const trackIndex = new Map<string, Map<number, FighterTrackData>>();
       for (const clip of data.clips.values()) {
         trackIndex.set(clip.name, new Map(clip.tracks.map((track) => [track.node * 3 + PATH_INDEX[track.path], track])));
@@ -250,6 +254,9 @@ function sampleTrack(track: FighterTrackData, time: number, vector: THREE.Vector
   }
 }
 
+// Local joint rotations in degrees layered over the baked clip for match presentations.
+export type Gesture = readonly (readonly [bone: string, x: number, y?: number, z?: number])[];
+
 export type FacingMode = 'mirror' | 'turn';
 
 export class FighterRig {
@@ -260,11 +267,16 @@ export class FighterRig {
   /** Arena-plane unit vectors of the fighter's facing and head after mirroring and roll. */
   readonly forward = new THREE.Vector3(1, 0, 0);
   readonly up = new THREE.Vector3(0, 1, 0);
+  private turnLag = 0;
+  private readonly turnBones: { node: THREE.Object3D; rest: THREE.Quaternion; angle: number; spread: boolean }[] = [];
   private readonly aimGroup = new THREE.Group();
   private readonly facingGroup = new THREE.Group();
   private readonly model = new THREE.Group();
+  private readonly head: THREE.Object3D | undefined;
+  private readonly hips: THREE.Object3D | undefined;
   private readonly nodes: THREE.Object3D[];
   private readonly boneMatrices: THREE.Matrix4[];
+  private readonly lastPose: THREE.Quaternion[];
   private readonly skinSpace: THREE.Object3D;
   private readonly temp = new THREE.Matrix4();
   /** Per attack clip: the lance's angle at impact, measured from the facing direction. */
@@ -308,7 +320,8 @@ export class FighterRig {
   private cloaked = false;
   private readonly lookAxis = { relative: new THREE.Matrix4(), rotation: new THREE.Quaternion(), axis: new THREE.Vector3(), turn: new THREE.Quaternion(), scale: new THREE.Vector3(), position: new THREE.Vector3() };
 
-  constructor(private readonly asset: FighterAsset, palette: FighterPalette) {
+  constructor(private readonly asset: FighterAsset, palette: FighterPalette,
+    { detail = 'combat', shading }: { detail?: 'combat' | 'close'; shading?: FighterShading } = {}) {
     const { data } = asset;
     this.root.name = 'rigged-fighter';
     this.model.scale.setScalar(FIGHTER_MODEL_SCALE);
@@ -323,6 +336,7 @@ export class FighterRig {
     });
     data.nodes.forEach((node, index) => (node.parent >= 0 ? this.nodes[node.parent] : this.model).add(this.nodes[index]));
     this.boneMatrices = data.joints.map(() => new THREE.Matrix4());
+    this.lastPose = this.nodes.map(node => node.quaternion.clone());
     this.lookBones = (LOOK_BONES[asset.characterId] ?? HUMANOID_LOOK_BONES).flatMap(([name, share]) => {
       const index = data.nodes.findIndex((node) => node.name === name);
       return index < 0 ? [] : [{ node: this.nodes[index], rest: data.nodes[index].rotation.clone(), share }];
@@ -344,11 +358,12 @@ export class FighterRig {
     });
     this.lean = THREE.MathUtils.degToRad(WELL_LEAN_DEGREES[asset.characterId] ?? 0);
     this.orbitElevation = THREE.MathUtils.degToRad(ORBIT_ELEVATION_DEGREES[asset.characterId] ?? 20);
-    this.materials = new FighterMaterials(palette, this.boneMatrices);
+    this.materials = new FighterMaterials(palette, this.boneMatrices, shading);
     // Skinned primitives sit on sibling nodes under the armature with no transform of
     // their own, so one skinning palette, in that space, serves them all.
     this.skinSpace = this.nodes[data.primitives[0]?.node ?? 0];
-    for (const primitive of data.primitives) {
+    const parts = detail === 'close' ? data.primitives.concat(data.closePrimitives) : data.primitives;
+    for (const primitive of parts) {
       const material = this.materials.get(primitive.material);
       if (!material) continue;
       const mesh = new THREE.Mesh(primitive.geometry, material);
@@ -362,10 +377,19 @@ export class FighterRig {
       }
     }
     this.facingGroup.add(this.model);
+    this.head = this.model.getObjectByName('head');
+    this.hips = this.model.getObjectByName('hips');
     this.facingGroup.position.y = -FIGHTER_CENTRE_HEIGHT;
-    this.aimGroup.position.y = FIGHTER_CENTRE_HEIGHT;
     this.aimGroup.add(this.facingGroup);
+    this.aimGroup.position.y = FIGHTER_CENTRE_HEIGHT;
     this.root.add(this.aimGroup);
+    // The feet and tail trail the chest in a turn. The counter-rotation
+    // at the spine leaves the upper body on the authored attack line.
+    for (const [name, angle, spread] of [['hips', -28, false], ['spine', 28, false], ['tail_1', -18, false],
+      ['wing_root.L', -32, true], ['wing_root.R', 32, true]] as const) {
+      const node = this.model.getObjectByName(name);
+      if (node) this.turnBones.push({ node, rest: node.quaternion.clone(), angle: THREE.MathUtils.degToRad(angle), spread });
+    }
     this.fx = new FighterFx(this.model, asset.timeline, palette, FX_SIZE, FX_STYLES[asset.characterId] ?? DEFAULT_FX_STYLE);
     this.setFacing(1);
     this.measureThrusts();
@@ -403,13 +427,32 @@ export class FighterRig {
     }
   }
 
-  /**
-   * Draw the fighter `scale` times larger about its body's centre, with its effects, so it
-   * stays readable when the camera is far out. Presentation only.
-   */
+  /** Scale the model and its effects together about the body centre. */
   setViewScale(scale: number): void {
     this.aimGroup.scale.setScalar(scale);
     this.fx.viewScale = scale;
+  }
+
+  /** After posing, open up a turn that would hide the torso behind the head.
+   * Use the posed spine, since a glide and an upright hover can have the same
+   * yaw. Rotate the whole rig and its sockets about the existing body pivot. */
+  limitForeshortening(previous: number, share: number, dt?: number): number {
+    if (!this.orbit || !this.head || !this.hips) return 0;
+    const { position, axis, turn } = this.lookAxis;
+    const spine = position.setFromMatrixPosition(this.head.matrixWorld)
+      .sub(axis.setFromMatrixPosition(this.hips.matrixWorld))
+      .transformDirection(this.temp.copy(this.root.matrixWorld).invert());
+    const depth = spine.dot(axis.copy(VIEW_AXIS).applyQuaternion(this.orbitPitch));
+    const weight = Math.max(0, Math.abs(depth) - PROFILE_DEPTH) / (1 - PROFILE_DEPTH);
+    if (!weight && !previous) return 0;
+    // Avoid tipping a head-down pose further into the camera.
+    const upright = spine.dot(axis.set(0, 1, 0).applyQuaternion(this.rollTurn).applyQuaternion(this.orbitPitch));
+    const target = -Math.sign(depth) * PROFILE_TILT * weight * share * THREE.MathUtils.smoothstep(upright, -0.6, 0);
+    const step = dt === undefined ? Math.PI : PROFILE_TILT_RATE * dt;
+    const tilt = THREE.MathUtils.clamp(target, previous - step, previous + step);
+    axis.copy(SIDE_AXIS).applyQuaternion(this.rollTurn).applyQuaternion(this.orbitPitch);
+    this.aimGroup.quaternion.premultiply(turn.setFromAxisAngle(axis, tilt));
+    return tilt;
   }
 
   /** World position of the body's centre, the point the fighter rolls about. */
@@ -472,6 +515,11 @@ export class FighterRig {
   setSway(along: number, rise: number): void {
     this.swayAlong = along;
     this.swayRise = rise;
+  }
+
+  /** Signed weight of the lower body's follow-through during an Orbit turn. */
+  setTurnLag(amount: number): void {
+    this.turnLag = amount;
   }
 
   /**
@@ -553,7 +601,7 @@ export class FighterRig {
   }
 
   /** Set the pose from clip frames: `current` at `weight`, blended from `previous`. */
-  pose(current: ClipFrame, previous: ClipFrame | null = null, weight = 1): void {
+  pose(current: ClipFrame, previous: ClipFrame | null = null, weight = 1, dt?: number, gesture?: Gesture): void {
     const clip = this.asset.data.clips.get(current.clip);
     if (!clip) return;
     const time = this.clipTime(clip, current.frame);
@@ -569,6 +617,7 @@ export class FighterRig {
     for (const bone of this.lookBones) bone.node.quaternion.copy(bone.rest);
     for (const bone of this.swayBones) bone.node.quaternion.copy(bone.rest);
     for (const bone of this.driftBones) bone.node.quaternion.copy(bone.rest);
+    for (const bone of this.turnBones) bone.node.quaternion.copy(bone.rest);
     for (const track of clip.tracks) {
       const node = this.nodes[track.node];
       sampleTrack(track, time, v, q);
@@ -591,11 +640,35 @@ export class FighterRig {
         else node.scale.lerp(v, share);
       }
     }
+    if (gesture) {
+      for (const [name, x, y = 0, z = 0] of gesture) {
+        const index = this.asset.data.nodes.findIndex(node => node.name === name);
+        if (index < 0) continue;
+        const bone = this.nodes[index];
+        // An unkeyed joint must start from bind on every sample too.
+        if (!clip.tracks.some(track => track.node === index && track.path === 'rotation')) {
+          bone.quaternion.copy(this.asset.data.nodes[index].rotation);
+        }
+        bone.rotateX(THREE.MathUtils.degToRad(x));
+        bone.rotateY(THREE.MathUtils.degToRad(y));
+        bone.rotateZ(THREE.MathUtils.degToRad(z));
+      }
+    }
+    // An interrupted blend or early hit can skip a large part of a clip.
+    // Limit only abrupt joint changes, before adding head turn and drift.
+    // Seeks, the workshop and the reference poses use exact samples.
+    const step = dt === undefined ? Math.PI : 6 * Math.PI * dt;
+    for (const index of this.asset.data.joints) {
+      const rotation = this.nodes[index].quaternion;
+      const last = this.lastPose[index];
+      if (step >= Math.PI) last.copy(rotation);
+      else rotation.copy(last.rotateTowards(rotation, step));
+    }
     for (const bone of this.spinBones) {
       bone.node.quaternion.copy(bone.rest).multiply(q.setFromAxisAngle(SPIN_AXIS, Math.PI * 2 * bone.rate * this.driftTime));
     }
     this.root.updateMatrixWorld(true);
-    if (this.headTurn !== 0 || this.swayAlong !== 0 || this.swayRise !== 0 || this.driftAmount > 0) this.turnInView();
+    if (this.turnLag || this.headTurn || this.swayAlong || this.swayRise || this.driftAmount) this.turnInView();
     // Skinning palette in the skinned meshes' space: joint world * inverse bind.
     const toSkinSpace = this.temp.copy(this.skinSpace.matrixWorld).invert();
     const { joints, inverseBind } = this.asset.data;
@@ -612,6 +685,16 @@ export class FighterRig {
   private turnInView(): void {
     const { relative, rotation, axis, turn, scale, position } = this.lookAxis;
     const toFacing = this.temp.copy(this.facingGroup.matrixWorld).invert();
+    if (this.turnLag && this.turnBones.length) {
+      for (const { node, angle, spread } of this.turnBones) {
+        relative.multiplyMatrices(toFacing, node.parent!.matrixWorld).decompose(position, rotation, scale);
+        axis.set(0, 1, 0).applyQuaternion(rotation.invert());
+        const amount = spread ? this.turnLag ** 2 : this.turnLag;
+        node.quaternion.premultiply(turn.setFromAxisAngle(axis, angle * amount));
+      }
+      // The head and sway below rotate around a different axis.
+      this.model.updateMatrixWorld(true);
+    }
     const rotate = (node: THREE.Object3D, angle: number): void => {
       if (angle === 0) return;
       relative.multiplyMatrices(toFacing, node.parent!.matrixWorld).decompose(position, rotation, scale);

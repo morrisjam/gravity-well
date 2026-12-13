@@ -15,9 +15,14 @@ so nothing is burned into the videos (BURN_IN). Encodes through Blender's sequen
   review  1920x1080 (the 720p layout frames scaled up), 24 fps, H.264 CRF 15, AAC 320k
   share   1280x720, 24 fps, H.264 CRF 28, AAC 128k
 
+Since v4 the pilots' face-off (opening_rite_faceoff.py's two transparent passes in
+~/gwrev-render/rite/faceoff_v5/frames_vg|se since v5; v4's are in faceoff/) is laid over R04-R07
+alpha-over, fading in on the clash flash and out on the break; the Rite's contact sheet
+composites it the same way.
+
   BL=~/opt/blender-5.2.0-linux-x64/blender
   $BL -b --factory-startup --python art/source/blender/cinematic/opening_rite_edit.py
-  python3 art/source/blender/cinematic/opening_rite_edit.py --sheets     # contact sheets (Pillow)
+  python3 art/source/blender/cinematic/opening_rite_edit.py --sheets rite   # contact sheet(s) (Pillow); no names = all three
 """
 
 from __future__ import annotations
@@ -38,14 +43,26 @@ FRAMES = RENDER / "rite"
 DELIVER = RENDER / "rite" / "delivered"
 FPS = T.FPS
 RATE = 48000
-NAME = "opening_rite_beats_0-4-6_v3_void-seer"
+NAME = "opening_rite_beats_0-4-6_v5_faceoff-emote"
 # James (2026-12-09): no text in the opening but the logo. Nothing is burned into the
 # videos; shot names live on the contact sheets only.
 BURN_IN = False
 
+# The Rite's picture: v4 is v3 with R06 re-shot as the lock (mech action) under the pilots'
+# face-off (opening_rite_faceoff.py), laid over R04-R07 with an alpha-over: the heads read solid,
+# with their deep shadows, and the eyes' bloom lands on the fight as light. The flash and the
+# lock stay visible in the gap between them. v5 is v4 with the face-off re-rendered so the two
+# faces emote, keyed to the fight's beats (James on v4: "I wish they'd emote a bit"); the fight's
+# frames are v4's.
+RITE_VERSION = "v5"
+FIGHT_VERSION = "v4"
+FACEOFF = FRAMES / "faceoff_v5"
+FACEOFF_PEAK = {"vg": 1.0, "se": 1.0}
+FACEOFF_BLEND = "ALPHA_OVER"
+
 # (name, frames dir, picture frames)
 BEATS = (("coldopen", FRAMES / "coldopen" / "frames", T.COLD_PICTURE),
-         ("rite", FRAMES / "v3" / "frames", T.RITE_TOTAL),
+         ("rite", FRAMES / FIGHT_VERSION / "frames", T.RITE_TOTAL),
          ("logo", FRAMES / "logo" / "frames", T.LOGO_PICTURE))
 COLD = tuple((s["label"], s["start"]) for s in T.COLD)
 RITE = tuple((s["label"], s["start"]) for s in T.RITE)
@@ -126,8 +143,8 @@ def sound_bed(path: Path) -> Path:
     place(fx, sfx("dunk_slam_1").lowpass(900 / 0.6, 0.7).pitch(0.6), rf("R04_clash", 84), 0.7)
     place(fx, sfx("clash_2").pitch(0.85), rs("R05_grind", 1), 0.6)
     place(fx, sfx("lightning_crackle_2"), rs("R05_grind", 3), 0.45)
-    place(fx, sfx("clash_3").lowpass(1200, 0.7).pitch(0.7), rs("R06_vanguard_pilot"), 0.35)
-    place(fx, sfx("vanguard_servo_2").lowpass(1500, 0.7).pitch(0.8), rs("R06_vanguard_pilot", 2), 0.5)
+    place(fx, sfx("clash_3").lowpass(1200, 0.7).pitch(0.7), rs("R06_lock"), 0.35)
+    place(fx, sfx("vanguard_servo_2").lowpass(1500, 0.7).pitch(0.8), rs("R06_lock", 2), 0.5)
     place(fx, sfx("parry_1"), rf("R07_break", 110), 0.8)
     # The Void Step: the crouch, the smear out, the snap back in behind him.
     place(fx, sfx("lightning_crackle_2").pitch(0.8), rf("R08_void_step", 118.5), 0.35)
@@ -165,6 +182,12 @@ def sound_bed(path: Path) -> Path:
 
     # The score sits on top; SFX underneath it.
     bed = music + 0.5 * fx
+    if "--fx-stem" in sys.argv:   # the SFX alone, in the score's units, for the full opening's mix
+        stem = Path(sys.argv[sys.argv.index("--fx-stem") + 1])
+        stem.parent.mkdir(parents=True, exist_ok=True)
+        aud.Sound.buffer(np.ascontiguousarray(0.5 * fx), RATE).write(str(stem), rate=RATE, channels=aud.CHANNELS_STEREO, format=aud.FORMAT_FLOAT32,
+                                                         container=aud.CONTAINER_WAV, codec=aud.CODEC_PCM)
+        print("FX STEM", stem)
     cut = int(at(end + 1) * RATE)
     fade = int(0.3 * RATE)
     bed[cut - fade:cut] *= np.linspace(1.0, 0.0, fade, dtype=np.float32)[:, None]
@@ -192,18 +215,48 @@ def text_strip(strips, name, channel, start, length, text, size, colour, locatio
     return txt
 
 
-def encode(audio: Path, target: Path, share: bool) -> None:
+def add_faceoff(strips, rite_start: int, scale: float, channel: int = 6) -> None:
+    """The pilots' face-off over the clash and the grind: two transparent passes (his face in
+    amber, hers in violet), laid alpha-over, fading in on the flash and out on the break."""
+    import opening_rite_faceoff as FO
+
+    assert (FO.FADE_IN, FO.FADE_OUT) == faceoff_fades(), "faceoff_fades() is out of step with opening_rite_faceoff"
+    for k, (key, peak) in enumerate(FACEOFF_PEAK.items()):
+        folder = FACEOFF / f"frames_{key}"
+        files = sorted(folder.glob("*.png"))
+        if not files:
+            print(f"FACEOFF {folder} is empty; skipped")
+            continue
+        first = int(files[0].stem)
+        st = strips.new_image(f"faceoff_{key}", str(files[0]), channel + k, rite_start + first - 1)
+        for f in files[1:]:
+            st.elements.append(f.name)
+        st.blend_type = FACEOFF_BLEND
+        st.transform.filter = "BILINEAR"
+        st.transform.scale_x = st.transform.scale_y = scale
+        for f, a in ((FO.FADE_IN[0], 0.0), (FO.FADE_IN[1], peak), (FO.FADE_OUT[0], peak), (FO.FADE_OUT[1], 0.0)):
+            st.blend_alpha = a
+            st.keyframe_insert("blend_alpha", frame=rite_start + f - 1)
+        print(f"FACEOFF {key}: rite frames {first}-{int(files[-1].stem)}, peak {peak}")
+
+
+def encode(audio: Path, target: Path, share: bool, span=None) -> None:
     import bpy
 
     starts = T.edit_starts()
     end = starts[3]
     sc = bpy.data.scenes.new(f"edit_{target.stem}")
     sc.render.fps = FPS
-    sc.frame_start, sc.frame_end = 1, end
+    sc.frame_start, sc.frame_end = span if span else (1, end)
     sc.render.resolution_x, sc.render.resolution_y = (1280, 720) if share else (1920, 1080)
     sc.render.resolution_percentage = 100
     sc.view_settings.view_transform = "Standard"
     se = sc.sequence_editor_create()
+    # No sequencer cache: an encode never revisits a frame, and with the face-off's strips the
+    # cache of two encodes in one session ran past homebox's 6 GB cap (v4).
+    for flag in ("use_cache_raw", "use_cache_preprocessed", "use_cache_composite", "use_cache_final"):
+        if hasattr(se, flag):
+            setattr(se, flag, False)
     strips = se.strips
     bg = strips.new_effect("black", "COLOR", 1, 1, length=end)
     bg.color = (0.0, 0.0, 0.0)
@@ -230,6 +283,8 @@ def encode(audio: Path, target: Path, share: bool) -> None:
             text_strip(strips, "placeholder_caption", 5, start, n,
                        "VOID SEER: void_seer_model_v1 (layout animation)", 20 if share else 30,
                        (0.85, 0.7, 1.0, 0.85), (0.98, 0.95), ("RIGHT", "TOP"))
+    if FACEOFF.exists():
+        add_faceoff(strips, starts[1], scale)
     strips.new_sound("bed", str(audio), 8, 1)
     r = sc.render
     try:
@@ -260,18 +315,59 @@ def encode(audio: Path, target: Path, share: bool) -> None:
     print(f"ENCODED {target} {time.time() - t:.0f}s")
 
 
-def sheets() -> None:
+def faceoff_fades():
+    """opening_rite_faceoff's FADE_IN and FADE_OUT, recomputed here without bpy for the sheets."""
+    clash, brk = T.rite_frame("R04_clash", 84), T.rite_frame("R07_break", 110)
+    return (clash - 1.5, clash + 16.0), (brk - 12.0, brk + 1.0)
+
+
+def faceoff_opacity(f: float, peak: float) -> float:
+    """The edit's face-off opacity at Rite frame f (its Bezier fades, approximated by smoothstep)."""
+    (a0, a1), (b0, b1) = faceoff_fades()
+
+    def ease(x):
+        x = min(1.0, max(0.0, x))
+        return x * x * (3 - 2 * x)
+
+    if f <= a0 or f >= b1:
+        return 0.0
+    if f < a1:
+        return peak * ease((f - a0) / (a1 - a0))
+    if f > b0:
+        return peak * (1.0 - ease((f - b0) / (b1 - b0)))
+    return peak
+
+
+def faceoff_over(im, f: int):
+    """A Rite frame with the face-off laid over it as the edit does (alpha-over, at its opacity)."""
+    from PIL import Image
+
+    for key, peak in FACEOFF_PEAK.items():
+        p = FACEOFF / f"frames_{key}" / f"{f:04d}.png"
+        op = faceoff_opacity(f, peak)
+        if op <= 0.0 or not p.exists():
+            continue
+        fg = Image.open(p).convert("RGBA").resize(im.size, Image.LANCZOS)
+        im = Image.composite(fg.convert("RGB"), im, fg.getchannel("A").point(lambda v: int(round(v * op))))
+    return im
+
+
+def sheets(only=None) -> None:
     from PIL import Image, ImageDraw, ImageFont
 
     def font(size):
         p = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         return ImageFont.truetype(p, size) if Path(p).exists() else ImageFont.load_default()
 
+    # the face-off shots are picked where the heads are well in (R04's middle is the flash itself)
+    faceoff_picks = {"R04 clash": 178, "R07 break": 230}
     for (name, folder, n), shots in zip(BEATS, (COLD, RITE, LOGO)):
+        if only and name not in only:
+            continue
         picks = []
         for k, (label, f0) in enumerate(shots):
             f1 = shots[k + 1][1] if k + 1 < len(shots) else n + 1
-            picks.append((label, (f0 + f1) // 2))
+            picks.append((label, faceoff_picks.get(label, (f0 + f1) // 2) if name == "rite" else (f0 + f1) // 2))
         if name == "logo":
             picks = [("L01 flash", 3), ("L01 rings bloom", 14), ("L01 title tracks in", 32), ("L01 pulse", 66), ("L01 hold", 100), ("L01 end", 120)]
         cols = 6 if len(picks) > 8 else len(picks) if len(picks) <= 4 else 3
@@ -279,27 +375,38 @@ def sheets() -> None:
         rows = (len(picks) + cols - 1) // cols
         sheet = Image.new("RGB", (cols * (w + 6) + 6, rows * (h + 26) + 40), (10, 8, 14))
         d = ImageDraw.Draw(sheet)
-        d.text((8, 8), f"Opening, {name}: layout animatic v3 (real Void Seer), cut to the score (EEVEE 720p), one frame per shot", fill=(230, 220, 245), font=font(20))
+        what = "the pilots' face-off over R04-R07, emoting" if name == "rite" else "unchanged since v3"
+        d.text((8, 8), f"Opening, {name}: layout animatic {RITE_VERSION} ({what}), cut to the score (EEVEE 720p), one frame per shot", fill=(230, 220, 245), font=font(20))
         for i, (label, f) in enumerate(picks):
-            im = Image.open(folder / f"{f:04d}.png").convert("RGB").resize((w, h), Image.LANCZOS)
+            im = Image.open(folder / f"{f:04d}.png").convert("RGB")
+            tag = ""
+            if name == "rite" and faceoff_opacity(f, 1.0) > 0.0:
+                im = faceoff_over(im, f)
+                tag = f"  face-off {faceoff_opacity(f, FACEOFF_PEAK['vg']) * 100:.0f}%"
+            im = im.resize((w, h), Image.LANCZOS)
             x, y = 6 + (i % cols) * (w + 6), 40 + (i // cols) * (h + 26)
             sheet.paste(im, (x, y))
-            d.text((x + 2, y + h + 4), f"{label}  f{f}", fill=(255, 220, 120), font=font(15))
+            d.text((x + 2, y + h + 4), f"{label}  f{f}{tag}", fill=(255, 220, 120), font=font(15))
         DELIVER.mkdir(parents=True, exist_ok=True)
-        sheet.save(DELIVER / f"contact_{name}_v3.jpg", quality=90)
-        print("SHEET", DELIVER / f"contact_{name}_v3.jpg")
+        path = DELIVER / f"contact_{name}_{RITE_VERSION}.jpg"
+        sheet.save(path, quality=90)
+        print("SHEET", path)
 
 
 def main() -> None:
-    audio = sound_bed(FRAMES / "audio" / "rite_beats_v3_bed.wav")
+    audio = sound_bed(FRAMES / "audio" / f"rite_beats_{RITE_VERSION}_bed.wav")
     if "--bed-only" in sys.argv:
+        return
+    if "--preview" in sys.argv:   # the face-off, R03's end to R08's start, 720p
+        r = starts = T.edit_starts()[1]
+        encode(audio, DELIVER / f"opening_rite_{RITE_VERSION}_faceoff_preview_720p.mp4", share=True, span=(r - 1 + 130, r - 1 + 250))
         return
     encode(audio, DELIVER / f"{NAME}_review_1080p.mp4", share=False)
     encode(audio, DELIVER / f"{NAME}_share_720p.mp4", share=True)
 
 
 if __name__ == "__main__":
-    if "--sheets" in sys.argv:
-        sheets()
+    if "--sheets" in sys.argv:   # --sheets [rite|coldopen|logo ...]
+        sheets([a for a in sys.argv[sys.argv.index("--sheets") + 1:] if not a.startswith("-")])
     else:
         main()

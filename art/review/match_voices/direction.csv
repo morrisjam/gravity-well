@@ -1,0 +1,53 @@
+Clip,Fighter,Opponent,When,Dialogue,Direction,ElevenLabs input or source,Seconds,File
+01a,Vigil,The Abyssal,open,Nothing gets past me.,Protect the line. Make the promise sound ordinary.,[resolute] Nothing gets past me.,1.563,clips/01a_vigil_open.mp3
+01b,The Abyssal,Vigil,reply,Everything comes to me in the end.,Welcome him like a customer. Let the last word sink.,Everything comes to me in the end.,2.156,clips/01b_abyssal_reply.mp3
+01c,Vigil,The Abyssal,win,Your lake can have you.,Dismiss him on “lake” without raising your voice.,Your lake can have you.,1.632,clips/01c_vigil_win.mp3
+01d,The Abyssal,Vigil,win,You weighed less than I thought.,Sound surprised by how little effort it took.,[dryly] You weighed less than I thought.,1.972,clips/01d_abyssal_win.mp3
+02a,Vigil,Carillon,open,Hold the bell a while longer.,"Ask a favour of a friend, holding her gaze.",[steady] Hold the bell a while longer.,2.086,clips/02a_vigil_open.mp3
+02b,Carillon,Vigil,reply,I would rather not ring for you.,You already know whose funeral it is.,I would rather not ring for you.,2.0,clips/02b_carillon_reply.mp3
+02c,Vigil,Carillon,win,Let it stay quiet today.,"A quiet wish, with no pleasure in winning.",[steady] Let it stay quiet today.,1.746,clips/02c_vigil_win.mp3
+02d,Carillon,Vigil,win,That one was for you.,Give the last word the warmth of a private farewell.,[sadly] That one was for you.,1.539,clips/02d_carillon_win.mp3
+03a,Vigil,Void Seer,open,I left you an opening.,Offer her the bait with a hint of a smile.,I left you an opening.,1.269,clips/03a_vigil_open.mp3
+03b,Void Seer,Vigil,reply,I counted three.,Correct his arithmetic without a pause.,"[dry, precise] I counted three.",1.553,clips/03b_seer_reply.mp3
+03c,Vigil,Void Seer,win,You picked the wrong one.,You knew which one she would choose.,[dryly] You picked the wrong one.,1.636,clips/03c_vigil_win.mp3
+03d,Void Seer,Vigil,win,I only needed one.,Let “one” end the argument.,[dryly] I only needed one.,1.734,clips/03d_seer_win.mp3
+04a,Vigil,The Hollow,open,Tell me who you were.,Ask a stranger you hope to recognise.,[serious] Tell me who you were.,1.493,clips/04a_vigil_open.mp3
+04b,The Hollow,Vigil,reply,…who you were.,Throw the question of identity back at him.,Undertow + echo of 04a,2.047,clips/04b_hollow_reply.mp3
+04c,Vigil,The Hollow,win,"Whoever you were, rest now.",Give the fallen permission to let go.,"[solemn] Whoever you were, rest now.",2.536,clips/04c_vigil_win.mp3
+04d,The Hollow,Vigil,win,…rest now.,Return the mercy that Vigil meant for you.,Undertow + echo of 04c,2.264,clips/04d_hollow_win.mp3
+05a,The Abyssal,Carillon,open,I wonder how a bell sounds underwater.,Entertain yourself with a dreadful possibility.,I wonder how a bell sounds underwater.,2.952,clips/05a_abyssal_open.mp3
+05b,Carillon,The Abyssal,reply,Put your ear a little closer.,Let him lean in to hear you.,[warm] Put your ear a little closer.,2.043,clips/05b_carillon_reply.mp3
+05c,The Abyssal,Carillon,win,"Muffled, as it turns out.",Deliver the answer with satisfaction after a beat.,"[deadpan] Muffled, as it turns out.",2.465,clips/05c_abyssal_win.mp3
+05d,Carillon,The Abyssal,win,Now you know how it sounds.,Answer his question with a touch of regret.,Now you know how it sounds.,1.84,clips/05d_carillon_win.mp3
+06a,The Abyssal,Void Seer,open,You can't step out of my grip.,Close your hand as you reach “grip”.,You can't step out of my grip.,2.182,clips/06a_abyssal_open.mp3
+06b,Void Seer,The Abyssal,reply,"Eight arms, and all too slow.","Count the arms, then take your time over “too slow” to mock him.","Eight arms, and all too slow.",2.966,clips/06b_seer_reply.mp3
+06c,The Abyssal,Void Seer,win,You saw everything but the hook.,Let “hook” be the punchline.,[wryly] You saw everything but the hook.,2.463,clips/06c_abyssal_win.mp3
+06d,Void Seer,The Abyssal,win,Count your arms again.,A practical instruction after the wound.,[coolly] Count your arms again.,1.373,clips/06d_seer_win.mp3
+07a,The Abyssal,The Hollow,open,"Whatever the Well drops, I keep.",State the oldest law of the lake. Separate “I keep”.,"[low, amused] Whatever the Well drops, I keep.",2.809,clips/07a_abyssal_open.mp3
+07b,The Hollow,The Abyssal,reply,…I keep.,Take his claim of ownership.,Undertow + echo of 07a,2.033,clips/07b_hollow_reply.mp3
+07c,The Abyssal,The Hollow,win,"Back down you go, and stay.",Send a stubborn catch down a second time.,"Back down you go, and stay.",2.395,clips/07c_abyssal_win.mp3
+07d,The Hollow,The Abyssal,win,…and stay.,Keep the command in his voice as he sinks.,Undertow + echo of 07c,1.965,clips/07d_hollow_win.mp3
+08a,Carillon,Void Seer,open,You see so much and hear so little.,Pity the gap in her senses.,You see so much and hear so little.,3.267,clips/08a_carillon_open.mp3
+08b,Void Seer,Carillon,reply,Your eye is slow to open.,Measure the flaw in the bell.,Your eye is slow to open.,2.276,clips/08b_seer_reply.mp3
+08c,Carillon,Void Seer,win,Did you hear it that time?,"Ask with a little smile, as if she might finally be listening.",[gently teasing] Did you hear it that time?,1.617,clips/08c_carillon_win.mp3
+08d,Void Seer,Carillon,win,You can close the eye now.,Let her stop watching.,[deadpan] You can close the eye now.,1.76,clips/08d_seer_win.mp3
+09a,Carillon,The Hollow,open,You were supposed to stay quiet.,Recognise someone you buried. Lose the smile.,You were supposed to stay quiet.,2.049,clips/09a_carillon_open.mp3
+09b,The Hollow,Carillon,reply,…stay quiet.,Borrow the keeper’s hush and turn it into an order.,Undertow + echo of 09a,2.278,clips/09b_hollow_reply.mp3
+09c,Carillon,The Hollow,win,"Sleep now, and be still.",A lullaby on one breath. Let “still” taper.,"Sleep now, and be still.",2.324,clips/09c_carillon_win.mp3
+09d,The Hollow,Carillon,win,…be still.,End on the breath of her own lullaby.,Undertow + echo of 09c,1.98,clips/09d_hollow_win.mp3
+10a,Void Seer,The Hollow,open,I can't see inside you.,For the first time your sight has failed you.,I can't see inside you.,1.845,clips/10a_seer_open.mp3
+10b,The Hollow,Void Seer,reply,…inside you.,Give her a location she cannot look away from.,Undertow + echo of 10a,2.179,clips/10b_hollow_reply.mp3
+10c,Void Seer,The Hollow,win,I can see you now.,A private discovery as it falls away.,I can see you now.,1.342,clips/10c_seer_win.mp3
+10d,The Hollow,Void Seer,win,…see you now.,Use her own sight to find her.,Undertow + echo of 10c,2.509,clips/10d_hollow_win.mp3
+11a,Vigil,Vigil,open,That's my oath you're wearing.,Recognise the insignia before the face.,That's my oath you're wearing.,1.677,clips/11a_vigil_open.mp3
+11b,Vigil,Vigil,reply,Then you know I'll keep it.,Return his words as an oath.,Then you know I'll keep it.,1.62,clips/11b_vigil_reply.mp3
+11c,Vigil,Vigil,win,One of us had to stand down.,Winning has cost you an equal.,[measured] One of us had to stand down.,1.874,clips/11c_vigil_win.mp3
+12a,The Abyssal,The Abyssal,open,There's only room for one appetite.,Enjoy the absurdity of meeting yourself.,There's only room for one appetite.,2.57,clips/12a_abyssal_open.mp3
+12b,The Abyssal,The Abyssal,reply,Then I'll have yours as well.,Make him an impossible offer.,[amused] Then I'll have yours as well.,2.24,clips/12b_abyssal_reply.mp3
+12c,The Abyssal,The Abyssal,win,I do hate to share.,A private joke you tell yourself.,[dryly] I do hate to share.,2.073,clips/12c_abyssal_win.mp3
+13a,Carillon,Carillon,open,"We're out of tune, you and I.",Listen for the wobble between two bells.,"[thoughtful] We're out of tune, you and I.",2.33,clips/13a_carillon_open.mp3
+13b,Carillon,Carillon,reply,One of us is ringing flat.,Let the other singer draw the conclusion.,[gently] One of us is ringing flat.,2.114,clips/13b_carillon_reply.mp3
+13c,Carillon,Carillon,win,"There, one clear note.",Release the tension on “clear”.,"[relieved] There, one clear note.",2.384,clips/13c_carillon_win.mp3
+14a,Void Seer,Void Seer,open,I've seen every move you have.,Say something you consider a simple fact.,[flatly] I've seen every move you have.,1.987,clips/14a_seer_open.mp3
+14b,Void Seer,Void Seer,reply,"So have I, and one more.",Answer with a precision she cannot dispute.,"[dryly] So have I, and one more.",2.674,clips/14b_seer_reply.mp3
+14c,Void Seer,Void Seer,win,I looked a moment longer.,Give away your secret once it is too late.,[calmly] I looked a moment longer.,1.733,clips/14c_seer_win.mp3

@@ -157,8 +157,20 @@ export class SoundDirector {
     this.flushQueue(now);
   }
 
+  cancelAnnouncements(): void {
+    this.queue.length = 0;
+    this.announcerBusyUntil = 0;
+  }
+
+  announcerIdle(now: number): boolean {
+    return this.queue.length === 0 && now >= this.announcerBusyUntil;
+  }
+
   /** A new match: the dunk count for "Perfect" starts again. */
   startMatch(): void {
+    this.queue.length = 0;
+    this.finishStarted = this.flashCalled = false;
+    this.previous = null;
     this.dunked.P1 = 0;
     this.dunked.P2 = 0;
   }

@@ -117,7 +117,8 @@ def clear_scene():
 
 def load_base(level: int = 2, name: str = "GEO-body_male_realistic"):
     """Returns (L0 mesh data copy, Lx evaluated mesh). The male and female realistic bodies share
-    topology (and face sets), so vertex i is the same anatomical point on both."""
+    their base cage (and face sets); at level 2 the female's vertices are numbered differently, so
+    map them with female_order() before treating vertex i as the same point on both."""
     with bpy.data.libraries.load(str(BUNDLE), link=False) as (src, dst):
         dst.objects = [name]
     src_obj = dst.objects[0]
@@ -509,6 +510,50 @@ FEMALE_H = 1.641
 FEMALE_EYE = (0.0329, -0.1219, 1.5344)
 
 
+def _subdiv_co(cage_me, co0, levels=2):
+    """Positions of `cage_me` (with its vertices set to co0) after `levels` of plain subdivision."""
+    me = cage_me.copy()
+    me.vertices.foreach_set("co", np.asarray(co0, float).ravel())
+    ob = bpy.data.objects.new("_gw_subdiv_tmp", me)
+    bpy.context.scene.collection.objects.link(ob)
+    m = ob.modifiers.new("S", "SUBSURF")
+    m.levels = m.render_levels = levels
+    bpy.context.view_layer.update()
+    ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    out = get_co(ev.to_mesh())
+    ev.to_mesh_clear()
+    bpy.data.objects.remove(ob)
+    bpy.data.meshes.remove(me)
+    return out
+
+
+def female_order(l0_m, l0_f, levels=2) -> np.ndarray:
+    """perm[i] = the female level-`levels` vertex that is male vertex i. The two base cages are
+    identical (same vertices, edges and faces in the same order), but their subdivided meshes number
+    about 13% of the vertices differently, so "vertex i is the same point on both" only holds after
+    this reordering. (Before round 3 it was assumed without it: every base-space field, mask and
+    expression key landed a few mm off on those vertices, which left rows of pits along the jaw and
+    neck.) Subdividing both cages from the SAME positions gives identical points in each numbering;
+    they are matched exactly. Subdivision numbers vertices as the multires evaluation does."""
+    co0 = get_co(l0_m)
+    A = _subdiv_co(l0_m, co0, levels)
+    B = _subdiv_co(l0_f, co0, levels)
+    kd = KDTree(len(B))
+    for i, p in enumerate(B):
+        kd.insert(p, i)
+    kd.balance()
+    perm = np.empty(len(A), dtype=np.int64)
+    worst = 0.0
+    for i, p in enumerate(A):
+        _c, j, d = kd.find(p)
+        perm[i] = j
+        worst = max(worst, d)
+    if worst > 1e-5 or len(np.unique(perm)) != len(perm):
+        raise RuntimeError(f"female_order: no exact vertex correspondence (worst {worst:.2e} m)")
+    log(f"female vertex order: {float((perm != np.arange(len(perm))).mean()):.1%} renumbered; matched exactly")
+    return perm
+
+
 def transfer_landmarks(L, l0_src, l0_dst, k=8):
     """Move landmark points from the male base onto the female base (same topology): each point
     takes the inverse-distance mean displacement of its k nearest source vertices."""
@@ -536,18 +581,53 @@ def face_labels_of(me) -> np.ndarray:
     return fs
 
 
-def hairline_mask(cb: np.ndarray, labels: np.ndarray, recede: float = 0.0) -> np.ndarray:
-    """Scalp (hair-bearing) mask on the base head, 0..1."""
+def hairline_mask(cb: np.ndarray, labels: np.ndarray, recede: float = 0.0, nape: float = 0.0) -> np.ndarray:
+    """Scalp (hair-bearing) mask on the base head, 0..1. nape < 0 lowers the hairline behind the ears."""
     x, y, z = cb[:, 0], cb[:, 1], cb[:, 2]
     zt_side = np.interp(y, [-0.14, -0.11, -0.085, -0.06, -0.035, 0.0, 0.03, 0.06, 0.10],
                         [1.650, 1.646, 1.628, 1.590, 1.585, 1.560, 1.530, 1.508, 1.500])
     zt_mid = np.interp(y, [-0.14, -0.11, -0.08, 0.0], [1.648, 1.646, 1.640, 1.560])
     k = smooth01((np.abs(x) - 0.035) / 0.03)
-    zt = zt_mid * (1 - k) + zt_side * k + recede
+    zt = zt_mid * (1 - k) + zt_side * k + recede + nape * smooth01((y + 0.01) / 0.04)
     zt += 0.004 * np.sin(x * 140.0) + 0.0025 * np.sin(x * 330.0 + 1.0)   # an irregular hairline
     m = smooth01((z - zt) / 0.006 + 0.5)
     m *= np.isin(labels, (17,)).astype(float)
     return m
+
+
+def eye_aperture(cb, labels, L, kx, kz=None):
+    """Open the eyes wider (the lid opening scaled by kx in x and kz in z about each eye centre),
+    fading out by the brow and cheek: larger, clearer eyes without moving the eyeballs. kx > kz
+    lengthens the opening into an almond. Returns a displacement in base units."""
+    import pilot_parts as PP
+    kz = kx if kz is None else kz
+    d = np.zeros_like(cb)
+    for sd in ("L", "R"):
+        c = np.array(L[f"eye.{sd}"])
+        q = cb - c
+        r = np.linalg.norm(q[:, [0, 2]], axis=1)
+        w = smooth01((0.024 - r) / 0.012) * smooth01((-q[:, 1] + 0.004) / 0.008) * np.isin(labels, PP.HEAD_SETS)
+        d[:, 0] += q[:, 0] * (kx - 1) * w
+        d[:, 2] += q[:, 2] * (kz - 1) * w
+    return d
+
+
+def female_face_warp(pid, cb):
+    """Round 3 (James: "the girls are too similar"): whole-face proportions on top of the blob
+    fields, as a displacement in base units, so the two women differ with the hair hidden.
+      seer: a V-taper of the lower face from the cheekbones to a narrow chin (lean, angular);
+      bell: the cheeks a touch wider (a soft, rounded oval)."""
+    x, y, z = cb[:, 0], cb[:, 1], cb[:, 2]
+    head = smooth01((z - 1.43) / 0.04)                 # nothing below the jaw/neck junction
+    front = smooth01((-y - 0.02) / 0.06)               # the face and jaw, not the back of the skull
+    d = np.zeros_like(cb)
+    if pid == "seer":
+        wl = smooth01((1.565 - z) / 0.08)              # 0 at the cheekbones, 1 at the jaw and chin
+        d[:, 0] = -0.095 * x * wl * head * front
+    elif pid == "bell":
+        wc = np.exp(-((z - 1.522) / 0.032) ** 2)
+        d[:, 0] = 0.045 * x * wc * head * front
+    return d
 
 
 def build(pid: str, save_dir: Optional[Path] = None) -> bpy.types.Object:
@@ -564,15 +644,18 @@ def build(pid: str, save_dir: Optional[Path] = None) -> bpy.types.Object:
     cb = get_co(hi)                                   # base coordinates (masks are defined here)
     geom = cb
     if pid in FEMALE:
-        # female geometry; masks stay in the male base's coordinates (identical topology)
+        # female geometry; masks stay in the male base's coordinates. Round 3: the female shape is
+        # put on the MALE level-2 mesh in the male numbering (female_order), so cb, labels, face sets,
+        # UVs and every mask agree vertex for vertex.
         s = spec["height"] / FEMALE_H
         l0f, hif = load_base(2, "GEO-body_female_realistic")
         L = transfer_landmarks(L, l0, l0f)
         for sd, sg in (("L", 1), ("R", -1)):
             L[f"eye.{sd}"] = Vector((FEMALE_EYE[0] * sg, FEMALE_EYE[1], FEMALE_EYE[2]))
-        geom = get_co(hif)
-        bpy.data.meshes.remove(hi)
-        hi = hif
+        geom = get_co(hif)[female_order(l0, l0f)]
+        fname = hif.name
+        bpy.data.meshes.remove(hif)
+        hi.name = fname
     PP.set_attr(hi, "base_co", cb, "FLOAT_VECTOR")
     log(pid, "base verts", len(hi.vertices))
     # 1. character proportions in base space (the Abyssal is wider and deeper below the neck)
@@ -608,9 +691,26 @@ def build(pid: str, save_dir: Optional[Path] = None) -> bpy.types.Object:
             cw[m_] = c_ + (cw[m_] - c_) * 0.8
     elif pid in FEMALE:
         cw = geom + (PP.sculpt_head(cb, labels, PP.BELL_FACE if pid == "bell" else PP.SEER_FACE) - cb)
+        cw = cw + female_face_warp(pid, cb)
+        if pid == "bell":
+            # larger, more open almond eyes (round 3): the lid opening lengthened more than raised
+            cw = cw + eye_aperture(cb, labels, L_base, 1.10, 1.0)
     else:
         cw = PP.sculpt_head(cb, labels, PP.VANGUARD_FACE)
         cw = cw + PP.face_grooves(cb, PP.VANGUARD_GROOVES) * np.isin(labels, PP.HEAD_SETS)[:, None]
+
+        def narrow(p):
+            # a narrower, longer head (the portrait's lean face): x scaled in, the lower face a touch longer
+            p = np.atleast_2d(np.asarray(p, float)).copy()
+            wh = smooth01((p[:, 2] - 1.44) / 0.05)
+            p[:, 0] *= 1.0 - 0.07 * wh
+            wl = wh * smooth01((1.56 - p[:, 2]) / 0.03)
+            p[:, 2] -= 0.006 * wl * smooth01((1.56 - p[:, 2]) / 0.09)
+            return p
+
+        cw = narrow(cw)
+        for k_, v in list(L.items()):
+            L[k_] = Vector(narrow(np.array(v))[0])
     set_co(hi, cw * s)
     col = bpy.data.collections.new(f"PILOT_{pid}")
     bpy.context.scene.collection.children.link(col)
@@ -683,7 +783,7 @@ def build(pid: str, save_dir: Optional[Path] = None) -> bpy.types.Object:
     beard = (0.0 if pid in FEMALE else 1.0) * np.isin(labels, (17, 7, 8, 22)) * smooth01((1.538 - z) / 0.012) * smooth01((-y - 0.04) / 0.03) * (1 - lips)
     beard *= smooth01((z - 1.43) / 0.02) * (1 - smooth01((np.abs(x) - 0.072) / 0.01))
     PP.set_attr(me, "m_beard", beard)
-    PP.set_attr(me, "m_scalp", hairline_mask(cb, labels) if pid != "abyssal" else np.zeros(len(cb)))
+    PP.set_attr(me, "m_scalp", hairline_mask(cb, labels, recede=0.0, nape=-0.03 if pid == "vanguard" else 0.0))      # the Abyssal: a shaved-scalp shadow
     scar = np.zeros(len(cb))
     if pid == "vanguard":
         c, _t = seg_closest(cb, (0.041, -0.118, 1.567), (0.061, -0.101, 1.549))
@@ -695,19 +795,24 @@ def build(pid: str, save_dir: Optional[Path] = None) -> bpy.types.Object:
     PP.set_attr(me, "m_scar", scar)
     # 5. materials: 0 skin, 1 suit, 2 mouth
     if pid == "vanguard":
-        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.25, 0.155, 0.105), red=(0.29, 0.11, 0.08), beard=0.4)
+        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.285, 0.19, 0.14), red=(0.32, 0.135, 0.10), beard=0.38, detail=1.25)
         suit = PP.mat_suit(f"PILOT_{pid}_suit")
     elif pid == "bell":
-        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.40, 0.29, 0.235), red=(0.43, 0.21, 0.18), scar=False,
-                           scalp_col=(0.50, 0.40, 0.24))
+        # round 3: warm pale skin with colour in the cheeks and lips (no longer waxy)
+        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.40, 0.275, 0.205), red=(0.55, 0.20, 0.16), scar=False,
+                           scalp_col=(0.48, 0.37, 0.20), red_amt=0.85, lip_col=(0.56, 0.20, 0.19), lip_amt=0.68,
+                           sss=0.6)
         suit = PP.mat_suit(f"PILOT_{pid}_suit")     # unused (no suit faces); kept so slot indices match
     elif pid == "seer":
-        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.29, 0.20, 0.155), red=(0.33, 0.14, 0.11), scar=False)
-        suit = PP.mat_suit(f"PILOT_{pid}_suit", fabric=(0.010, 0.010, 0.013), armour=(0.018, 0.017, 0.024),
-                           accent=(0.10, 0.03, 0.18), armour_rough=0.3, metal=0.25,
-                           seam_emit=((0.55, 0.16, 1.0), 6.0))
+        # round 3: a cooler, olive tone; muted lips
+        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.25, 0.18, 0.105), red=(0.28, 0.15, 0.10), scar=False,
+                           red_amt=0.30, lip_col=(0.30, 0.155, 0.12), lip_amt=0.45, mottle=0.34)
+        suit = PP.mat_suit(f"PILOT_{pid}_suit", fabric=(0.0035, 0.0035, 0.0048), armour=(0.007, 0.0068, 0.0095),
+                           accent=(0.06, 0.02, 0.11), armour_rough=0.28, metal=0.15, fabric_rough=0.78,
+                           seam_emit=((0.55, 0.16, 1.0), 6.0), sheen=0.0, edge_col=(0.022, 0.02, 0.028), spec=0.15)
     else:
-        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.33, 0.265, 0.195), red=(0.36, 0.19, 0.14), pale=True, scar=False)
+        skin = PP.mat_skin(f"PILOT_{pid}_skin", tone=(0.285, 0.19, 0.145), red=(0.40, 0.16, 0.12), scar=False, beard=0.26,
+                           scalp_col=(0.17, 0.125, 0.10), scalp_amt=0.35, detail=1.9, mottle=0.6)
         suit = PP.mat_suit(f"PILOT_{pid}_suit", fabric=(0.014, 0.016, 0.015), armour=(0.022, 0.028, 0.026),
                            armour_rough=0.24, metal=0.25, fabric_rough=0.45)
     mouth = PP.mat_simple(f"PILOT_{pid}_mouth", (0.16, 0.035, 0.035), rough=0.35, sss=0.3)
@@ -728,15 +833,17 @@ def build(pid: str, save_dir: Optional[Path] = None) -> bpy.types.Object:
     if pid == "vanguard":
         em = PP.mat_eye(f"PILOT_{pid}_eye", iris=(0.035, 0.04, 0.045), iris2=(0.10, 0.075, 0.05))
     elif pid == "bell":
-        em = PP.mat_eye(f"PILOT_{pid}_eye", iris=(0.10, 0.14, 0.16), iris2=(0.20, 0.22, 0.20))
+        # pale gold irises (the portrait); same node layout (opening_bell.py finds Math.002/.003)
+        em = PP.mat_eye(f"PILOT_{pid}_eye", iris=(0.26, 0.19, 0.08), iris2=(0.52, 0.41, 0.20))
     elif pid == "seer":
-        em = PP.mat_eye(f"PILOT_{pid}_eye", iris=(0.03, 0.022, 0.018), iris2=(0.09, 0.06, 0.04))
+        em = PP.mat_eye(f"PILOT_{pid}_eye", iris=(0.03, 0.022, 0.018), iris2=(0.09, 0.06, 0.04),
+                        glow=((0.55, 0.16, 1.0), 0.6))
     else:
         em = PP.mat_eye(f"PILOT_{pid}_eye", iris=(0.05, 0.045, 0.04), iris2=(0.11, 0.095, 0.075), sclera=(0.70, 0.64, 0.56))
     cm = PP.mat_cornea(f"PILOT_{pid}_cornea")
     for sd in ("L", "R"):
         eb = rig.data.bones[f"eye.{sd}"]
-        er = 0.0119 * s * (1.07 if pid == "abyssal" else 1.0)
+        er = 0.0119 * s * {"abyssal": 1.07}.get(pid, 1.0)
         eye, cor = PP.make_eye(f"PILOT_{pid}_eye.{sd}", eb.head_local.copy(), er, col, em, cm)
         bpy.context.view_layer.update()
         PP.bone_parent_keep(eye, rig, f"eye.{sd}")
@@ -786,8 +893,9 @@ def build(pid: str, save_dir: Optional[Path] = None) -> bpy.types.Object:
     _hs, jaw = head_masks(cb, labels)
     bake = {"abyssal": {"brow_down": 1.0},
             "vanguard": {"brow_down": 0.85, "contemplative": 0.25},
-            "bell": {"contemplative": 0.1},
-            "seer": {"brow_down": 0.3}}[pid]
+            # round 3: open eyes and a gentle brow (brow_down stays listed at 0 so its slider keeps -1)
+            "bell": {"contemplative": 0.38, "brow_down": 0.0},
+            "seer": {"brow_down": 0.3, "focus": 0.2}}[pid]
     PP.build_face_keys(body, cb, labels, L_base, s, jaw, extras=GP.EXPR_EXTRA.get(pid, ()), bake=bake,
                        key_gain={"smile_cruel": 1.8, "contempt": 1.8})
     for p in me.polygons:
@@ -971,7 +1079,11 @@ def bell_gown(rig, body, col, cb, labels, L, s, names, w):
     # pin group for cloth: the bodice
     pin = gown.vertex_groups.new(name="pin")
     for i, (x_, y_, z_) in enumerate(gco):
-        pin.add([i], float(smooth01(np.array([(z_ - z_hip) / (0.08 * s)]))[0]), "REPLACE")
+        pin.add([i], float(smooth01(np.array([(z_ - z_hip - 0.05 * s) / (0.08 * s)]))[0]), "REPLACE")
+    # the gown follows the trunk only: arm/shoulder/neck weights go to the chest (so the bodice edge
+    # doesn't lift with the arms)
+    for o in [gown] + strap_objs:
+        remap_weights(o, ("upper_arm", "forearm", "hand", "shoulder", "neck", "head"), "chest")
     for o in [gown] + strap_objs:
         o.modifiers["Armature"].use_deform_preserve_volume = False    # plain LBS: invertible for the drape bake
     gown.parent = rig
@@ -1004,6 +1116,21 @@ def bell_gown(rig, body, col, cb, labels, L, s, names, w):
         if j != idx:
             gown.modifiers.move(j, idx)
     gown["gw_drape_key"] = "drape_float"
+
+
+def remap_weights(obj, prefixes, target):
+    tg = obj.vertex_groups.get(target) or obj.vertex_groups.new(name=target)
+    move = [vg for vg in obj.vertex_groups if vg.name.startswith(prefixes) and vg.name != target]
+    if not move:
+        return
+    mids = {vg.index for vg in move}
+    for v in obj.data.vertices:
+        add = sum(g.weight for g in v.groups if g.group in mids)
+        if add > 0:
+            cur = next((g.weight for g in v.groups if g.group == tg.index), 0.0)
+            tg.add([v.index], min(1.0, cur + add), "REPLACE")
+    for vg in move:
+        obj.vertex_groups.remove(vg)
 
 
 def _posed_mesh(obj):
@@ -1047,26 +1174,26 @@ def bell_float_drape(rig, body, gown, gco, nr, na, s):
 
     def layer(X):
         x, y = X[:, 0], X[:, 1]
-        bump = (np.sin(x * 23 + ph[0]) * np.sin(y * 17 + ph[1]) + 0.6 * np.sin(x * 41 + y * 29 + ph[2])) / 1.6
+        bump = (np.sin(x * 23 + ph[0]) * np.sin(y * 17 + ph[1]) + 0.6 * np.sin(x * 41 + y * 29 + ph[2])
+                + 0.5 * np.sin(x * 67 - y * 53 + ph[3])) / 2.1
         # the upper layer rides at the surface with soft air pockets; the under layer sits just beneath
-        return wz + 0.003 * s - 0.009 * s * bottom + 0.006 * s * bump
+        return wz + 0.008 * s - 0.014 * s * bottom + 0.009 * s * bump
 
     def accel(X, V):
         A = np.zeros_like(X)
-        A[:, 2] = -9.8
+        A[:, 2] = -4.0                                  # wet cloth on the water is mostly supported
         lz = layer(X)
         under = X[:, 2] < lz
-        A[under, 2] += 9.8 + 120.0 * (lz[under] - X[under, 2]) - 6.0 * V[under, 2]
-        wet = X[:, 2] < wz + 0.01 * s
-        A[wet, 0] += 0.8 * np.sign(X[wet, 0])          # the hem drifts outward on the surface
-        A[wet, 1] -= 0.25
+        A[under, 2] += 4.0 + 120.0 * (lz[under] - X[under, 2]) - 6.0 * V[under, 2]
+        wet = (X[:, 2] < wz + 0.012 * s) & (bottom > 0.5)
+        A[wet, 0] += 0.6 * np.sign(X[wet, 0])          # the under layer drifts out from under the legs
         return A
 
     def damp(X):
         return np.where(X[:, 2] < wz, 0.90, 0.985)
 
     st, sh, bd = SIM.edges_grid(nr, na)
-    cons = [(st, 1.0, 0.35), (sh, 0.5, 0.2), (bd, 0.06, 0.02)]
+    cons = [(st, 1.0, 0.85), (sh, 0.5, 0.4), (bd, 0.06, 0.03)]     # stiff in compression: it buckles into folds
     steps = 80 if FAST else 260
     X = SIM.sim_cloth(X0, cons, steps, accel, pin, bvh=bvh, offset=0.004 * s, iters=6, damping_fn=damp)
     rest = SIM.inverse_lbs(B, X)
@@ -1110,11 +1237,135 @@ def _push_out(P, bvh, off, upto=1.0):
     SIM.collide(P, bvh, off, active=act)
 
 
+def _resample_strands(P, n):
+    """Resample (S, N, 3) polylines to n points evenly by arc length, then ease the old corners
+    with two light Laplacian passes (roots and tips stay put)."""
+    S, N, _ = P.shape
+    seg = np.linalg.norm(P[:, 1:] - P[:, :-1], axis=2)
+    arc = np.concatenate([np.zeros((S, 1)), np.cumsum(seg, 1)], 1)
+    out = np.zeros((S, n, 3))
+    for i in range(S):
+        t = np.linspace(0.0, arc[i, -1], n)
+        for c in range(3):
+            out[i, :, c] = np.interp(t, arc[i], P[i, :, c])
+    for _ in range(2):
+        out[:, 1:-1] += 0.25 * (0.5 * (out[:, :-2] + out[:, 2:]) - out[:, 1:-1])
+    return out
+
+
+def _wave_strands(P, centre, phase, wavelength, amp, start, ramp):
+    """Soft lock waves on hanging strands (S, N, 3): an S-curve across the hair sheet plus a little
+    in/out of it, growing in from `start` metres along each strand over `ramp` metres. `phase` and
+    `wavelength` are per strand (neighbours share them, so a lock waves as one); amp may be per strand."""
+    S, N, _ = P.shape
+    seg = np.linalg.norm(P[:, 1:] - P[:, :-1], axis=2)
+    arc = np.concatenate([np.zeros((S, 1)), np.cumsum(seg, 1)], 1)
+    t = np.gradient(P, axis=1)
+    t /= np.maximum(np.linalg.norm(t, axis=2, keepdims=True), 1e-9)
+    out = P[..., :2] - np.asarray(centre)[None, None, :2]
+    out = np.concatenate([out, np.zeros((S, N, 1))], 2)
+    out /= np.maximum(np.linalg.norm(out, axis=2, keepdims=True), 1e-9)
+    b = np.cross(t, out)
+    b /= np.maximum(np.linalg.norm(b, axis=2, keepdims=True), 1e-9)
+    ph = 2 * np.pi * arc / np.asarray(wavelength).reshape(-1, 1) + np.asarray(phase).reshape(-1, 1)
+    a = np.asarray(amp, float).reshape(-1, 1) * smooth01((arc - start) / ramp) * (0.75 + 0.25 * arc / np.maximum(arc[:, -1:], 1e-9))
+    return P + a[..., None] * (np.sin(ph)[..., None] * b + 0.55 * np.sin(ph + 1.3)[..., None] * out)
+
+
+def vanguard_hair(body, col, cb, labels, s, rng, bvh):
+    """Messy dark hair (the approved portrait): short back and sides, longer on top, falling over the
+    forehead in loose locks to the brows. Guides combed with per-lock randomness, settled under
+    gravity with root shape memory (so it keeps its volume), then interpolated into fine clumped
+    strands. On the head bone."""
+    import pilot_parts as PP
+    import pilot_sim as SIM
+    me = body.data
+    rig = body.parent
+    bvh_c = SIM.bvh_from_meshes([(get_co(me), _polys(me))])
+    scalp = hairline_mask(cb, labels, nape=-0.03)
+    hair_m = PP.mat_hair("PILOT_vanguard_hair", melanin=1.0, redness=0.0, rough=0.40, color=(0.010, 0.009, 0.009))
+    n_g, npt = (200, 10) if FAST else (620, 12)
+    n_h = 8000 if FAST else 90000
+    gp, gn, _a, _b, _c = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.5).all(1), rng, n_g)
+    hp, hn, huv, _d, _e = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.3).all(1), rng, n_h)
+    eye = np.array(rig.data.bones["eye.L"].head_local)
+
+    def base(p):
+        # male base units relative to the eyes (eye at z 1.5737, y -0.1218)
+        return np.array([p[0] / s, (p[1] - eye[1]) / s - 0.1218, (p[2] - eye[2]) / s + 1.5737])
+
+    def lock_noise(pb, k):
+        # coherent per-lock direction noise: nearby roots share a lock
+        return np.array([math.sin(pb[0] * 160 + pb[2] * 70 + k), math.sin(pb[1] * 150 - pb[0] * 60 + 2 * k),
+                         math.sin(pb[2] * 140 + pb[1] * 50 + 3 * k)])
+
+    def comb(p, n):
+        pb = base(p)
+        top = smooth01((pb[2] - 1.615) / 0.03)
+        front = smooth01((-pb[1] - 0.06) / 0.04)
+        side = np.sign(pb[0]) if abs(pb[0]) > 0.002 else 1.0
+        fringe = np.array([-0.65, -0.65, -0.40])                     # swept across the forehead to his right
+        crown = np.array([-0.35 + 0.25 * side, 0.10, -0.05])         # swept over to his right
+        down = np.array([0.15 * side, 0.35, -1.0]) if pb[1] > -0.03 else np.array([0.25 * side, -0.1, -1.0])
+        d = down * (1 - top) + (crown * (1 - front) + fringe * front) * top
+        d = d + (0.10 + 0.26 * top) * lock_noise(pb, 0.0) * np.array([1.0, 1.0, 0.3])   # messy, never spiking up
+        d[2] = min(d[2], -0.05)
+        d = d - n * (d @ n) * (0.9 - 0.4 * top)
+        return d / max(np.linalg.norm(d), 1e-6)
+
+    glen = np.zeros(n_g)
+    for i, p in enumerate(gp):
+        pb = base(p)
+        top = smooth01((pb[2] - 1.60) / 0.05)
+        front = smooth01((-pb[1] - 0.04) / 0.05)
+        L_ = 0.020 + 0.042 * top + 0.020 * top * front        # short back and sides; the fringe ends at the brows
+        glen[i] = L_ * s * ((0.65 + 0.55 * rng.random()) if front > 0.5 else (0.75 + 0.5 * rng.random()))   # an uneven fringe
+    topm = np.array([smooth01((base(p)[2] - 1.615) / 0.025) > 0.5 for p in gp])
+    g0 = np.zeros((n_g, npt, 3))
+    for m_, lift_, noise_ in ((topm, 0.30, 0.12), (~topm, 0.10, 0.06)):     # tousled top, close back and sides
+        idx = np.nonzero(m_)[0]
+        if len(idx):
+            g0[idx] = np.array(PP.grow_strands([np.array(gp[i]) for i in idx], gn[idx], comb, list(glen[idx]), npt, bvh_c,
+                                               rng, lift=lift_, stiff=0.6, offset=0.0014 * s, noise=noise_))
+    u = np.linspace(0, 1, npt)
+    anchor = np.clip(0.7 - 0.6 * u, 0.08, None)                     # short hair: springy, keeps its volume
+
+    def keep_off_eyes(P):
+        # the fringe stops at the brows: nothing hangs over the eyes in front of the face
+        zb = (P[..., 2] - eye[2]) / s + 1.5737
+        yb = (P[..., 1] - eye[1]) / s - 0.1218
+        xb = P[..., 0] / s
+        # soft: a fringe tip that would reach the eyes is lifted back toward the brow over a few mm
+        face = (yb < -0.085) & (np.abs(xb) < 0.062)
+        over = np.clip(1.592 - zb, 0, None)
+        P[..., 2] = np.where(face, P[..., 2] + 0.6 * over * s, P[..., 2])
+
+    def grav(P, V):
+        A_ = np.zeros_like(P)
+        A_[..., 2] = -9.8
+        return A_
+
+    off = (0.0016 + 0.003 * u)[None, :] * s * np.ones((n_g, 1))
+    G = SIM.sim_strands(g0, 30 if FAST else 90, grav, bvh=bvh_c, offset=off, pin=2, anchor=anchor, smooth=0.06,
+                        damping=0.85, post_fn=keep_off_eyes)
+    log("vanguard hair: simulated", G.shape)
+    kids = SIM.children(G, gp, hp, rng, clump_root=0.05, clump_tip=0.6, k_near=3, frizz=0.0007 * s, length_var=0.25,
+                        clump_pow=0.8)
+    _push_out(kids, bvh_c, 0.0011 * s, upto=0.6)
+    hair = PP.make_hair_object("PILOT_vanguard_hair", list(kids), [0.00006 * s * (1 - 0.5 * u)] * len(kids), huv, body,
+                               col, hair_m)
+    hair.modifiers.clear()
+    bpy.context.view_layer.update()
+    PP.bone_parent_keep(hair, rig, "head")
+
+
 def bell_hair(body, col, cb, labels, s, rng, bvh):
-    """Waist-length pale-blonde hair, parted in the middle, falling straight past her shoulders and
-    framing the face (the approved portrait). Two grooms on the head bone, both simulated:
-      "normal": guides combed from the centre part, then settled under gravity against the body and
-                the gown (so the ends lie down the gown instead of flicking out);
+    """Long, flowing pale-gold hair, parted in the middle, with soft waves and volume, past her
+    shoulders, and loose strands framing the face (the approved portrait). Two grooms on the head
+    bone, both simulated:
+      "normal": guides combed from the centre part, settled under gravity against the body and the
+                gown, then given lock-coherent soft waves below the ears (round 3; it was dead
+                straight), plus a few loose face-framing wisps;
       "float":  in the float_supine pose the guides are grown along a curl-noise water current on
                 the surface and settled by the same strand sim with buoyancy, then interpolated
                 into wet clumped locks; baked back into head space."""
@@ -1125,23 +1376,25 @@ def bell_hair(body, col, cb, labels, s, rng, bvh):
     garments = [o for o in col.objects if o.name.startswith(("PILOT_bell_gown", "PILOT_bell_strap"))]
     bvh_rest = SIM.bvh_from_meshes([(get_co(me), _polys(me))] + [(get_co(o.data), _polys(o.data)) for o in garments])
     scalp = hairline_mask(cb, labels, recede=-0.005)
-    hair_m = PP.mat_hair("PILOT_bell_hair", melanin=0.12, redness=0.22, rough=0.27, color=(0.66, 0.56, 0.37))
+    # round 3: pale GOLD (was near-platinum cream at melanin 0.085)
+    hair_m = PP.mat_hair("PILOT_bell_hair", melanin=0.12, redness=0.26, rough=0.28, color=(0.68, 0.57, 0.35))
     head = rig.data.bones["head"]
     hc = np.array(head.head_local) + np.array([0, -0.005, 0.06]) * s
     n_g, npt = (160, 18) if FAST else (460, 24)
-    n_h = 6000 if FAST else 52000
+    n_h = 6000 if FAST else 60000
     gp, gn, _guv, _gtv, _gb = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.5).all(1), rng, n_g)
-    hp, hn, huv, _htv, _hb = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.35).all(1), rng, n_h)
+    hp, hn, huv, _htv, _hb = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.3).all(1), rng, n_h)
 
     def comb(p, n):
         rel = p - hc
-        side = np.sign(rel[0]) if abs(rel[0]) > 0.0015 * s else (1.0 if rng.random() < 0.5 else -1.0)
+        side = 1.0 if p[0] >= 0 else -1.0
+        near = 0.35 + 0.65 * min(1.0, abs(p[0]) / (0.012 * s))     # strands lie across the parting edge
         if rel[1] < -0.02 * s:            # front: off the centre part, over the temples, down past the cheeks
-            d = np.array([side * 0.85, -0.10, -0.55])
+            d = np.array([side * 0.85 * near, -0.10 - 0.3 * (1 - near), -0.55])
         elif rel[1] < 0.03 * s:
-            d = np.array([side * 0.55, 0.20, -0.80])
-        else:                              # back: down her back
-            d = np.array([side * 0.20, 0.45, -0.85])
+            d = np.array([side * 0.55 * near, 0.20, -0.80])
+        else:                              # back: down her back, no parting behind the crown
+            d = np.array([side * 0.20 * smooth01((0.06 * s - rel[1]) / (0.05 * s)) + 0.03 * rel[0] / s, 0.45, -0.85])
         d = d - n * (d @ n) * 0.85
         return d / np.linalg.norm(d)
 
@@ -1149,43 +1402,108 @@ def bell_hair(body, col, cb, labels, s, rng, bvh):
     for i, p in enumerate(gp):            # the front locks are a little shorter (they fall over the chest)
         if (p - hc)[1] < -0.02 * s:
             glen[i] *= 0.88
-    g0 = np.array(PP.grow_strands([np.array(p) for p in gp], gn, comb, list(glen), npt, bvh_rest, rng, lift=0.10,
-                                  stiff=0.6, offset=0.0016 * s, noise=0.04, gravity_ramp=3.0))
+    g0 = np.array(PP.grow_strands([np.array(p) for p in gp], gn, comb, list(glen), npt, bvh_rest, rng, lift=0.16,
+                                  stiff=0.6, offset=0.0024 * s, noise=0.04, gravity_ramp=3.0))
     u = np.linspace(0, 1, npt)
     anchor = np.clip(0.6 * (1 - u / 0.22), 0, None)       # the part and the crown keep their comb
-    off = (0.0016 + 0.0035 * u)[None, :] * s * np.ones((n_g, 1))
+    off = (0.0024 + 0.0060 * u)[None, :] * s * np.ones((n_g, 1))     # round 3: more volume off the head
 
     def grav(P, V):
         A = np.zeros_like(P)
         A[..., 2] = -9.8
         return A
 
-    side0 = np.sign(g0[:, 3, 0] + 1e-9)
+    side0 = np.where(gp[:, 0] >= 0, 1.0, -1.0)
+    eye = np.array(rig.data.bones["eye.L"].head_local)
 
-    def frame_face(P):
+    def framer(sides, k=1.0):
         # groom guide: in front of the ears the hair is kept beside the face (framing it, as in the
-        # portrait), never hanging across it: a minimum |x| that opens below the hairline
-        pb = P / s
-        zb, yb = pb[..., 2], pb[..., 1]
-        xmin = np.interp(zb, [1.44, 1.47, 1.56, 1.60, 1.635], [0.0, 0.074, 0.076, 0.062, 0.0]) * smooth01((-0.03 - yb) / 0.02)
-        ax = np.abs(pb[..., 0])
-        bad = (ax < xmin) & (xmin > 0)
-        P[..., 0] = np.where(bad, side0[:, None] * xmin * s, P[..., 0])
+        # portrait), never hanging across it: a minimum |x| that opens below the hairline. k < 1
+        # lets the loose face-framing wisps lie a little further in, over the outer cheek.
+        # (heights/depths relative to the eyes, written in male-base units: eye at z 1.5737, y -0.1218)
+        def frame_face(P):
+            pb = P / s
+            zb = (P[..., 2] - eye[2]) / s + 1.5737
+            yb = (P[..., 1] - eye[1]) / s - 0.1218
+            xmin = k * np.interp(zb, [1.44, 1.47, 1.56, 1.60, 1.635], [0.0, 0.074, 0.076, 0.062, 0.0]) * smooth01((-0.03 - yb) / 0.02)
+            ax = np.abs(pb[..., 0])
+            bad = (ax < xmin) & (xmin > 0)
+            P[..., 0] = np.where(bad, sides[:, None] * xmin * s, P[..., 0])
+        return frame_face
 
+    frame_face = framer(side0)
     G = SIM.sim_strands(g0, 40 if FAST else 150, grav, bvh=bvh_rest, offset=off, pin=2, anchor=anchor, smooth=0.12,
                         damping=0.9, post_fn=frame_face)
     log("bell hair: normal groom simulated", G.shape)
-    kids = SIM.children(G, gp, hp, rng, clump_root=0.0, clump_tip=0.3, k_near=3, frizz=0.0006 * s, length_var=0.06)
+    # round 3: soft waves. The settled guides are resampled finer, then each lock gets an S-wave
+    # (phase and wavelength shared with its neighbours, so locks wave as one) growing in below the
+    # ears; kept beside the face and out of the body/gown.
+    rng_w = np.random.default_rng(23)          # the waves and wisps draw from their own stream
+    npw = 22 if FAST else 40
+    Gw = _resample_strands(G, npw)
+    rel0 = gp - hc
+    ang = np.arctan2(rel0[:, 0], rel0[:, 1])
+    ph = 2.6 * ang + 1.2 * rel0[:, 2] / s * 10 + rng_w.normal(0, 0.3, n_g)
+    wl_ = (0.080 + 0.016 * rng_w.random(n_g)) * s
+    Gw = _wave_strands(Gw, hc, ph, wl_, 0.0105 * s, 0.11 * s, 0.12 * s)
+    frame_face(Gw)
+    uw = np.linspace(0, 1, npw)
+    _push_out(Gw, bvh_rest, (0.0024 + 0.0060 * uw)[None, :] * s * np.ones((n_g, 1)), upto=1.0)
+    frame_face(Gw)
+    # children keep to their side of the parting only toward the front; behind the crown the hair
+    # is one sheet (no gap down her back)
+    def part_group(P):
+        return np.where((P - hc)[:, 1] < 0.03 * s, (P[:, 0] >= 0).astype(int), 2)
+
+    gside = part_group(gp)
+    hside = part_group(hp)
+    kids = SIM.children(Gw, gp, hp, rng, clump_root=0.0, clump_tip=0.5, k_near=3, frizz=0.0008 * s, length_var=0.10,
+                        gside=gside, cside=hside)
     _push_out(kids, bvh_rest, 0.0012 * s, upto=0.6)
+    # loose face-framing wisps (round 3): a few thin locks from the front hairline by the part,
+    # falling past the temples and over the outer cheeks, waving like the rest
+    n_wl, n_wc = (8, 10) if FAST else (14, 22)
+    wp, wn, _wuv, _wtv, _wb = PP.surface_sampler(
+        me, lambda tv: ((scalp[tv] > 0.3).all(1) & (np.abs(cb[tv, 0]) > 0.022).all(1) & (np.abs(cb[tv, 0]) < 0.052).all(1)
+                        & (cb[tv, 1] < -0.080).all(1)), rng_w, n_wl)
+    wlen = list((0.34 + 0.16 * rng_w.random(n_wl)) * s)
+
+    def comb_wisp(p, n):
+        d = np.array([(1.0 if p[0] >= 0 else -1.0) * 0.45, -0.15, -0.88])
+        d = d - n * (d @ n) * 0.85
+        return d / np.linalg.norm(d)
+
+    w0 = np.array(PP.grow_strands([np.array(p) for p in wp], wn, comb_wisp, wlen, 18, bvh_rest, rng_w, lift=0.2,
+                                  stiff=0.6, offset=0.002 * s, noise=0.06, gravity_ramp=3.0))
+    wside = np.where(wp[:, 0] >= 0, 1.0, -1.0)
+    uw18 = np.linspace(0, 1, 18)
+    WG = SIM.sim_strands(w0, 40 if FAST else 100, grav, bvh=bvh_rest, offset=(0.0018 + 0.004 * uw18)[None, :] * s * np.ones((n_wl, 1)),
+                         pin=2, anchor=np.clip(0.5 * (1 - uw18 / 0.2), 0, None), smooth=0.12, damping=0.9,
+                         post_fn=framer(wside, 0.9))
+    WG = _resample_strands(WG, npw)
+    rw = wp - hc
+    WG = _wave_strands(WG, hc, 2.6 * np.arctan2(rw[:, 0], rw[:, 1]) + rng_w.normal(0, 0.5, n_wl),
+                       (0.075 + 0.02 * rng_w.random(n_wl)) * s, 0.009 * s, 0.09 * s, 0.10 * s)
+    framer(wside, 0.9)(WG)
+    _push_out(WG, bvh_rest, 0.0018 * s, upto=1.0)
+    # each wisp: a small clump of hairs rooted around its guide
+    hp_kd = KDTree(len(hp))
+    for i_, p_ in enumerate(hp):
+        hp_kd.insert(p_, i_)
+    hp_kd.balance()
+    wroot_i = np.array([j for g_ in wp for (_c, j, _d) in hp_kd.find_n(g_, n_wc)])
+    wkids = SIM.children(WG, wp, hp[wroot_i], rng_w, clump_root=0.25, clump_tip=0.85, k_near=1, frizz=0.0005 * s,
+                         length_var=0.12, clump_pow=0.6)
     # flyaways and fine hairline hairs soften the edge of the scalp
     n_f = 600 if FAST else 3500
     fp, fn_, fuv, _ftv, _fb = PP.surface_sampler(me, lambda tv: ((scalp[tv] > 0.12) & (scalp[tv] < 0.75)).all(1), rng, n_f)
     flens = [(0.012 + 0.03 * rng.random()) * s for _ in range(n_f)]
     fly = PP.grow_strands([np.array(p) for p in fp], fn_, comb, flens, 6, bvh, rng, lift=0.15, stiff=0.6,
                           offset=0.0008 * s, noise=0.12)
-    strands = list(kids) + list(fly)
-    radii = [0.00006 * s * (1 - 0.5 * u)] * len(kids) + [0.00004 * s * (1 - 0.6 * np.linspace(0, 1, 6))] * len(fly)
-    a = PP.make_hair_object("PILOT_bell_hair", strands, radii, np.concatenate([huv, fuv]), body, col, hair_m)
+    strands = list(kids) + list(wkids) + list(fly)
+    radii = ([0.00006 * s * (1 - 0.5 * uw)] * len(kids) + [0.00005 * s * (1 - 0.5 * uw)] * len(wkids)
+             + [0.00004 * s * (1 - 0.6 * np.linspace(0, 1, 6))] * len(fly))
+    a = PP.make_hair_object("PILOT_bell_hair", strands, radii, np.concatenate([huv, huv[wroot_i], fuv]), body, col, hair_m)
 
     # ---- float groom: simulate in the float pose, bake into head space ----
     GP.float_supine(rig, water_z=FLOAT_WATER_Z)
@@ -1201,7 +1519,11 @@ def bell_hair(body, col, cb, labels, s, rng, bvh):
     away = np.array([0.0, 1.0])            # float_supine lays the head toward +Y of the rig
     layer = wz + (0.0015 - 0.0045 * rng.random(n_g)) * s       # wet hair floats at the surface, breaking it
     flen = glen * (0.96 + 0.08 * rng.random(n_g))
-    F0 = SIM.flow_strands(gw, flen, npt, nw, layer, hcw, away, curl_amp=2.4, seed=17, scale=0.32, settle=0.22)
+    # leave the scalp along it (toward the current, sinking), not straight out along the normal
+    rel = gw[:, :2] - hcw[:2]
+    dir0 = np.c_[rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-6) + 0.4 * away, -0.8 * np.ones(n_g)]
+    dir0 = dir0 - nw * (dir0 * nw).sum(1, keepdims=True) * 0.9
+    F0 = SIM.flow_strands(gw, flen, npt, dir0, layer, hcw, away, curl_amp=2.4, seed=17, scale=0.32, settle=0.14)
     lay = layer[:, None] * np.ones((1, npt))
 
     def water(P, V):
@@ -1215,14 +1537,16 @@ def bell_hair(body, col, cb, labels, s, rng, bvh):
         return A
 
     offw = (0.0016 + 0.002 * u)[None, :] * s * np.ones((n_g, 1))
-    Fw = SIM.sim_strands(F0, 40 if FAST else 120, water, bvh=bvh_w, offset=offw, pin=2, smooth=0.05, damping=0.85)
+    # light shape memory keeps the current's meanders; the sim only settles contacts and the surface
+    Fw = SIM.sim_strands(F0, 40 if FAST else 60, water, bvh=bvh_w, offset=offw, pin=2, smooth=0.01, damping=0.85,
+                         anchor=np.full(npt, 0.03))
     log("bell hair: float groom simulated; z range", float(Fw[:, 8:, 2].min()), float(Fw[:, 8:, 2].max()))
     hw = _xf(to_w, hp)
     kw = SIM.children(Fw, gw, hw, rng, clump_root=0.15, clump_tip=0.9, k_near=2, frizz=0.0002 * s, length_var=0.05,
-                      clump_pow=0.5)
+                      clump_pow=0.5, gside=gside, cside=hside)
     _push_out(kw, bvh_w, 0.0012 * s, upto=0.35)
     fan = _xf(to_r, kw)
-    wet_m = PP.mat_hair("PILOT_bell_hair_wet", melanin=0.17, redness=0.24, rough=0.14, color=(0.50, 0.41, 0.25))
+    wet_m = PP.mat_hair("PILOT_bell_hair_wet", melanin=0.17, redness=0.26, rough=0.15, color=(0.55, 0.45, 0.27))
     b = PP.make_hair_object("PILOT_bell_hair_float", list(fan), [0.00007 * s * (1 - 0.4 * u)] * len(fan), huv, body,
                             col, wet_m)
     GP.set_drape(rig, 0.0)
@@ -1237,9 +1561,7 @@ def bell_hair(body, col, cb, labels, s, rng, bvh):
 
 
 def seer_gear(rig, body, col, cb, labels, L, s, suit_mat, names, w):
-    """Slim collar, boots, and the blindfold: a cloth band at eye level, knotted at the back with two
-    tails, on the head bone (hidden by default). Its material burns a single violet eye through the
-    cloth; set_blindfold(rig, glow=0..1) drives it."""
+    """Slim collar and boots. (The blindfold is built after the hair, by seer_blindfold.)"""
     import pilot_parts as PP
     from mathutils.bvhtree import BVHTree
     armour = PP.mat_simple("PILOT_seer_collar", (0.016, 0.015, 0.02), rough=0.3, metal=0.3, coat=0.4)
@@ -1264,195 +1586,391 @@ def seer_gear(rig, body, col, cb, labels, L, s, suit_mat, names, w):
         boot = PP.convex_boot(f"PILOT_seer_boot.{sd}", co, sel, col, boot_m, inflate=0.0035 * s)
         boot.parent = rig
         copy_weights_nearest(boot, co, names, w, rig)
-    # blindfold band
-    me_b = body.data
-    bvh = BVHTree.FromPolygons([tuple(v) for v in co], [tuple(p.vertices) for p in me_b.polygons])
-    eye_z = rig.data.bones["eye.L"].head_local.z
-    hcen = Vector((0.0, rig.data.bones["eye.L"].head_local.y + 0.085 * s, eye_z))
-    na, nv = 72, 7
-    half_h = 0.021 * s
-    # the band bridges the eye sockets: per angle, the largest head radius across its height
-    hits = np.zeros((nv, na + 1))
+    # the blindfold (built after the hair, which it ties over: see seer_blindfold)
+
+
+_SEER_BAND = {}
+
+
+def _bridge_rows(Rv, A, K):
+    """Cloth pulled taut round the head can't follow hollows: per band row (columns of Rv, radius
+    per angle A), lift each radius onto any chord between samples up to K apart (in the plane, not in
+    polar terms), so the band spans the eye sockets and temples like the portrait's cloth."""
+    na, nv = Rv.shape
+    c, s_ = np.cos(A), np.sin(A)
+    out = Rv.copy()
     for j in range(nv):
-        vz = -half_h * 1.3 + 2.6 * half_h * j / (nv - 1)
-        for i in range(na + 1):
-            a = 2 * math.pi * i / na + math.pi / 2          # i = na/2 is the front (-Y)
-            d = Vector((math.cos(a), math.sin(a), 0.0))
-            o = hcen + Vector((0, 0, vz))
+        P = np.c_[Rv[:, j] * c, Rv[:, j] * s_]
+        best = Rv[:, j].copy()
+        for k in range(1, K + 1):
+            p1 = np.roll(P, k, axis=0)
+            p2 = np.roll(P, -k, axis=0)
+            e = p2 - p1
+            den = c * e[:, 1] - s_ * e[:, 0]
+            num = p1[:, 0] * e[:, 1] - p1[:, 1] * e[:, 0]
+            r = np.where(np.abs(den) > 1e-9, num / np.where(np.abs(den) > 1e-9, den, 1.0), 0.0)
+            best = np.maximum(best, np.clip(r, 0.0, best + 0.03))
+        out[:, j] = best
+    return out
+
+
+def seer_band_profile(rig, body, s):
+    """The blindfold's path around the head (round 3: a NARROW wrapped band that hugs the face,
+    not a visor). Per angle a (about the vertical axis through `hcen`, direction (cos a, sin a);
+    the front (-Y) is a = -pi/2) and per row v across the band (-1 bottom edge .. 1 top edge): the
+    radius Rv, ray cast row by row so the band follows the brow above and the cheekbones below,
+    then bridged across the eye sockets and temples as taut cloth would be; with room for a layer of
+    hair at the sides and back. The band crosses the eyes at the front and rises over the temples to
+    clear the ears (the portrait), and higher still over the occiput to the knot."""
+    from mathutils.bvhtree import BVHTree
+    co = get_co(body.data)
+    bvh = BVHTree.FromPolygons([tuple(v) for v in co], [tuple(p.vertices) for p in body.data.polygons])
+    e = rig.data.bones["eye.L"].head_local
+    hcen = np.array([0.0, e.y + 0.085 * s, e.z])
+    na, nv = 241, 9
+    A = np.linspace(-math.pi, math.pi, na)
+    V = np.linspace(-1.0, 1.0, nv)
+    back = 0.5 * (1 + np.sin(A))                      # 0 at the front, 1 at the back
+    zc = hcen[2] + s * (0.007 + 0.021 * smooth01((back - 0.08) / 0.40) + 0.006 * smooth01((back - 0.5) / 0.5)
+                        + 0.0025 * np.cos(A))                # a slight tilt, up toward her left (the knot side)
+    knot_a = math.pi / 2 - 0.55                        # back, toward her left (+X)
+    dk = np.angle(np.exp(1j * (A - knot_a)))
+    hh = (0.0182 - 0.0080 * np.exp(-(dk / 0.55) ** 2)) * s   # 36 mm at the front, gathering toward the knot
+    Rv = np.zeros((na, nv))
+    for i, a in enumerate(A):
+        d = Vector((math.cos(a), math.sin(a), 0.0))
+        for j, v in enumerate(V):
+            o = Vector((hcen[0], hcen[1], zc[i] + v * hh[i] * 1.06))
             hit = bvh.ray_cast(o + d * 0.3, -d)
-            hits[j, i] = (hit[0] - o).length if hit[0] is not None else 0.09
-    rad = hits.max(0)
-    for _ in range(4):
-        rad = np.maximum(rad, 0.5 * rad + 0.25 * (np.roll(rad, 1) + np.roll(rad, -1)))
-    verts, uvs = [], []
-    for j in range(nv):
-        vz = -half_h + 2 * half_h * j / (nv - 1)
-        for i in range(na + 1):
-            a = 2 * math.pi * i / na + math.pi / 2
-            d = Vector((math.cos(a), math.sin(a), 0.0))
-            o = hcen + Vector((0, 0, vz))
-            bulge = 0.0025 * s * (1 - (vz / half_h) ** 2)
-            verts.append(tuple(o + d * (rad[i] + 0.0035 * s + bulge)))
-            uvs.append((i / na, j / (nv - 1)))
-    faces = []
-    for j in range(nv - 1):
-        for i in range(na):
-            a_ = j * (na + 1) + i
-            faces.append((a_, a_ + 1, a_ + 1 + na + 1, a_ + na + 1))
-    me = bpy.data.meshes.new("PILOT_seer_blindfold")
-    me.from_pydata(verts, [], faces)
-    uvl = me.uv_layers.new(name="UVMap")
-    lv = np.empty(len(me.loops), dtype=np.int64)
-    me.loops.foreach_get("vertex_index", lv)
-    uvl.data.foreach_set("uv", np.array(uvs)[lv].ravel())
-    bf_m = PP.mat_blindfold("PILOT_seer_blindfold_mat")
-    bf = PP.make_obj("PILOT_seer_blindfold", me, col, bf_m)
-    so = bf.modifiers.new("Thick", "SOLIDIFY")
-    so.thickness = 0.0015
-    so.offset = 1.0
-    sb = bf.modifiers.new("Sub", "SUBSURF")
-    sb.levels = 1
-    sb.render_levels = 2
-    # knot and tails at the back of the head
-    back = hcen + Vector((0, 0.0, 0.0))
-    hit = bvh.ray_cast(hcen + Vector((0, 0.3, 0)), Vector((0, -1, 0)))
-    kp = (hit[0] if hit[0] is not None else hcen + Vector((0, 0.09 * s, 0))) + Vector((0, 0.012 * s, 0))
-    knot = PP.sweep_tube("PILOT_seer_blindfold_knot", [kp + Vector((-0.012 * s, 0, 0)), kp + Vector((0, 0.006 * s, 0.003 * s)),
-                                                       kp + Vector((0.012 * s, 0, 0))], 0.009 * s, col, bf_m, seg=12)
-    tails = []
-    for sg in (1, -1):
-        pts = [kp, kp + Vector((0.012 * sg, 0.02, -0.05)) * 1.0, kp + Vector((0.02 * sg, 0.035, -0.12)),
-               kp + Vector((0.025 * sg, 0.045, -0.19))]
-        tv, tf = [], []
-        for j, p in enumerate(pts):
-            wdt = 0.016 * s * (1 - 0.25 * j / (len(pts) - 1))
-            tv += [tuple(p + Vector((wdt, 0, 0))), tuple(p - Vector((wdt, 0, 0)))]
-        for j in range(len(pts) - 1):
-            tf.append((2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2))
-        tme = bpy.data.meshes.new(f"PILOT_seer_blindfold_tail.{'L' if sg > 0 else 'R'}")
+            Rv[i, j] = (hit[0] - o).length if hit[0] is not None else 0.08 * s
+    Rv = _bridge_rows(Rv, A, 30)
+    # across its width the cloth can't dip in between its edges
+    for _ in range(2):
+        for j in range(1, nv - 1):
+            for j1 in range(0, j):
+                for j2 in range(j + 1, nv):
+                    f = (V[j] - V[j1]) / (V[j2] - V[j1])
+                    Rv[:, j] = np.maximum(Rv[:, j], Rv[:, j1] * (1 - f) + Rv[:, j2] * f)
+    for _ in range(3):
+        Rv = 0.5 * Rv + 0.25 * (np.roll(Rv, 1, axis=0) + np.roll(Rv, -1, axis=0))
+    clear = (0.0025 + 0.0105 * smooth01((back - 0.25) / 0.35)) * s
+    Rv = Rv + clear[:, None]
+    R = Rv.max(1)
+    _SEER_BAND.update(hcen=hcen, A=A, V=V, Rv=Rv, R=R, zc=zc, hh=hh, knot_a=knot_a, s=s)
+    return _SEER_BAND
+
+
+def band_R(a, v):
+    """The band's radius at angle(s) a and row(s) v (-1..1, clipped), bilinear in the Rv grid."""
+    B = _SEER_BAND
+    a, v = np.broadcast_arrays(np.asarray(a, float), np.asarray(v, float))
+    shape = a.shape
+    a = a.reshape(-1)
+    v = np.clip(v.reshape(-1), -1.0, 1.0)
+    nv = len(B["V"])
+    cols = np.stack([np.interp(a, B["A"], B["Rv"][:, j]) for j in range(nv)], -1)
+    x = (v + 1.0) / 2.0 * (nv - 1)
+    i0 = np.clip(np.floor(x).astype(int), 0, nv - 2)
+    f = x - i0
+    k = np.arange(len(a))
+    return (cols[k, i0] * (1 - f) + cols[k, i0 + 1] * f).reshape(shape)
+
+
+def band_at(P):
+    """(r, R(a, row of z), zc(a), hh(a), front) for points P (..., 3) against the blindfold path."""
+    B = _SEER_BAND
+    rel = P[..., :2] - B["hcen"][:2]
+    a = np.arctan2(rel[..., 1], rel[..., 0])
+    r = np.linalg.norm(rel, axis=-1)
+    zc = np.interp(a, B["A"], B["zc"])
+    hh = np.interp(a, B["A"], B["hh"])
+    R = band_R(a, (P[..., 2] - zc) / np.maximum(hh, 1e-9))
+    front = np.abs(np.angle(np.exp(1j * (a + math.pi / 2)))) < math.radians(55)
+    return r, R, zc, hh, front
+
+
+def seer_blindfold(rig, body, col, s, hair_pts=None):
+    """A narrow, soft cloth blindfold wrapped twice round the head over the hair, hugging the face
+    (round 3: it was a tall visor-like slab), gathered into a knot at the back (toward her left)
+    with two tails trailing out. On the head bone; shown by default. Its material lets two violet
+    eyes glow through the weave (the "Glow" value). Object names are part of the contract: the
+    Sight hides the knot and tails by name and ties its own."""
+    import pilot_parts as PP
+    B = _SEER_BAND
+    hcen, A, R, zc, hh, knot_a = B["hcen"], B["A"], B["R"], B["zc"], B["hh"], B["knot_a"]
+    rng = np.random.default_rng(41)
+    eyes = [np.array(rig.data.bones[f"eye.{sd}"].head_local) for sd in ("L", "R")]
+    bf_m = PP.mat_blindfold("PILOT_seer_blindfold_mat", eyes)
+    objs = []
+    # two wraps: the main band, and a narrower second turn lying over it, a little lower at the
+    # front and higher behind, so the two layers cross (the wrapped look) inside the band's height
+    for w, (dz_front, dz_back, wfac, dr, nm) in enumerate(((0.0, 0.0, 1.0, 0.0, ""),
+                                                          (-0.0045, 0.0035, 0.70, 0.0016, "_wrap2"))):
+        na, nv = 220, 15
+        ph = rng.random(6) * 6.28
+        verts, uvs = [], []
+        for j in range(nv):
+            v = -1 + 2 * j / (nv - 1)
+            for i in range(na + 1):
+                a = knot_a + 2 * math.pi * i / na            # starts and ends at the knot
+                a_w = math.atan2(math.sin(a), math.cos(a))
+                back = 0.5 * (1 + math.sin(a_w))
+                h0 = float(np.interp(a_w, A, hh))
+                h = h0 * wfac
+                h *= 1 + 0.07 * math.sin(a_w * 7 + ph[0]) + 0.045 * math.sin(a_w * 13 + ph[1]) + 0.03 * math.sin(a_w * 23 + ph[5])
+                zc_i = float(np.interp(a_w, A, zc))
+                z = zc_i + (dz_front * (1 - back) + dz_back * back) * s
+                dk = abs(math.atan2(math.sin(a - knot_a), math.cos(a - knot_a)))
+                gather = math.exp(-(dk / 0.6) ** 2)
+                # soft folds along the band, deeper where it gathers into the knot
+                amp = (0.0009 + 0.0024 * gather) * s
+                fold = amp * math.sin(math.pi * (2.0 + 1.5 * gather) * v + ph[2] + 2.0 * math.sin(a_w * 3 + ph[3]))
+                belly = 0.0009 * s * (1 - v * v)              # the cloth bows out a little between its edges
+                sag = 0.0010 * s * math.sin(a_w * 5 + ph[4]) * (1 - gather)
+                Ri = float(band_R(a_w, (z + v * h - zc_i) / h0)) + dr * s
+                rr = Ri + fold + belly + 0.0010 * s * w
+                verts.append((hcen[0] + math.cos(a) * rr, hcen[1] + math.sin(a) * rr, z + v * h + sag))
+                uvs.append((i / na * 0.6 / 0.6, (v + 1) / 2))
+        faces = []
+        for j in range(nv - 1):
+            for i in range(na):
+                a_ = j * (na + 1) + i
+                faces.append((a_, a_ + 1, a_ + 1 + na + 1, a_ + na + 1))
+        me = bpy.data.meshes.new(f"PILOT_seer_blindfold{nm}")
+        me.from_pydata(verts, [], faces)
+        uvl = me.uv_layers.new(name="UVMap")
+        lv = np.empty(len(me.loops), dtype=np.int64)
+        me.loops.foreach_get("vertex_index", lv)
+        uvl.data.foreach_set("uv", np.array(uvs)[lv].ravel())
+        o = PP.make_obj(me.name, me, col, bf_m)
+        so = o.modifiers.new("Thick", "SOLIDIFY")
+        so.thickness = 0.0013 * s
+        so.offset = 1.0
+        sb = o.modifiers.new("Sub", "SUBSURF")
+        sb.levels = 1
+        sb.render_levels = 2
+        objs.append(o)
+    # the knot: a bunched loop of cloth at the back
+    kr = float(np.interp(knot_a, A, R)) + 0.005 * s
+    kd = np.array([math.cos(knot_a), math.sin(knot_a), 0.0])
+    kt = np.array([-math.sin(knot_a), math.cos(knot_a), 0.0])
+    kp = hcen + kd * kr
+    kp[2] = float(np.interp(knot_a, A, zc))
+    up = np.array([0, 0, 1.0])
+    loop = []
+    for k in range(13):
+        th = 2 * math.pi * k / 12
+        loop.append(Vector(kp + kt * 0.009 * s * math.cos(th) + up * 0.007 * s * math.sin(th) + kd * 0.005 * s * (1 + math.sin(th))))
+    knot = PP.sweep_tube("PILOT_seer_blindfold_knot", loop, 0.0062 * s, col, bf_m, seg=14, ribs=0.25, rib_len=0.004 * s)
+    objs.append(knot)
+    # two tails trailing back and out to her left, twisting, with a slight flutter (narrower, to
+    # match the band)
+    for j, (L_, wd, dirv, tw) in enumerate(((0.24, 0.018, (0.75, 0.55, -0.38), 1.3), (0.18, 0.015, (0.55, 0.75, -0.55), -0.9))):
+        dirv = np.array(dirv) / np.linalg.norm(dirv)
+        side0 = np.cross(dirv, up)
+        side0 /= np.linalg.norm(side0)
+        n_s = 26
+        tv, tf, tuv = [], [], []
+        for k in range(n_s):
+            tt = k / (n_s - 1)
+            c = kp + kd * 0.006 * s + dirv * L_ * s * tt
+            c = c + up * (-0.04 * s * tt * tt) + side0 * 0.018 * s * math.sin(tt * 7.0 + j * 1.7) * tt
+            ang = tw * tt + 0.25 * math.sin(tt * 9 + j)
+            wv = up * math.cos(ang) + side0 * math.sin(ang)
+            width = wd * s * (1.0 - 0.35 * tt) * (0.75 if k == 0 else 1.0)
+            ripple = dirv * 0.0
+            tv += [tuple(c + wv * width / 2 + ripple), tuple(c - wv * width / 2)]
+            tuv += [(tt, 1.0), (tt, 0.0)]
+        for k in range(n_s - 1):
+            tf.append((2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2))
+        tme = bpy.data.meshes.new(f"PILOT_seer_blindfold_tail.{'L' if j == 0 else 'R'}")
         tme.from_pydata(tv, [], tf)
+        uvl = tme.uv_layers.new(name="UVMap")
+        lv = np.empty(len(tme.loops), dtype=np.int64)
+        tme.loops.foreach_get("vertex_index", lv)
+        uvl.data.foreach_set("uv", np.array(tuv)[lv].ravel())
         to = PP.make_obj(tme.name, tme, col, bf_m)
         tso = to.modifiers.new("Thick", "SOLIDIFY")
-        tso.thickness = 0.0015
+        tso.thickness = 0.0013 * s
         tsb = to.modifiers.new("Sub", "SUBSURF")
         tsb.levels = 2
         tsb.render_levels = 2
-        tails.append(to)
+        objs.append(to)
     bpy.context.view_layer.update()
-    for o in [bf, knot] + tails:
+    for o in objs:
         PP.bone_parent_keep(o, rig, "head")
-        o.hide_render = True
-        o.hide_viewport = True
 
 
 def seer_hair(body, col, cb, labels, s, rng, bvh):
-    """Dark hair combed back flat to a tie at the nape, then a long braid down her back. Scalp hair is
-    on the head bone; the braid is skinned head -> neck -> chest so it follows turns without
-    swinging through her back."""
+    """Round 3 (James: "the girls are too similar"): SHORT, CHOPPY, TOUSLED dark hair, jaw to
+    collarbone length, side-parted on her left and swept across to her right (the approved
+    portrait): uneven, piecey locks, a few wisps falling over the blindfold, no blunt fringe and no
+    long curtain. Guides are combed per zone with lock-coherent direction noise and layered (choppy)
+    lengths, settled under gravity with root shape memory (short hair is springy and keeps its
+    volume), the tips flicked; render strands clump hard into separate locks. The blindfold ties
+    over the hair at the sides and back; the swept locks lie over its top edge at the front. On
+    the head bone."""
     import pilot_parts as PP
+    import pilot_sim as SIM
     me = body.data
     rig = body.parent
-    scalp = hairline_mask(cb, labels, recede=-0.002)
-    hair_m = PP.mat_hair("PILOT_seer_hair", melanin=0.96, redness=0.1, rough=0.33, color=(0.012, 0.010, 0.009))
+    gear = [o for o in col.objects if o.name.startswith("PILOT_seer_collar")]
+    parts = [(get_co(me), _polys(me))]
+    for o in gear:
+        oc, op = _posed_mesh(o)
+        parts.append((oc, op))
+    bvh_c = SIM.bvh_from_meshes(parts)
+    B = seer_band_profile(rig, body, s)
+    scalp = hairline_mask(cb, labels, recede=-0.003)
+    hair_m = PP.mat_hair("PILOT_seer_hair", melanin=1.0, redness=0.0, rough=0.38, color=(0.010, 0.009, 0.009),
+                         random_color=0.0)
     head = rig.data.bones["head"]
     hc = np.array(head.head_local) + np.array([0, -0.005, 0.06]) * s
-    hit = bvh.ray_cast(Vector((0.0, 0.4, float(hc[2] - 0.075 * s))), Vector((0, -1, 0)))
-    tie = np.array(hit[0]) + np.array([0, 0.012 * s, 0]) if hit[0] is not None else hc + np.array([0, 0.09, -0.07]) * s
-    n_h, npt = 30000, 10
-    hp, hn, huv, htv, hb = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.45).all(1), rng, n_h)
-    strands, radii = [], []
+    eye = np.array(rig.data.bones["eye.L"].head_local)
+    n_g, npt = (240, 12) if FAST else (760, 14)
+    n_h = 6000 if FAST else 42000
+    gp, gn, _a, _b, _c = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.5).all(1), rng, n_g)
+    hp, hn, huv, _d, _e = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.35).all(1), rng, n_h)
+    part_x = 0.032 * s           # a side part on her left (+X); the hair sweeps over to her right
+
+    def base(p):
+        # male-base units relative to the eyes (eye at z 1.5737, y -0.1218)
+        p = np.asarray(p, float)
+        return np.stack([p[..., 0] / s, (p[..., 1] - eye[1]) / s - 0.1218, (p[..., 2] - eye[2]) / s + 1.5737], -1)
+
+    def zone(p):
+        rel = p - hc
+        if rel[1] < -0.03 * s:
+            return "sweep" if p[0] < part_x else "small"
+        return "side" if rel[1] < 0.03 * s else "back"
+
+    def lock_noise(pb, k):
+        # coherent per-lock direction noise: nearby roots share a lock
+        return np.array([math.sin(pb[0] * 150 + pb[2] * 60 + k), math.sin(pb[1] * 140 - pb[0] * 55 + 2 * k),
+                         math.sin(pb[2] * 130 + pb[1] * 45 + 3 * k)])
+
+    def comb(p, n):
+        z_ = zone(p)
+        pb = base(p)
+        side = 1.0 if p[0] >= part_x else -1.0
+        near = 0.3 + 0.7 * min(1.0, abs(p[0] - part_x) / (0.012 * s))     # strands cross the parting's edge
+        if z_ == "sweep":               # down over the forehead and across to her right, over the band
+            far = smooth01((part_x - p[0]) / (0.07 * s))       # 0 at the part .. 1 at her right temple
+            d = np.array([-0.95 + 0.45 * far, -0.25 * (1 - far), -0.38 - 0.50 * far])   # diagonal, steeper further over
+        elif z_ == "small":             # the short side: down over her left temple
+            d = np.array([0.70 * near, -0.15, -0.65])
+        elif z_ == "side":
+            d = np.array([side * 0.35, 0.10, -0.90])
+        else:
+            d = np.array([side * 0.25 * near + 0.03 * (p[0] - hc[0]) / s, 0.50, -0.85])
+        d = d + 0.30 * lock_noise(pb, 0.0) * np.array([1.0, 1.0, 0.4])      # tousled
+        d = d - n * (d @ n) * 0.75
+        return d / max(np.linalg.norm(d), 1e-6)
+
+    # layered, choppy lengths: each zone ends near a target height (base z: the jaw at the sides, the
+    # nape/collar behind), varied per lock so neighbouring locks end at different lengths
+    zend = {"small": 1.535, "side": 1.490, "back": 1.455}
+    glen = np.zeros(n_g)
+    wisp = np.zeros(n_g, dtype=bool)
+    zones = [zone(p) for p in gp]
+    for i, p in enumerate(gp):
+        pb = base(p)
+        lock = 0.5 + 0.5 * math.sin(pb[0] * 210 + pb[1] * 170 + pb[2] * 90)
+        if zones[i] == "sweep":
+            far = float(smooth01(np.array((part_x - p[0]) / (0.07 * s))))
+            L_ = 0.070 + 0.060 * far + 0.030 * lock + 0.012 * rng.random()   # most end at or on the band, to her right
+            if rng.random() < 0.12:
+                L_ += 0.045                      # a wisp across the blindfold, down by the cheek
+                wisp[i] = True
+        else:
+            drop = max(pb[2] - (zend[zones[i]] + 0.06 * (lock - 0.5) + 0.025 * (rng.random() - 0.5)), 0.03)
+            L_ = 1.05 * drop + 0.015
+            if rng.random() < 0.2:
+                L_ *= 0.75                       # shorter layers: choppy, uneven ends
+            if zones[i] == "small":
+                L_ = min(L_, 0.12)
+        glen[i] = L_ * s
+    crown = np.array([base(p)[2] > 1.675 for p in gp])
+    g0 = np.zeros((n_g, npt, 3))
+    for m_, lift_ in ((crown, 0.36), (~crown, 0.12)):      # volume at the crown; the sides and back fall
+        idx = np.nonzero(m_)[0]
+        if len(idx):
+            g0[idx] = np.array(PP.grow_strands([np.array(gp[i]) for i in idx], gn[idx], comb, list(glen[idx]), npt,
+                                               bvh_c, rng, lift=lift_, stiff=0.6, offset=0.0020 * s, noise=0.12,
+                                               gravity_ramp=1.2))
     u = np.linspace(0, 1, npt)
-    for i in range(n_h):
-        p0 = hp[i]
-        n = hn[i]
-        pts = [p0.copy()]
-        dist = np.linalg.norm(tie - p0)
-        L_ = dist * (1.05 + 0.1 * rng.random())
-        step = L_ / (npt - 1)
-        p = p0.copy()
-        for k in range(1, npt):
-            d = tie - p
-            d = d / max(np.linalg.norm(d), 1e-6)
-            front = float(smooth01(np.array([(hc[1] - p[1]) / (0.05 * s)]))[0])
-            d = d + np.array([0.0, 0.6, 1.4]) * front          # go up over the crown, never down the face
-            d = d / max(np.linalg.norm(d), 1e-6)
-            hq = bvh.find_nearest(Vector(p))
-            if hq[0] is not None:
-                nn = np.array(hq[1])
-                d = d - nn * (d @ nn) * 0.9
-                d /= max(np.linalg.norm(d), 1e-6)
-            p = p + d * step
-            hq = bvh.find_nearest(Vector(p))
-            if hq[0] is not None:
-                q, nn, _ii, _dd = hq
-                hgt = (p - np.array(q)) @ np.array(nn)
-                need = 0.0012 * s * (1 + 1.5 * u[k])
-                if hgt < need:
-                    p = p + np.array(nn) * (need - hgt)
-            pts.append(p.copy())
-        pts = np.array(pts)
-        pts[-1] = pts[-1] * 0.6 + tie * 0.4
-        pts += rng.normal(0, 0.0006 * s, pts.shape) * u[:, None]
-        pts[0] = p0
-        strands.append(pts)
-        radii.append(0.00007 * s * (1 - 0.4 * u))
-    hair = PP.make_hair_object("PILOT_seer_hair", strands, radii, huv, body, col, hair_m)
+    anchor = np.clip(0.66 - 0.66 * u, 0.04, None)      # springy short hair keeps some of the comb's tousle
+    off = (0.0026 + 0.0040 * u)[None, :] * s * np.ones((n_g, 1))
+    side0 = np.where(gp[:, 0] >= part_x, 1.0, -1.0)
+
+    def band_fix(P):
+        # the blindfold: under the band at the sides and back, over its top edge at the front
+        r, R, zc, hh, front = band_at(P)
+        inband = np.abs(P[..., 2] - zc) < hh + 0.002 * s
+        rel = P[..., :2] - B["hcen"][:2]
+        rn = rel / np.maximum(r, 1e-9)[..., None]
+        lo = inband & front & (r < R + 0.0025 * s)
+        hi = inband & ~front & (r > R - 0.0015 * s)
+        tgt = np.where(lo, R + 0.0025 * s, np.where(hi, R - 0.0015 * s, r))
+        P[..., :2] = B["hcen"][:2] + rn * tgt[..., None]
+
+    def constrainer(sides, k):
+        def constrain(P):
+            band_fix(P)
+            # beside the face below the band (the swept locks are free over the forehead and band;
+            # the wisps, k < 1, may lie a little further in, over the outer cheek)
+            zb = (P[..., 2] - eye[2]) / s + 1.5737
+            yb = (P[..., 1] - eye[1]) / s - 0.1218
+            xmin = np.interp(zb, [1.44, 1.47, 1.535, 1.566], [0.0, 0.07, 0.072, 0.0]) * smooth01((-0.03 - yb) / 0.02)
+            xmin = xmin * np.asarray(k).reshape(-1, 1)
+            bad = (np.abs(P[..., 0]) < xmin) & (xmin > 0)
+            P[..., 0] = np.where(bad, sides[:, None] * xmin * s, P[..., 0])
+        return constrain
+
+    constrain = constrainer(side0, np.where(wisp, 0.82, 1.0))
+
+    def grav(P, V):
+        A_ = np.zeros_like(P)
+        A_[..., 2] = -9.8
+        return A_
+
+    G = SIM.sim_strands(g0, 40 if FAST else 120, grav, bvh=bvh_c, offset=off, pin=2, anchor=anchor, smooth=0.06,
+                        damping=0.88, post_fn=constrain)
+    # tousled: each lock bends a little along its length (own phase and wavelength), so the hair
+    # doesn't hang in straight curtains
+    rng_t = np.random.default_rng(31)
+    G = _wave_strands(G, hc, rng_t.random(n_g) * 2 * np.pi, (0.05 + 0.04 * rng_t.random(n_g)) * s,
+                      (0.002 + 0.0035 * rng_t.random(n_g)) * s, 0.03 * s, 0.04 * s)
+    # flicked tips: most kick out a little, a few tuck under
+    outd = np.concatenate([G[..., :2] - hc[None, None, :2], np.zeros((n_g, npt, 1))], 2)
+    outd /= np.maximum(np.linalg.norm(outd, axis=2, keepdims=True), 1e-9)
+    kick = (rng.random(n_g) * 1.0 - 0.3) * 0.006 * s
+    lift_ = 0.003 * s * rng.random(n_g)
+    wt = smooth01((u - 0.6) / 0.4) ** 1.5
+    G = G + wt[None, :, None] * (kick[:, None, None] * outd + lift_[:, None, None] * np.array([0.0, 0.0, 1.0]))
+    constrain(G)
+    _push_out(G, bvh_c, off, upto=1.0)
+    band_fix(G)
+    log("seer hair: simulated", G.shape, "wisps", int(wisp.sum()))
+    # children keep to their group: the swept front, the short side, her right side, and the back as
+    # one sheet (a clean side part, no gap behind)
+    def group(P):
+        rel = P - hc
+        g = np.where(rel[:, 1] >= 0.03 * s, 3, np.where(P[:, 0] >= part_x, 1, 0))
+        return np.where((rel[:, 1] < -0.03 * s) & (P[:, 0] < part_x), 2, g)
+
+    gside = group(gp)
+    hside = group(hp)
+    kids = SIM.children(G, gp, hp, rng, clump_root=0.05, clump_tip=0.72, k_near=2, frizz=0.0009 * s, length_var=0.16,
+                        clump_pow=0.9, gside=gside, cside=hside)
+    _push_out(kids, bvh_c, 0.0012 * s, upto=0.5)
+    constrainer(np.where(hp[:, 0] >= part_x, 1.0, -1.0), 0.8)(kids)
+    hair = PP.make_hair_object("PILOT_seer_hair", list(kids), [0.000065 * s * (1 - 0.45 * u)] * len(kids), huv, body,
+                               col, hair_m)
     hair.modifiers.clear()
     bpy.context.view_layer.update()
     PP.bone_parent_keep(hair, rig, "head")
-    # the braid: three tubes twisted around a path that hangs down her back, plus a tie
-    co = get_co(me)
-    from mathutils.bvhtree import BVHTree
-    bvh_b = BVHTree.FromPolygons([tuple(v) for v in co], [tuple(p.vertices) for p in me.polygons])
-    axis = [Vector(tie)]
-    for k in range(1, 14):
-        p = Vector(tie) + Vector((0, 0.01 * s, -0.035 * s * k))
-        hq = bvh_b.find_nearest(p)
-        if hq[0] is not None:
-            p = hq[0] + hq[1] * 0.017 * s
-        axis.append(p)
-    braid_m = hair_m
-    braid_parts = []
-    for strand in range(3):
-        pts = []
-        tot = len(axis)
-        for j in range(tot - 1):
-            for t in np.linspace(0, 1, 6, endpoint=False):
-                c = axis[j].lerp(axis[j + 1], t)
-                f = (j + t) / (tot - 1)
-                ph = 2 * math.pi * strand / 3 + f * 26.0
-                rad = 0.008 * s * (1 - 0.45 * f)
-                tng = (axis[j + 1] - axis[j]).normalized()
-                side = tng.cross(Vector((0, 1, 0))).normalized()
-                fwd = side.cross(tng).normalized()
-                pts.append(c + side * math.cos(ph) * rad + fwd * math.sin(ph) * rad * 0.6)
-        tube = PP.sweep_tube(f"PILOT_seer_braid.{strand}", pts, 0.0075 * s, col, braid_m, seg=10, taper=(1.0, 0.55),
-                             ribs=0.08, rib_len=0.012 * s)
-        braid_parts.append(tube)
-    tie_obj = PP.sweep_tube("PILOT_seer_braid_tie", [Vector(tie) + Vector((0, 0, 0.004 * s)), Vector(tie) - Vector((0, 0, 0.004 * s))],
-                            0.012 * s, col, PP.mat_simple("PILOT_seer_tie", (0.06, 0.02, 0.10), rough=0.4), seg=16)
-    braid_parts.append(tie_obj)
-    # skin: head at the tie, blending to neck then chest down the braid
-    zt = float(tie[2])
-    for o in braid_parts:
-        bco = get_co(o.data)
-        for vg in list(o.vertex_groups):
-            o.vertex_groups.remove(vg)
-        gh, gn_, gc = o.vertex_groups.new(name="head"), o.vertex_groups.new(name="neck"), o.vertex_groups.new(name="chest")
-        for i, v in enumerate(bco):
-            f = float(np.clip((zt - v[2]) / (0.40 * s), 0, 1))
-            wh = max(0.0, 1 - 3 * f)
-            wc = min(1.0, max(0.0, (f - 0.15) / 0.5))
-            wn = max(0.0, 1 - wh - wc)
-            gh.add([i], wh, "REPLACE")
-            gn_.add([i], wn, "REPLACE")
-            gc.add([i], wc, "REPLACE")
-        o.parent = rig
-        mod = o.modifiers.new("Armature", "ARMATURE")
-        mod.object = rig
-        j = o.modifiers.find("Armature")
-        if j > 0:
-            o.modifiers.move(j, 0)
+    seer_blindfold(rig, body, col, s)
 
 
 def diffuse(field: np.ndarray, edges: np.ndarray, iters: int, alpha: float = 0.5) -> np.ndarray:
@@ -1627,73 +2145,8 @@ def hair_and_brows(pid, body, col, cb, labels, s, rng):
     bvh = BVHTree.FromPolygons([tuple(v) for v in co], [tuple(p.vertices) for p in me.polygons])
     x, y, z = cb[:, 0], cb[:, 1], cb[:, 2]
     if pid == "vanguard":
-        hair_m = PP.mat_hair("PILOT_vanguard_hair", melanin=0.98, redness=0.06, rough=0.4, color=(0.014, 0.011, 0.009))
-        scalp = hairline_mask(cb, labels)
-        crown = np.array([0.0, 0.035, 1.682])
-
-        def comb(p, n):
-            pb = p / s
-            top = smooth01((pb[2] - 1.615) / 0.03)
-            front = smooth01((-pb[1] - 0.07) / 0.03)
-            part = 0.028
-            if pb[0] < part:
-                sweep = np.array([-0.75, -0.45, -0.15])          # over to the character's right
-            else:
-                sweep = np.array([0.6, -0.15, -0.35])            # short side of the part
-            fringe = np.array([-0.35, -0.55, -0.75])              # tumbling over the forehead
-            down = np.array([0.0, 0.35, -1.0]) if pb[1] > -0.02 else np.array([0.15 * np.sign(pb[0]), -0.1, -1.0])
-            lock = 1.0 if math.sin(pb[0] * 260.0 + pb[2] * 90.0) > 0.2 else 0.0   # only some locks fall forward
-            d = down * (1 - top) + (sweep * (1 - front * lock) + fringe * front * lock) * top
-            d = d - n * (d @ n)
-            return d / max(np.linalg.norm(d), 1e-6)
-
-        n_guides = 380
-        pts, nrm, uvs, _tv, _b = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.6).all(1), rng, n_guides)
-        lens = []
-        for p in pts:
-            pb = p / s
-            top = smooth01((pb[2] - 1.60) / 0.05)
-            front = smooth01((-pb[1] - 0.04) / 0.05)
-            L_ = 0.017 + 0.030 * top + 0.022 * top * front
-            lens.append(L_ * s * (0.8 + 0.4 * rng.random()))
-        lift_fn = None
-        guides = PP.grow_strands(pts, nrm, comb, lens, 8, bvh, rng, lift=0.18, stiff=0.5, offset=0.0010 * s, noise=0.12)
-        n_hair = 70000
-        hp, hn, huv, _tv, _b = PP.surface_sampler(me, lambda tv: (scalp[tv] > 0.5).all(1), rng, n_hair)
-        from mathutils.kdtree import KDTree
-        kd = KDTree(len(pts))
-        for i, p in enumerate(pts):
-            kd.insert(p, i)
-        kd.balance()
-        strands, radii = [], []
-        u = np.linspace(0, 1, 8)
-        for i in range(n_hair):
-            _c, gi, _d = kd.find(hp[i])
-            g = guides[gi]
-            clump = 0.3 + 0.3 * rng.random()
-            sc = 0.75 + 0.5 * rng.random()
-            shape = (g - g[0]) * sc
-            own = hp[i] + shape
-            tipward = (g[0] + shape) * (clump * u[:, None] ** 1.5) + own * (1 - clump * u[:, None] ** 1.5)
-            tipward += rng.normal(0, 0.0008 * s, (8, 3)) * u[:, None]
-            tipward[0] = hp[i]
-            # keep off the scalp
-            for k in range(1, 8):
-                hit = bvh.find_nearest(Vector(tipward[k]))
-                if hit[0] is not None:
-                    q, nn, _ii, _dd = hit
-                    hgt = (tipward[k] - np.array(q)) @ np.array(nn)
-                    need = 0.0010 * s * (1 + 1.2 * u[k])
-                    if hgt < need:
-                        tipward[k] += np.array(nn) * (need - hgt)
-            strands.append(tipward)
-            radii.append(0.00008 * s * (1 - 0.45 * u))
-        hair = PP.make_hair_object("PILOT_vanguard_hair", strands, radii, huv, body, col, hair_m)
-        hair.modifiers.clear()
-        bpy.context.view_layer.update()
-        PP.bone_parent_keep(hair, body.parent, "head")
-        brow_m = PP.mat_hair("PILOT_vanguard_brows", rough=0.38, color=(0.012, 0.009, 0.007))
-        brow_count, brow_len, brow_w = 650, 0.0105, 0.0042
+        vanguard_hair(body, col, cb, labels, s, rng, bvh)
+        brow_count, brow_len, brow_w = 520, 0.0092, 0.0036
     elif pid == "bell":
         bell_hair(body, col, cb, labels, s, rng, bvh)
         brow_count, brow_len, brow_w = 300, 0.0075, 0.0022
@@ -1701,15 +2154,14 @@ def hair_and_brows(pid, body, col, cb, labels, s, rng):
         seer_hair(body, col, cb, labels, s, rng, bvh)
         brow_count, brow_len, brow_w = 520, 0.0085, 0.0034
     else:
-        brow_m = PP.mat_hair("PILOT_abyssal_brows", rough=0.4, color=(0.10, 0.085, 0.07))
-        brow_count, brow_len, brow_w = 330, 0.008, 0.0036
+        brow_count, brow_len, brow_w = 420, 0.0085, 0.0036
     # brows: an arch above each eye
     def brow_mask(tv):
         ok = np.ones(len(tv), dtype=bool)
         for j in range(3):
             v = tv[:, j]
             ax = np.abs(x[v])
-            arch = 0.0105 if pid == "bell" else 0.0075
+            arch = 0.0045 if pid == "bell" else 0.0075
             zc = 1.5955 + arch * np.sin(np.clip((ax - 0.010) / 0.050, 0, 1) * np.pi * 0.9) - 0.004 * smooth01((ax - 0.05) / 0.012)
             ok &= (ax > 0.011) & (ax < 0.060) & (np.abs(z[v] - zc) < brow_w * (1 - 0.5 * smooth01((ax - 0.042) / 0.02))) & (y[v] < -0.095)
             ok &= np.isin(labels[v], (17,))
@@ -1727,7 +2179,7 @@ def hair_and_brows(pid, body, col, cb, labels, s, rng):
 
     blen = [brow_len * s * (0.7 + 0.5 * rng.random()) for _ in range(len(bp))]
     brows = PP.grow_strands(bp, bn, brow_dir, blen, 5, bvh, rng, lift=0.25, stiff=0.7, offset=0.0006 * s, noise=0.15)
-    brad = [(0.00011 if pid == "bell" else 0.00016) * s * (1 - 0.7 * np.linspace(0, 1, 5)) for _ in brows]
+    brad = [(0.00011 if pid in ("bell", "abyssal") else 0.00013) * s * (1 - 0.7 * np.linspace(0, 1, 5)) for _ in brows]
     # lashes along the upper lid margins
     margin = np.isin(labels, (2, 3)) & (np.abs(y) > 0)
 
@@ -1752,7 +2204,7 @@ def hair_and_brows(pid, body, col, cb, labels, s, rng):
     llen = [(0.006 if pid == "abyssal" else (0.0125 if pid == "bell" else 0.0085)) * s * (0.7 + 0.5 * rng.random()) for _ in range(len(lp))]
     lashes = PP.grow_strands(lp, ln, lash_dir, llen, 5, bvh, rng, lift=0.1, stiff=0.55, offset=0.0, noise=0.08)
     lrad = [0.00009 * s * (1 - 0.7 * np.linspace(0, 1, 5)) for _ in lashes]
-    bcol = {"abyssal": (0.06, 0.05, 0.042), "bell": (0.42, 0.31, 0.17)}.get(pid, (0.012, 0.009, 0.007))
+    bcol = {"abyssal": (0.075, 0.062, 0.052), "bell": (0.30, 0.215, 0.12)}.get(pid, (0.012, 0.009, 0.007))
     lcol = (0.10, 0.08, 0.065) if pid == "abyssal" else (0.01, 0.008, 0.007)
     return [("brows", brows, brad, bn, btv, bbary, PP.mat_simple(f"PILOT_{pid}_brows", bcol, rough=0.45)),
             ("lashes", lashes, lrad, ln, ltv, lbary, PP.mat_simple(f"PILOT_{pid}_lashes", lcol, rough=0.4))]
@@ -1791,14 +2243,26 @@ def join_strips(body, rig, groups, cb, labels, names, w):
 
 
 def save_pilot(pid: str, col, save_dir: Path) -> None:
+    """Atomic: written to a temp file in the same folder, then renamed over pilot_<id>.blend, so a
+    shot loading the pilot meanwhile never sees a half-written file. The previous file is copied to
+    pilot_<id>.blend1 first (the old file stays in place until the rename)."""
+    import os
+    import shutil
     save_dir.mkdir(parents=True, exist_ok=True)
     path = save_dir / f"pilot_{pid}.blend"
+    tmp = save_dir / f".pilot_{pid}.saving.blend"
     # keep only this pilot's data
     for o in list(bpy.data.objects):
         if o.name not in col.all_objects:
             bpy.data.objects.remove(o)
     bpy.data.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=True, check_existing=False)
+    for stale in (tmp, Path(str(tmp) + "1")):
+        if stale.exists():
+            stale.unlink()
+    bpy.ops.wm.save_as_mainfile(filepath=str(tmp), compress=True, check_existing=False, copy=True)
+    if path.exists():
+        shutil.copy2(path, Path(str(path) + "1"))
+    os.replace(tmp, path)
     log("saved", path, f"{path.stat().st_size / 1e6:.1f} MB")
 
 

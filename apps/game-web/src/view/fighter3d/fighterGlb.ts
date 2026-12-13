@@ -203,6 +203,23 @@ export function parseFighterGlb(buffer: ArrayBuffer): FighterGlbData {
 }
 
 const MERGED_ATTRIBUTES = ['position', 'normal', 'aJoints', 'aWeights'] as const;
+
+/** Split before batching. A close-up shares the base mesh, bones and animation
+ * tracks with combat, plus a second batch for fine details on the same skin. */
+export function prepareFighterGeometry(data: FighterGlbData) {
+  const base: FighterPrimitiveData[] = [];
+  const close: FighterPrimitiveData[] = [];
+  for (const part of data.primitives) {
+    const layer = data.nodes[part.node].name.startsWith('close_') ? close : base;
+    layer.push(part);
+  }
+  return {
+    ...data,
+    primitives: mergePrimitivesByMaterial({ ...data, primitives: base }),
+    closePrimitives: mergePrimitivesByMaterial({ ...data, primitives: close }),
+  };
+}
+
 const ONE = new THREE.Vector3(1, 1, 1);
 
 function isIdentity(node: FighterNodeData): boolean {

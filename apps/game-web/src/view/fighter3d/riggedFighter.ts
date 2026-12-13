@@ -5,7 +5,7 @@ import { CHARACTER_BY_ID } from '../../sim/characters';
 import { FighterAim, type OrbitView } from './aim';
 import { CLIP_SEGMENTS, VANGUARD_SEGMENTS, advanceClipMemory, createClipMemory, moveLayers, phaseTimingsFromMoves, type ClipFrame, type ClipSegments, type PhaseTimings } from './clipMapping';
 import { FIGHTER_CENTRE_HEIGHT, FIGHTER_SIDE_TURN, FighterRig, loadFighterAsset, type FighterAsset } from './fighterRig';
-import { dunkDrive, dunkedClimb, dunkedDepth, dunkedFall } from './dunkMotion';
+import { dunkDrive, dunkedClimb, dunkedDepth, dunkedFall, dunkedTiltWeight, DUNK_RECOIL_END } from './dunkMotion';
 import { fighterView, fighterWell } from './lighting';
 import { detectOutcomes, type FighterOutcome, type OutcomeFrame } from './outcomes';
 import { resolveFighterPalette, type FighterPalette } from './palettes';
@@ -32,16 +32,10 @@ const HIT_STOP: Partial<Record<FighterOutcome, number>> = {
 /** Sparks run at this share of speed during hit-stop. */
 const HIT_STOP_TIME_SCALE = 0.2;
 /** Seconds to blend from a held pose back into the live animation. */
-const THAW_SECONDS = 0.06;
-/**
- * Minimum on-screen size: past this camera distance the fighter grows with the distance,
- * up to the limit, so it reads at a steady size while the camera frames the whole fight.
- */
-const VIEW_DISTANCE = 70;
-const MAX_VIEW_SCALE = 1.7;
-/** Gameplay tells grow further than the body, up to this in all, from this distance. */
-const READ_DISTANCE = 60;
-const MAX_READ_SCALE = 2.2;
+const THAW_SECONDS = 0.10;
+// One world scale for the entire match, including launches, passes and
+// recoverable dunks. The outer node owns the final KO shrink.
+const FIGHTER_WORLD_SCALE = 1.9;
 /** Faster than this between frames is a wrap or a rewind, not movement. */
 const MAX_PLAUSIBLE_SPEED = 220;
 /**
@@ -111,6 +105,10 @@ class MatchFighter implements RiggedFighterRuntime {
   private readonly aim: FighterAim;
   private readonly sway = new MotionSway();
   private lastGameTime: number | null = null;
+  private profileTilt = 0;
+  private fallFacing = 1;
+  private overPass = false;
+  private passHeight = 0;
   private previous: OutcomeFrame | null = null;
   /** Hit-stop: the pose held until `until`, then thawed back into the live clip. */
   private hold: { until: number; frame: ClipFrame } | null = null;
@@ -121,6 +119,7 @@ class MatchFighter implements RiggedFighterRuntime {
   private readonly ownCentre = new THREE.Vector3();
   private readonly opponentCentre = new THREE.Vector3();
   private readonly tiltAxis = new THREE.Vector3();
+  private readonly tilt = new THREE.Vector3();
   /** The Reel's range, for its line; its last end and when it ended, for the snap back. */
   private readonly reelRange: number;
   private reelSnap: { end: THREE.Vector3; at: number } | null = null;
@@ -135,8 +134,9 @@ class MatchFighter implements RiggedFighterRuntime {
   private readonly wallSkim = new WallSkim();
   private readonly wallContact = createWallContact();
 
-  constructor(asset: FighterAsset, characterId: CharacterId, private readonly playerId: PlayerId, palette: FighterPalette) {
+  constructor(asset: FighterAsset, private readonly characterId: CharacterId, private readonly playerId: PlayerId, palette: FighterPalette) {
     this.rig = new FighterRig(asset, palette);
+    this.rig.setViewScale(FIGHTER_WORLD_SCALE);
     this.timings = phaseTimingsFromMoves(CHARACTER_BY_ID[characterId].moves);
     this.reelRange = CHARACTER_BY_ID[characterId].moves.special.size.range;
     this.segments = CLIP_SEGMENTS[characterId] ?? VANGUARD_SEGMENTS;
@@ -161,6 +161,7 @@ class MatchFighter implements RiggedFighterRuntime {
     const jumped = this.lastGameTime === null || gameTime < this.lastGameTime || gameTime - this.lastGameTime > 0.25;
     const dt = jumped ? 0 : gameTime - this.lastGameTime!;
     this.lastGameTime = gameTime;
+    const lastFrame = this.memory.current;
     const blend = advanceClipMemory(this.memory, own, gameTime, this.timings, this.segments);
     const snap = jumped || blend.reset;
     if (blend.reset) this.rig.fx.reset();
@@ -179,6 +180,15 @@ class MatchFighter implements RiggedFighterRuntime {
       this.lastCentre.valid = false;
     }
     this.trackVelocity(own, dt);
+    const current: OutcomeFrame = { own: outcomeFields(own), opponent: outcomeFields(opponent), winner };
+    const outcomes = this.previous ? detectOutcomes(this.playerId, this.previous, current) : [];
+    // A hit can skip the rest of the active frames and put the simulation
+    // directly in recovery. Hold the strike on contact before lowering it.
+    const strike = outcomes.includes('dunk_hit') ? this.segments.dunk : outcomes.includes('launch_hit') ? this.segments.launch : null;
+    if (strike && own.presentationAction === 'attack_recovery' && blend.current.clip === strike.clip) {
+      const frame = lastFrame?.clip === strike.clip ? lastFrame.frame : strike.active[0];
+      blend.current = { clip: strike.clip, frame: THREE.MathUtils.clamp(frame, ...strike.active) };
+    }
     // Moving under its own power, the body leans and sways into the movement and the
     // thrusters fire; otherwise the clip owns the body.
     const free = own.presentationAction === 'idle' || own.presentationAction === 'boost';
@@ -186,46 +196,93 @@ class MatchFighter implements RiggedFighterRuntime {
     sway.update(velocity.x, velocity.y, free, dt, snap);
     // Face the opponent wherever they are; attacks aim the lance's thrust at them.
     // A raised Bastion holds the way it faced as it rose, so an opponent can be seen to get round it.
-    const aimX = own.guardDir ? own.guardDir.x : opponent.pos.x - own.pos.x;
-    const aimY = own.guardDir ? own.guardDir.y : opponent.pos.y - own.pos.y;
+    // Guard direction is a unit vector. Give it enough length to clear the
+    // same aim dead zone as a fighter standing on the guarded side.
+    const aimX = own.guardDir ? own.guardDir.x * 10 : opponent.pos.x - own.pos.x;
+    const aimY = own.guardDir ? own.guardDir.y * 10 : opponent.pos.y - own.pos.y;
     // Orbit turns the body in depth toward the opponent rather than rolling it flat.
+    // The Seer folds nearly horizontal in a dash and before Void Step.
+    // Seen head-on, her torso hides her legs. Keep the glide in profile.
+    const gliding = this.characterId === 'void_seer' && (free || own.voidStep !== undefined);
     const orbit: OrbitView | null = usesOrbitOrientation()
-      ? { elevation: rig.orbitElevation, pitch: fighterView.pitch, sideTurn: FIGHTER_SIDE_TURN }
+      ? { elevation: rig.orbitElevation, pitch: fighterView.pitch, sideTurn: FIGHTER_SIDE_TURN,
+        frontLimit: THREE.MathUtils.degToRad(gliding ? 6 : 12), backLimit: THREE.MathUtils.degToRad(42) }
       : null;
     // Back out of a Void Step, it is already turned to the target it passed through.
     const turnAtOnce = snap || (own.voidStep !== undefined && own.voidStep.phase !== 'tell' && this.voidPhase !== 'arrive');
-    if (orbit) aim.updateOrbit(aimX, aimY, rig.thrustDirection(blend.current.clip), turnAtOnce, dt, orbit, sway.intent.x, sway.intent.y);
-    else aim.update(aimX, aimY, rig.thrustAngle(blend.current.clip), turnAtOnce, dt, sway.intent.x, sway.intent.y);
+    // Recovery samples the same action clip as the strike. Release its aim
+    // once it has landed, even when the target wraps to the opposite edge.
+    const recovering = own.presentationAction === 'attack_recovery';
+    // Keep the weapon on its contact line through hit-stop. A launched
+    // opponent can cross behind us before the animation resumes.
+    const holdAim = !turnAtOnce && (strike !== null || (recovering && this.hold && gameTime < this.hold.until));
+    const recovery = own.recovering > 0 ? own.recoveryProgress : 0;
+    // The Duelist's paired wings flare toward the camera on impact. Preserve
+    // the incoming angle in flight and let that clip take over at contact.
+    const pairedWings = this.characterId === 'duelist';
+    // The Seer unfolds from a head-down tumble before turning through the camera.
+    const returning = this.characterId === 'void_seer' && blend.previous?.clip === this.segments.helpless.clip
+      && blend.current.clip === this.segments.idle.clip;
+    const tumbling = own.helpless > 0 || returning || (!pairedWings && own.recovering > 0 && recovery < DUNK_RECOIL_END);
+    if (!holdAim && orbit && tumbling && !turnAtOnce) {
+      // Let the launch clip carry the tumble across the seam. Finish an existing
+      // turn toward profile without spinning to face a target now on the other side.
+      aim.updateOrbit(pairedWings ? 0 : aim.facing * 10, 0, undefined, false, dt, orbit);
+    } else if (!holdAim) {
+      if (orbit) aim.updateOrbit(aimX, aimY, recovering ? undefined : rig.thrustDirection(blend.current.clip), turnAtOnce, dt, orbit, sway.intent.x, sway.intent.y);
+      else aim.update(aimX, aimY, rig.thrustAngle(blend.current.clip), turnAtOnce, dt, sway.intent.x, sway.intent.y);
+    }
     const shown = aim.shown;
     // Dunked: driven down into the well back first, turned to the camera, tipped toward
     // its fall and spinning over backward, then righting itself to climb back out.
-    const recovery = own.recovering > 0 ? own.recoveryProgress : 0;
     // Lost to the well at the end of a round (roundCeremony.ts): fully turned and tipped,
     // tumbling faster as it drops down the funnel past the surface to the throat.
     const lost = own.wellFall ?? 0;
     const fall = Math.max(dunkedFall(recovery), Math.min(1, lost * 3));
     const surface = fighterWell.surfaceDepth(Math.hypot(own.pos.x, own.pos.y));
     const plunge = Math.min(DUNK_DEPTH, DUNK_DEPTH_SHARE * surface);
-    rig.root.position.z = lost > 0
+    // At point blank the two 3D bodies can occupy the same space. The
+    // fighter entering from above clears the other in depth, keeping that
+    // lane until they part. Leave the two arena positions untouched.
+    const gap = Math.hypot(own.pos.x - opponent.pos.x, own.pos.y - opponent.pos.y);
+    if (gap >= 9 || snap) {
+      this.overPass = own.pos.y > opponent.pos.y || (own.pos.y === opponent.pos.y && this.playerId === 'P1');
+    }
+    const lift = orbit && this.overPass && !own.recovering && !opponent.recovering && !lost && !opponent.wellFall
+      ? 2.7 * (1 - THREE.MathUtils.smoothstep(gap, 1, 9)) : 0;
+    this.passHeight = snap ? lift : this.passHeight + THREE.MathUtils.clamp(lift - this.passHeight, -28 * dt, 28 * dt);
+    const finalFall = own.wellFall !== undefined;
+    rig.root.position.z = finalFall
       ? -(surface * Math.min(1, lost * 1.6) + LOST_PLUNGE * lost * lost)
-      : -plunge * dunkedDepth(recovery);
+      : this.passHeight - plunge * dunkedDepth(recovery);
     // In Orbit the dunked fighter turns out of its depth turn too, back to the well.
-    rig.setOrbit(orbit && { pitch: orbit.pitch, yaw: shown.orbit * (1 - fall), through: shown.through });
-    rig.setFacing(shown.facing, 'mirror', shown.yaw * (1 - DUNKED_TURN * fall));
-    rig.setRoll(shown.roll + shown.facing * (DUNKED_SPIN * fall + LOST_SPIN * lost * lost));
+    // Scale the destination of the turn, not its path through the back.
+    // Otherwise ending a crossover during a fall drops a half-turn in one frame.
+    const tip = orbit && !finalFall && !pairedWings ? fall * dunkedTiltWeight(recovery) : fall;
+    rig.setOrbit(orbit && { pitch: orbit.pitch, yaw: shown.orbit * (1 - fall) - FIGHTER_SIDE_TURN * DUNKED_TURN * tip, through: shown.through });
+    rig.setFacing(shown.facing, orbit ? 'turn' : 'mirror', orbit ? shown.yaw : shown.yaw * (1 - DUNKED_TURN * fall));
+    rig.setTurnLag(orbit && aim.turnProgress < 1
+      ? (shown.through ? -1 : 1) * aim.facing * Math.sin(Math.PI * aim.turnProgress) : 0);
+    if (!fall || snap) this.fallFacing = shown.facing;
+    rig.setRoll(shown.roll + this.fallFacing * (DUNKED_SPIN * fall + LOST_SPIN * lost * lost));
     rig.setHeadTurn(shown.headTurn * (1 - fall));
     const travel = velocity.lengthSq() > 1 ? velocity.clone().normalize() : new THREE.Vector2(-own.pos.x, -own.pos.y).normalize();
     if (fall > 0) {
       // Rotating the back (away from the camera) toward the travel tips it into the fall.
-      rig.setTilt(this.tiltAxis.set(travel.y, -travel.x, 0), DUNKED_TILT * fall + LOST_TILT * lost);
+      this.tiltAxis.set(travel.y, -travel.x, 0).multiplyScalar(DUNKED_TILT * tip + LOST_TILT * lost);
     } else {
       // The dunker leans its strike down into the well: the thrust toward the opponent
       // turns into the screen.
       const lean = dunkDrive(this.hold?.frame ?? blend.current, this.segments);
       const toward = new THREE.Vector2(opponent.pos.x - own.pos.x, opponent.pos.y - own.pos.y);
       if (toward.lengthSq() > 1e-6) toward.normalize();
-      rig.setTilt(this.tiltAxis.set(-toward.y, toward.x, 0), DUNK_DRIVE_TILT * lean);
+      this.tiltAxis.set(-toward.y, toward.x, 0).multiplyScalar(DUNK_DRIVE_TILT * lean);
     }
+    // When a target passes through the dunker, the tilt axis reverses.
+    // Ease the lean through zero instead of snapping across the full arc.
+    if (turnAtOnce) this.tilt.copy(this.tiltAxis);
+    else if (!holdAim) this.tilt.add(this.tiltAxis.sub(this.tilt).clampLength(0, 3 * Math.PI * dt));
+    rig.setTilt(this.tiltAxis.copy(this.tilt).normalize(), this.tilt.length());
     // Movement in the body's frame picks the directional loops (forward, back, up, down).
     const { intent } = sway;
     const along = (intent.x * rig.forward.x + intent.y * rig.forward.y) * shown.steady;
@@ -239,7 +296,22 @@ class MatchFighter implements RiggedFighterRuntime {
     // and hits so the authored poses keep their shape. P2 runs on an offset clock so the
     // two never breathe in step.
     rig.setDrift(free ? 1 : DRIFT_IN_MOVES, gameTime + (this.playerId === 'P2' ? P2_DRIFT_OFFSET_SECONDS : 0));
-    this.poseWithHitStop(blend, gameTime);
+    // Keep authored wind-ups and strikes on time, even for the quickest
+    // launch. Limit joint speed only on the way back and between actions.
+    const attacking = own.presentationAction === 'launch' || own.presentationAction === 'dunk' || strike !== null;
+    if (attacking) this.thaw = null;
+    const displayed = this.poseWithHitStop(blend, gameTime, turnAtOnce || attacking ? undefined : dt);
+    // Keep the contact line through hit-stop and leave deliberate falls alone.
+    const canTilt = free || recovering || own.voidStep !== undefined || own.presentationAction === 'parry';
+    if (orbit && canTilt && !attacking && !holdAim && !tumbling && !fall) {
+      // Blend with the recovering pose. Applying the full tilt as the hold
+      // releases can swing the lance across the entire fighter in one frame.
+      const start = this.thaw?.start ?? this.memory.stateStartedAt;
+      const share = recovering && !turnAtOnce ? THREE.MathUtils.smoothstep(gameTime - start, 0, THAW_SECONDS) : 1;
+      this.profileTilt = rig.limitForeshortening(this.profileTilt, share, turnAtOnce ? undefined : dt);
+    } else {
+      this.profileTilt = 0;
+    }
     const { drive } = rig.fx;
     // Gone into the throat: its glows and trails go with it.
     rig.fx.setVisible(lost < 1);
@@ -251,29 +323,22 @@ class MatchFighter implements RiggedFighterRuntime {
     drive.boost = own.boostActive;
     drive.superBoost = own.superBoost > 0;
     rig.fx.boostScale = own.superBoost > 0 ? 1.7 : 1;
-    const viewScale = THREE.MathUtils.clamp(fighterView.distance / VIEW_DISTANCE, 1, MAX_VIEW_SCALE);
-    rig.setViewScale(viewScale);
-    // Effects already grow with the view scale; tells take whatever extra they need.
-    rig.fx.readScale = Math.max(1, THREE.MathUtils.clamp(fighterView.distance / READ_DISTANCE, 1, MAX_READ_SCALE) / viewScale);
-
     // Outcome effects fire after posing, so they sit on the live lance and body.
-    const current: OutcomeFrame = { own: outcomeFields(own), opponent: outcomeFields(opponent), winner };
-    if (this.previous) {
-      for (const outcome of detectOutcomes(this.playerId, this.previous, current)) {
-        rig.centre(this.ownCentre);
-        this.opponentCentre.set(opponent.pos.x, opponent.pos.y + FIGHTER_CENTRE_HEIGHT, this.ownCentre.z);
-        rig.fx.outcome(outcome, this.ownCentre, this.opponentCentre);
-        const stop = HIT_STOP[outcome] ?? 0;
-        if (stop > 0) this.hold = { until: Math.max(this.hold?.until ?? 0, gameTime + stop), frame: this.hold?.frame ?? blend.current };
-      }
+    for (const outcome of outcomes) {
+      rig.centre(this.ownCentre);
+      this.opponentCentre.set(opponent.pos.x, opponent.pos.y + FIGHTER_CENTRE_HEIGHT, this.ownCentre.z);
+      rig.fx.outcome(outcome, this.ownCentre, this.opponentCentre);
+      const stop = HIT_STOP[outcome] ?? 0;
+      if (stop > 0) this.hold = { until: Math.max(this.hold?.until ?? 0, gameTime + stop), frame: displayed };
     }
     this.previous = current;
-    this.updateReel(own, opponent, gameTime, blend.current);
+    this.updateReel(own, opponent, gameTime, displayed);
     this.updateVoidStep(own, gameTime, dt, snap);
     this.updateWallSkim(dt);
 
     // The match camera looks down -Z from in front of the arena; aim view-facing effects there.
     this.viewPosition.set(own.pos.x, own.pos.y - 12, 60);
+    rig.fx.bastionActive = !!own.guardDir;
     rig.updateEffects(this.hold ? dt * HIT_STOP_TIME_SCALE : dt, this.hold?.frame ?? blend.current, this.viewPosition, this.glowColour);
   }
 
@@ -384,20 +449,22 @@ class MatchFighter implements RiggedFighterRuntime {
     this.hasLastPosition = true;
   }
 
-  /** Pose the live clip, or the held hit-stop pose, thawing back into the clip after. */
-  private poseWithHitStop(blend: ReturnType<typeof advanceClipMemory>, gameTime: number): void {
+  /** Pose the live clip and return the dominant frame for a new hit-stop.
+   * On the first tick of a break or fall the incoming clip has zero weight. */
+  private poseWithHitStop(blend: ReturnType<typeof advanceClipMemory>, gameTime: number, dt?: number): ClipFrame {
     if (this.hold && gameTime >= this.hold.until) {
       this.thaw = { from: this.hold.frame, start: gameTime };
       this.hold = null;
     }
     if (this.hold) {
-      this.rig.pose(this.hold.frame);
-    } else if (this.thaw && gameTime - this.thaw.start < THAW_SECONDS) {
-      this.rig.pose(blend.current, this.thaw.from, (gameTime - this.thaw.start) / THAW_SECONDS);
-    } else {
-      this.thaw = null;
-      this.rig.pose(blend.current, blend.previous, blend.weight);
+      this.rig.pose(this.hold.frame, null, 1, 0);
+      return this.hold.frame;
     }
+    if (this.thaw && gameTime - this.thaw.start >= THAW_SECONDS) this.thaw = null;
+    const from = this.thaw?.from ?? blend.previous;
+    const weight = this.thaw ? (gameTime - this.thaw.start) / THAW_SECONDS : blend.weight;
+    this.rig.pose(blend.current, from, weight, dt);
+    return from && weight < 0.5 ? from : blend.current;
   }
 
   dispose(): void {

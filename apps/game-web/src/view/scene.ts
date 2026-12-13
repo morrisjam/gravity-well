@@ -71,6 +71,7 @@ export interface SceneContext {
   renderPixelRatio: number;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  arenaCamera: THREE.OrthographicCamera;
   cameraTarget: THREE.Vector3;
   lookAtTarget: THREE.Vector3;
   cameraPlayerTracks: PlayersById<THREE.Vector2>;
@@ -823,7 +824,7 @@ function createPlayerIndicators(scene: THREE.Scene): PlayersById<PlayerIndicator
 }
 
 export function createScene(canvas: HTMLCanvasElement, options?: SceneOptions): SceneContext {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const renderPixelRatio = getClampedPixelRatio();
   renderer.setPixelRatio(renderPixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -867,6 +868,7 @@ export function createScene(canvas: HTMLCanvasElement, options?: SceneOptions): 
     renderPixelRatio,
     scene,
     camera,
+    arenaCamera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500),
     cameraTarget: camera.position.clone(),
     lookAtTarget: new THREE.Vector3(),
     cameraPlayerTracks: {

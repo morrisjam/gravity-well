@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_BY_ID } from '../../sim/characters';
 import type { PlayerRenderSnapshot } from '../../sim/types';
@@ -17,6 +18,36 @@ function snapshot(action: PlayerRenderSnapshot['presentationAction'], phase: Pla
 }
 
 describe('rigged fighter clip mapping', () => {
+  it('eases the Duelist out of a tumble without slowing the next attack', () => {
+    const memory = createClipMemory();
+    const moves = phaseTimingsFromMoves(CHARACTER_BY_ID.duelist.moves);
+    const at = (t: number, state: ReturnType<typeof snapshot>) =>
+      advanceClipMemory(memory, state, t, moves, DUELIST_SEGMENTS);
+    at(0, snapshot('helpless', 'sustain'));
+    at(0.1, snapshot('idle', 'none'));
+    const returning = at(0.19, snapshot('idle', 'none'));
+    expect(returning.previous?.clip).toBe('DU_helpless');
+    expect(returning.weight).toBeCloseTo(0.5);
+    at(0.2, snapshot('launch', 'startup'));
+    expect(at(0.25, snapshot('launch', 'startup')).previous).toBeNull();
+  });
+
+  it('reaches the authored impact even if a strike connects on its first active tick', () => {
+    for (const [id, asset] of Object.entries({
+      vanguard: 'vanguard-v2', duelist: 'duelist-v1', abyssal: 'abyssal-v1', void_seer: 'void-seer-v1', bell: 'bell-v1',
+    })) {
+      const url = new URL(`./generated/${asset}.fx.json`, import.meta.url);
+      const timeline = JSON.parse(readFileSync(url, 'utf8'));
+      for (const move of ['launch', 'dunk'] as const) {
+        const { clip, startup, active } = CLIP_SEGMENTS[id][move];
+        const impact = timeline.clips[clip].find((cue: { type: string }) => cue.type === 'impact').frame;
+        expect(startup[1]).toBe(impact);
+        expect(active[0]).toBe(impact);
+        expect(active[1]).toBeGreaterThan(impact);
+      }
+    }
+  });
+
   it('stretches attack segments to the move phase lengths', () => {
     const memory = createClipMemory();
     const startEnd = poseForState(snapshot('launch', 'startup', timings.launchStartup), timings.launchStartup, 0, memory, timings);
@@ -184,5 +215,33 @@ describe('directional movement layers', () => {
 
   it('is still at rest', () => {
     expect(moveLayers(VANGUARD_SEGMENTS, 0, 0, false, 0)).toHaveLength(0);
+  });
+});
+
+describe('Vigil wing release', () => {
+  for (const special of [true, false]) {
+    it('plays the outgoing ' + (special ? 'Bastion' : 'parry') + ' return into hover', () => {
+      const m = createClipMemory();
+      if (special) advanceClipMemory(m, snapshot('special', 'active', 0), 0.91, timings);
+      const elapsed = special ? timings.specialGuard * 0.9 : timings.parryActive * 0.95;
+      const guard = advanceClipMemory(m, snapshot('parry', 'active', elapsed), 1, timings);
+      const first = advanceClipMemory(m, snapshot('idle', 'none'), 1.01, timings);
+      expect(first.previous).toEqual(guard.current);
+      const mid = advanceClipMemory(m, snapshot('idle', 'none'), 1.11, timings);
+      expect(mid.current.clip).toBe('VG_idle');
+      expect(mid.previous?.frame).toBeCloseTo(special ? 36 : 34);
+      expect(mid.weight).toBeCloseTo(0.25);
+      const late = advanceClipMemory(m, snapshot('idle', 'none'), 1.22, timings);
+      expect(late.previous).toBeNull();
+      expect(late.weight).toBe(1);
+    });
+  }
+  it('lets an attack interrupt the release', () => {
+    const m = createClipMemory();
+    advanceClipMemory(m, snapshot('parry', 'active', timings.parryActive), 1, timings);
+    advanceClipMemory(m, snapshot('idle', 'none'), 1.01, timings);
+    const next = advanceClipMemory(m, snapshot('launch', 'startup', 0), 1.04, timings);
+    expect(next.current.clip).toBe('VG_launch');
+    expect(next.previous?.clip).toBe('VG_idle');
   });
 });

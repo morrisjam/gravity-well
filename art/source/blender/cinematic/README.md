@@ -125,9 +125,132 @@ art/source/blender/cinematic/desk_render.sh <job> <local_out_dir> <script, repo-
 ```
 
 1. **Sync:** it ships `art/source/blender` and the game's SFX (plus `GW_DESK_SYNC` paths) to `C:/Users/jmorr/gw-render/repo`.
-2. **Render:** it runs the script there through `desk_gpu_boot.py`, which turns on OptiX and forces every Cycles render onto the GPU, passing `--out` to a job folder.
+2. **Render:** it runs the script there through `desk_gpu_boot.py`, passing `--out` to a job folder. The boot turns on OptiX and forces every Cycles render onto the GPU. It also turns on Cycles persistent data for the scripts proven safe with it (see "Persistent data" under Cloud GPU).
 3. **Pull back:** it copies that folder into `<local_out_dir>`.
 
 All jobs queue on `/tmp/gwrev/desk_gpu.lock`, so only one uses the GPU at a time. Scripts should take `--out`, resolve their own paths from `__file__`, and leave encoding to homebox (Blender's bundled Python on the desktop has no PIL or ffmpeg).
 
 **Measured on 2026-12-09:** Cycles at 1920×1080, 64 samples, denoised, takes about 19 s a frame (the first render adds about 70 s of kernel warm-up), against 158–247 s on homebox's CPU. Scene build and baking still run on the desktop's CPU first.
+
+## Cloud GPU (RunPod)
+
+`cloud_render.sh` is the cloud twin of `desk_render.sh`. It takes the same arguments, follows the same `--out` contract and runs through the same `desk_gpu_boot.py`. Each job gets its own fresh RunPod pod, so jobs run side by side, and a long final can be split into `--frames` ranges, one job each. Several runs separated by `:::` share one pod, one after another, and run k writes to `<local_out_dir>/run<k>`. That is useful for an A/B on the same hardware.
+
+```bash
+C=art/source/blender/cinematic
+$C/cloud_render.sh vigil_1 /home/james/gwrev-render/vanguard/cloud/1 $C/opening_vanguard.py --flat --cycles-final --samples 128 --frames 1-124
+$C/cloud_render.sh sight_ab /home/james/gwrev-render/sight/ab $C/opening_sight.py --cycles-final --frames 100-111 --persistent-data off ::: --cycles-final --frames 100-111 --persistent-data on
+$C/cloud_runpod.sh pods       # every pod on the account: should be empty between jobs
+$C/cloud_runpod.sh gpus       # Secure Cloud GPU types, $/h and stock
+$C/cloud_runpod.sh stock      # per data centre with network storage: which job GPUs are in stock now
+$C/cloud_runpod.sh balance    # balance and current spend per hour
+$C/cloud_runpod.sh volumes    # network volumes (volume-create <dc> <GB>, volume-delete <id>)
+$C/cloud_runpod.sh terminate gw   # terminate every pod named gw-* (cloud_render.sh's)
+```
+
+1. **Deploy:** it tries the GPU types in `GW_CLOUD_GPU` in order: RTX 4090, then L40S, then RTX 6000 Ada.
+   - It first tries the network volume's data centre (EU-RO-1) for `GW_CLOUD_VOLUME_TRIES` rounds (default 4, about 2 minutes).
+   - Then it falls back to any data centre, without the volume, for about 5 more minutes. Secure stock flickers between "Low" and none.
+2. **Set up:** the pod runs `cloud_pod.sh setup`:
+   - Blender 5.2.0 comes from the volume when it's there (4 s). Otherwise it is downloaded from download.blender.org, checked against the official sha256 and build hash `fbe6228777e7`, and published to the volume.
+   - It installs the X and EGL libraries Blender links.
+   - It restores the GPU kernel cache for this GPU, driver, Blender build and script.
+   - It renders a 64 px Cycles frame and a 64 px EEVEE frame as a GPU probe.
+3. **Sync:** this runs alongside setup. It sends the same files as the desktop sync (no `*.blend1`, no `__pycache__`) plus the whole `gw-cine-assets` cache.
+   - **With the volume:** homebox rsyncs to the volume's mirror, so only changed files travel. The pod then copies the mirror to its own disk. Both steps run under a homebox lock, so one job writes at a time and no job copies a half-synced mirror.
+   - **Without it:** homebox packs everything with zstd (about 317 MB) and streams it over ssh. `GW_CLOUD_EXCLUDE="pilot_bell.blend pilot_seer.blend pilot_abyssal.blend"` drops the pilots the Vigil doesn't need (176 MB left).
+4. **Render:** it runs the script detached on the pod with the job's log streamed to stdout. New frames are pulled into `<local_out_dir>` every 5 minutes, then once more at the end. Encoding stays on homebox.
+5. **Save and terminate:** if the job compiled new GPU kernels, it saves them to the volume (under the lock). Then it terminates the pod and confirms through the API that it's gone.
+
+### Network volume
+
+The volume `gw-cine` (id `kl5amqkg60`) holds 10 GB in EU-RO-1 and costs $0.70 a month ($0.07/GB). `~/.config/runpod/gw_volume` records it. The volume persists between jobs; pods don't. `GW_CLOUD_VOLUME=off` keeps a job off it. To remove it, run `cloud_runpod.sh volume-delete kl5amqkg60` and delete the config file.
+
+- **Why EU-RO-1.** I took 12 stock samples over 11 minutes (2026-12-10, 23:42–23:53 UTC) across all 22 data centres with network storage:
+
+  | Data centre | In stock (of 12 samples) |
+  |---|---|
+  | US-IL-1 | RTX 4090 10, RTX 6000 Ada 2 |
+  | EU-RO-1 | RTX 4090 9 |
+  | US-WA-1 | RTX 6000 Ada 10 (no 4090) |
+  | EUR-IS-1 | RTX 4090 4, L40S 4 |
+  | All others | 2 or fewer |
+
+  EU-RO-1 has about as many 4090s as US-IL-1, and it supplied four of the Sight's six pods at once. Its hosts were also faster for this CPU-bound work: on a Ryzen 9 7950X the Sight ran at 7.3–8.8 s a frame, against 13.4–15.7 s on US-IL-1's EPYC 7B13. Its hosts vary, though; this test also got EPYC 7443 and 7352 hosts with 16 vCPU. It has no L40S or RTX 6000 Ada, so a job that can't get a 4090 there takes the upload path elsewhere.
+- **Layout under `/workspace/gw`:**
+  - `blender/<build>.tar.zst`: one file per build, because the volume can't hold owners (no `chown`, so rsync runs with `--no-owner --no-group`).
+  - `mirror/repo` and `mirror/gw-cine-assets`: 337 MB.
+  - `kcache/sm<arch>-<driver>-<blender build>-<script>.tar`: 12–23 MB each; the 12 newest are kept.
+- **Why the kernel cache matters.** Blender 5.2 ships no sm_89 kernels, so Ada GPUs compile them on first use. That cost is the probe (15–20 s) and the Vigil's first frame (+75–115 s; motion blur needs its own OptiX modules).
+  - The cache key includes the GPU architecture, driver, Blender build and script. A different GPU or driver never loads the wrong kernels.
+  - The key includes the script because OptiX keeps its cache in one database file. Before the script was in the key, the Sight's save replaced the Vigil's.
+- **The lock lives on homebox** (`/tmp/gwrev/cloud_volume.lock`). Jobs started anywhere else aren't serialized.
+
+### Persistent data
+
+`desk_gpu_boot.py` turns on Cycles persistent data (`render.use_persistent_data`) for the scripts in its `PERSISTENT_DATA` list: `opening_vanguard.py` and `opening_sight.py`. It applies on both the desktop and the cloud. Cycles then keeps the synced scene and its BVH between frames and re-syncs only what changed. Other scripts keep their own setting. Add `--persistent-data on` or `--persistent-data off` to a job's script args to force it either way; `GW_PERSISTENT_DATA` in the log says which applied.
+
+| Consecutive frames | Hardware | Off | On | Saved |
+|---|---|---|---|---|
+| Vigil 381–389 (lift, plant, dust, falling grit, motion blur) | cloud RTX 4090, EPYC 7443, 16 vCPU | 19.2 s | 10.7 s | 44% |
+| Sight 101–111 (tie, cut to the glow at 104, tie handover at 108) | cloud RTX 4090, EPYC 7352, 16 vCPU | 18.4 s | 10.8 s | 42% |
+| Vigil 381–389 | desktop RTX 3070 | 32.8 s | 26.9 s | 18% |
+| Sight 101–109 | desktop RTX 3070 | 36.7 s | 32.9 s | 10% |
+
+The times are the mean per frame, excluding each run's first frame, which builds everything and costs the same either way. The gain is the Cycles scene sync that the 4090 spent most of its frame on. The desktop's slower GPU gains less.
+
+**Safety check.** Each segment rendered off, on and off again on one pod (`:::` runs), and off and on on the desktop.
+- **Sight:** on matches off at 69.5–70.3 dB on both machines, the same as off against off. The largest difference after an 8× downsample is 1/255. Consecutive frames here differ by 16–44 dB, so a stale tie, light link, kicker or handover would stand out.
+- **Vigil:** it isn't reproducible from one Blender run to the next (see Gotchas), so on is judged against two off runs.
+  - On vs off scored 39.5–46.4 dB on the cloud and 40.8–47.0 dB on the desktop. Off vs off scored 41.0–42.8 dB.
+  - The largest downsampled difference was 15/255, against 16/255 between the two off runs.
+  - The motion-blur edge energy agreed across all five runs to within 1%.
+  - Every grit chunk and the dust are where the off renders have them. The differences are sub-pixel outlines, the same as between two off runs.
+
+**Measured on 2026-12-10/11** (Vigil, `--cycles-final --samples 128`, Secure RTX 4090 at $0.89/h):
+
+| | RTX 4090 pod | Desktop RTX 3070 |
+|---|---|---|
+| Eye close-up, frames 413–419 | 20.5–23.2 s/frame without persistent data (EUR-IS-2, 18 vCPU); 8.1–8.7 s with it (413–415, EU-RO-1, 16 vCPU) | 19.5–20.0 s |
+| Final wide, frames 489–494 | 15.9–16.4 s/frame without (US-IL-1, 21 vCPU); 31–32 s on a second, contended US-IL-1 pod | 21.8–22.1 s |
+| First frame of a job | 95–134 s without the kernel cache (compiling adds 75–115 s); 21 s with it | no extra (kernel cache persists) |
+| Before the first frame, with the volume | Pod start to ssh 7–120 s; Blender 4 s; sync 12–16 s when nothing or a few files changed (the first sync took 71 s and sent 124 MB); copy to local disk 6–10 s; probe 5 s with the kernel cache (15–20 s without) | a few seconds |
+| Before the first frame, without | Blender download 2–5 s, extract 15–43 s; upload 37–108 s (homebox uploads at 1.6–8 MB/s, shared by parallel jobs) | |
+
+- **Overhead per job.** A 4-frame Vigil job with a warm volume kept its pod 98 s from deploy to terminate, $0.024. Without the volume, a job pays 5–8 minutes of pod time ($0.07–0.12) on top of its frames.
+- **Match.** Frames match the desktop's: mean difference 0.2–0.5/255, PSNR 46–51 dB. That is no further apart than two 4090 pods' renders of the same frames (42–45 dB).
+- **Why the 4090 isn't faster still.** This scene is CPU-bound. With `GW_CLOUD_BLENDER_ARGS=--debug-cycles`, a frame without persistent data is 12–15 s of Cycles data sync plus about 11 s on the GPU, then frame evaluation for motion blur and saving. Persistent data removes most of the sync. Pod CPUs vary about 2× from host to host.
+
+Splitting the Vigil final (494 frames) across N RTX 4090 pods, with persistent data and the volume, at about 11 s a frame (8–16 s by shot and host) and 3 minutes of overhead per pod:
+
+| N | Wall time | Cost |
+|---|---|---|
+| 1 | about 1.6 h (1.2–2.3 h) | about $1.40 ($1.00–2.00) |
+| 2 | about 50 min | about $1.40 |
+| 4 | about 25–30 min | about $1.50 |
+| 8 | about 15–20 min | about $1.70 |
+
+EU-RO-1 rarely has 8 4090s free, so pods beyond what it has take the upload path elsewhere: about 4–5 minutes more each, sharing homebox's upload.
+
+**Safety**
+- **Secure Cloud only.** `rp_deploy` forces `cloudType: SECURE`, so the art never goes to Community hosts. The network volume is Secure Cloud storage, mounted only by pods this script starts. Files travel over ssh.
+- **The key stays on homebox.** The API key is read only from the header file `~/.config/runpod/auth_header` (`curl -H @file`). It never appears on a command line, in the environment or in the repo. Pods only ever see their own pod-scoped key, which RunPod injects.
+- **Pods can't outlive their job.**
+  - The homebox side terminates the pod on success, failure, Ctrl-C, TERM or HUP. It also sweeps any pod left under the job's name, in case a deploy reply was lost.
+  - The pod's start command arms `cloud_pod_watchdog.sh` before sshd starts. At a deadline fixed at deploy time, the pod removes itself with `runpodctl` or the GraphQL API, even if homebox is gone. The deadline is 30 min plus 60 s per frame, plus 2 min per extra run; `GW_CLOUD_TTL_MIN` or `GW_CLOUD_SPF` change it. Tested: a pod with a 5-minute deadline removed itself 14 s after it.
+  - A job that waits more than 20 minutes for the volume lock fails, and its pod is terminated.
+- **Spend caps.**
+  - A job is refused if its deadline times the GPU's price could exceed `GW_CLOUD_MAX_USD` (default $10).
+  - A job is refused if the account already has `GW_CLOUD_MAX_PODS` pods (default 4).
+  - The account's own spend limit is $80/h.
+- **No CPU fallback.** Setup fails if Cycles finds no OptiX or CUDA device, and the job's `GW_GPU` line is checked afterwards.
+
+**Gotchas**
+- **The Vigil isn't reproducible across Blender runs.** `opening_vanguard.py` seeds each camera's handheld breath with `random.Random(hash(name) & 0xFFFF)`, and Blender's Python randomizes `hash()` for strings in every process.
+  - Two builds put the same camera 2–11 mm apart. On frames 380–389 the image shifted by up to 0.3 px.
+  - A final split into several jobs can therefore jump slightly at each split.
+  - A stable seed such as `zlib.crc32(name.encode())` would fix it. Running Blender with `--python-use-system-env` and `PYTHONHASHSEED=0` would also pin it.
+- Stock is thin. Deploys often fail with `SUPPLY_CONSTRAINT` even when `gpus` says "Low". The script retries and falls back down the list.
+- `nproc` on a pod reports the whole host (96–128 threads). `cloud_pod.sh` passes Blender `-t` with the pod's own `RUNPOD_CPU_COUNT`.
+- Scene builds open an EGL context, which needs `libegl1` and `NVIDIA_DRIVER_CAPABILITIES=all`. The image (`runpod/base:2.1.1-ubuntu2404`) has neither by default.
+- Two renders of the same frames aren't bit-identical, so compare frames by PSNR, not by hash.

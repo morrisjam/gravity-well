@@ -66,7 +66,7 @@ RITE = layout([
     ("R03_seer_ignites", "R03 Seer ignites", 10, 14, 46.0, 0.64),
     ("R04_clash", "R04 clash", 14, 18, 72.7, 0.55),                 # impact on beat 16 (bar 4)
     ("R05_grind", "R05 grind", 18, 20, 89.0, 0.75),
-    ("R06_vanguard_pilot", "R06 Vanguard pilot (proxy)", 20, 22, 86.0, 1.0),
+    ("R06_lock", "R06 the lock (face-off over it)", 20, 22, 92.0, 0.5),
     ("R07_break", "R07 break", 22, 24, 103.0, 0.75),
     ("R08_void_step", "R08 Void Step", 24, 27, 115.0, 0.7),          # the score's new section
     ("R09_wall", "R09 wall vs Tail Lash", 27, 30, 130.0, 0.75),       # the barb hits the wall at action 141

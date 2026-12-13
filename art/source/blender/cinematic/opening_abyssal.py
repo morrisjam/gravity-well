@@ -1,6 +1,6 @@
 """Opening cinematic, beat 2: the Abyssal, "The Oil Lake" (phase 1: layout animatic).
 
-Eight cuts, 456 frames (19 s) at 24 fps. A still lake of crude under a bruised violet
+Seven shots, 493 frames (20.54 s) at 24 fps (v4). A still lake of crude under a bruised violet
 sky, black spires, gothic drilling rigs with flares and sea-green light rows, the Well's
 glow on the horizon. The pilot rises out of the oil head first; behind him the oil breaks,
 the barbed arms first, then the mantle and its crown of sea-green eyes. He spreads his
@@ -27,14 +27,16 @@ Run with Blender 5.2 from the repository root:
   BL=~/opt/blender-5.2.0-linux-x64/blender
   S=art/source/blender/cinematic/opening_abyssal.py
   $BL -b --factory-startup --python $S -- --stills                 # EEVEE stills, every shot
-  $BL -b --factory-startup --python $S -- --frames 1-456           # the animatic frames
+  $BL -b --factory-startup --python $S -- --frames 1-493           # the animatic frames
   $BL -b --factory-startup --python $S -- --cycles-stills          # Cycles look frames
   $BL -b --factory-startup --python $S -- --check                  # clipping report
-  $BL -b --factory-startup --python $S -- --encode                 # sound bed + MP4s
-  python3 $S --sheets                                              # contact sheet
+  $BL -b --factory-startup --python $S -- --encode                 # sound bed, SFX stem + MP4s
+  $BL -b --factory-startup --python $S -- --audio                  # sound bed + SFX-only stem
+  python3 $S --sheets [--sheet-range 150-200]                      # contact sheet
 
 Options: --out DIR (deliverables), --frames-dir DIR (bulky frame sequences), --res PCT,
---samples N, --stills-frames 40,200 (override), --save-blend.
+--samples N, --stills-frames 40,200 (override), --save-blend, --pilot-blend PATH (a pinned
+pilot_abyssal.blend instead of pilots/'s current one).
 """
 
 from __future__ import annotations
@@ -62,18 +64,26 @@ BLENDER_DIR = SCRIPT.parents[1]
 REPO = SCRIPT.parents[4]
 ABYSSAL_SRC = BLENDER_DIR / "abyssal_model_v1.py"
 PILOTS_DIR = SCRIPT.parent / "pilots"
+# --pilot-blend: a pinned pilot_abyssal.blend. v4 re-renders two shots between shots it reuses from
+# v3, so it loads the pilot v3 rendered with (pilots round 2b re-skinned him since).
+PILOT_BLEND: Optional[Path] = None
 SFX_DIR = REPO / "apps" / "game-web" / "public" / "assets" / "audio" / "sfx"
 DEFAULT_OUT = Path("/home/james/gwrev-render/abyssal/delivered")
 DEFAULT_FRAMES = Path("/home/james/gwrev-render/abyssal")
 BLEND_PATH = DEFAULT_FRAMES / "opening_abyssal.blend"
 
 FPS = 24
-# The score: 140 BPM, 4/4. This segment is 10 bars, 30.857-48.000 s of the opening score,
-# 411 frames at 24 fps; every cut lands on a bar line (a bar is 41.14 frames).
+# The score: 140 BPM, 4/4. Every cut lands on a bar line (a bar is 41.14 frames). v4: the segment
+# is 10 bars plus the 82-frame ring-out of the Oil Lake's last hit (James, 2026-12-11: let the music
+# end naturally), 493 frames: 30.857-51.399 s of opening_score_E_ringout.mp3, whose Bell music
+# starts at 51.4167 s.
 BPM = 140.0
 BAR = 4 * 60.0 / BPM * FPS
-SCORE = Path("/home/james/gwrev-render/music_opening/opening_score_take3_edit.mp3")
-SCORE_IN, SCORE_OUT = 30.857, 48.000
+SCORE = Path("/home/james/gwrev-render/music_opening/rework/opening_score_E_ringout.mp3")
+SCORE_IN, SCORE_OUT = 30.857, 51.4167
+SCORE_HIT = 48.074    # the Oil Lake's last hit (take 3's bar-28 downbeat), which then rings out
+V3_END = 411          # v3's last frame: keys up to here are v3's, so the shots reused from v3 still match
+RINGOUT = 82          # frames the last hit rings out over before the Bell (2 bars, near enough)
 
 
 def bar(k: float) -> int:
@@ -81,19 +91,28 @@ def bar(k: float) -> int:
     return 1 + int(round(k * BAR))
 
 
-# (id, first frame, last frame): one camera per cut.
+def score_frame(t: float) -> int:
+    """The segment frame on screen at score time t."""
+    return 1 + int(round((t - SCORE_IN) * FPS))
+
+
+# (id, first frame, last frame): one camera per cut. v4: 2A and 2B are one continuous shot
+# (James: their near-identical framings jumped at f166), and 3D carries on through the ring-out.
 SHOTS: Tuple[Tuple[str, int, int], ...] = (
     ("1A_wide", bar(0), bar(2) - 1),        # 2 bars
     ("1B_rig", bar(2), bar(3) - 1),         # 1 bar
-    ("2A_surface", bar(3), bar(4) - 1),     # 1 bar
-    ("2B_rise", bar(4), bar(6) - 1),        # 2 bars
+    ("2A_rise", bar(3), bar(6) - 1),        # 3 bars: the surface breaks and he rises, one shot
     ("3A_break", bar(6), bar(7) - 1),       # 1 bar
     ("3B_hand", bar(7), bar(8) - 1),        # 1 bar
     ("3C_tower", bar(8), bar(9) - 1),       # 1 bar
-    ("3D_crown", bar(9), 411),              # 1 bar, the name card
+    ("3D_crown", bar(9), V3_END + RINGOUT), # 1 bar and the ring-out
 )
 END = SHOTS[-1][2]
 TAIL_BLACK = 0
+# v3's shot order, for the cameras' drift phases (one seeded stream, drawn per v3 shot), so every
+# shot keeps v3's drift; the merged rise takes 2A's.
+V3_SHOT_ORDER = ("1A_wide", "1B_rig", "2A_surface", "2B_rise", "3A_break", "3B_hand", "3C_tower", "3D_crown")
+DRIFT_FROM = {"2A_rise": "2A_surface"}
 
 # The pilot's beats
 P_STIR = 126       # a ring on the still oil
@@ -112,7 +131,7 @@ M_REAR = 314       # the body pitches up and rises: mantle tip breaks about 326
 M_CROWN = 348      # the eye crown breaks the surface
 M_TOP = 380
 M_EYES = 352       # eyes light one by one
-M_FLARE = 392      # eyes flare
+M_FLARE = score_frame(SCORE_HIT)   # eyes flare, peaking on the score's last hit: f414 (v3: f392)
 CARD_IN = 378      # the name card, if one is ever wanted (--card); off by default
 NAME_CARD = False  # James (2026-12-09): no text names in the video
 
@@ -120,7 +139,7 @@ MACHINE_SCALE = 9.0
 MACHINE_AT = (0.0, 13.0)
 GRAVITY = 9.81
 
-STILLS = (40, 104, 144, 160, 196, 230, 262, 284, 296, 306, 322, 342, 362, 384, 404)
+STILLS = (40, 104, 144, 160, 196, 230, 262, 284, 296, 306, 322, 342, 362, 384, 414, 450, 490)
 # James's review asks for fresh look frames of shots 4, 6 and 8.
 CYCLES_STILLS = ((222, "shot4_pilot_rising"), (306, "shot6_puppeteer"), (400, "shot8_crown_card"))
 
@@ -181,7 +200,8 @@ def parse_args(argv: Sequence[str]) -> Dict[str, object]:
     opts: Dict[str, object] = {
         "stills": False, "frames": None, "out": DEFAULT_OUT, "frames_dir": None, "cycles_stills": False,
         "check": False, "save_blend": False, "encode": False, "sheets": False, "res": 100,
-        "samples": None, "stills_frames": None, "card_still": None, "base_video": None, "version": "v3",
+        "samples": None, "stills_frames": None, "card_still": None, "base_video": None, "version": "v4",
+        "audio": False, "sheet_range": None,
     }
     i = 0
     while i < len(args):
@@ -210,7 +230,15 @@ def parse_args(argv: Sequence[str]) -> Dict[str, object]:
         elif a == "--card-still":
             opts["card_still"] = (Path(args[i + 1]), Path(args[i + 2]))
             i += 2
-        elif a in ("--cycles-stills", "--check", "--save-blend", "--encode", "--sheets"):
+        elif a == "--pilot-blend":
+            i += 1
+            global PILOT_BLEND
+            PILOT_BLEND = Path(args[i]).expanduser()
+        elif a == "--sheet-range":
+            i += 1
+            lo, _, hi = args[i].partition("-")
+            opts["sheet_range"] = (int(lo), int(hi or lo))
+        elif a in ("--cycles-stills", "--check", "--save-blend", "--encode", "--sheets", "--audio"):
             opts[a[2:].replace("-", "_")] = True
         elif a == "--res":
             i += 1
@@ -362,6 +390,22 @@ def key_value(socket, keys: Sequence[Tuple[float, float]]) -> None:
         socket.keyframe_insert("default_value", frame=frame)
 
 
+def carry_on(socket, owner, value: float) -> None:
+    """v4's ring-out: a socket whose keys end on V3_END (v3's last frame, eased flat) carries on
+    to `value` at END. The V3_END key keeps v3's left handle, so every frame up to V3_END is
+    exactly v3's, and eases back into motion after it. `owner` is the ID the keys live on."""
+    path = socket.path_from_id("default_value")
+    fc = next(f for f in _fcurves(owner) if f.data_path == path)
+    left = tuple(next(k for k in fc.keyframe_points if abs(k.co.x - V3_END) < 0.5).handle_left)
+    socket.default_value = value
+    socket.keyframe_insert("default_value", frame=END)
+    kp = next(k for k in fc.keyframe_points if abs(k.co.x - V3_END) < 0.5)
+    kp.handle_left_type = kp.handle_right_type = "FREE"
+    kp.handle_left = left
+    kp.handle_right = (kp.co.x + (END - V3_END) / 3.0, kp.co.y)
+    fc.update()
+
+
 # --------------------------------------------------------------------------------------
 # Oil: shared shader pieces
 # --------------------------------------------------------------------------------------
@@ -492,7 +536,8 @@ def swirl_material():
     s.default_value = 0.0
     s.keyframe_insert("default_value", frame=1)
     s.default_value = -2.4
-    s.keyframe_insert("default_value", frame=END)
+    s.keyframe_insert("default_value", frame=V3_END)
+    carry_on(s, mat.node_tree, -2.4 * (END - 1) / (V3_END - 1))
     return mat
 
 
@@ -1146,14 +1191,16 @@ def machine_keys():
         K(M_REAR + 18, P(30.0, curl_w, mirror(curl_w), curl_t, eyes=-8.0, fin=(10.0, -4.0))),
         K(M_CROWN + 8, P(50.0, tower_w, mirror(tower_w2), tower_t, eyes=-22.0, fin=(14.0, -6.0))),
         K(M_TOP, P(60.0, tower_w, mirror(tower_w2), tower_t, eyes=-26.0, fin=(10.0, -2.0))),
-        K(END + 8, P(57.0, tower_w2, mirror(tower_w), tf(48.0, -22.0, per_spread=6.0, growth=1.2), eyes=-28.0, fin=(12.0, -2.0))),
+        K(V3_END + 8, P(57.0, tower_w2, mirror(tower_w), tf(48.0, -22.0, per_spread=6.0, growth=1.2), eyes=-28.0, fin=(12.0, -2.0))),
+        # v4, the ring-out: it towers and settles, a degree or two lower; nothing new happens.
+        K(END + 8, P(55.5, tower_w2, mirror(tower_w2), tf(47.0, -23.0, per_spread=6.0, growth=1.2), eyes=-28.5, fin=(11.0, -2.5))),
     ]
     return keys
 
 
 def machine_height(frame: float) -> float:
     """World z of the rig origin (the eye cluster sits 9 m above it)."""
-    pts = ((226, -18.0), (M_WHIPS, -17.0), (274, -13.6), (P_WORK, -11.3), (M_REAR, -11.6), (M_CROWN, -8.6), (M_TOP, -4.4), (M_TOP + 14, -4.7), (END + 10, -4.5))
+    pts = ((226, -18.0), (M_WHIPS, -17.0), (274, -13.6), (P_WORK, -11.3), (M_REAR, -11.6), (M_CROWN, -8.6), (M_TOP, -4.4), (M_TOP + 14, -4.7), (V3_END + 10, -4.5), (END + 10, -4.58))
     if frame <= pts[0][0]:
         return pts[0][1]
     for (f0, z0), (f1, z1) in zip(pts, pts[1:]):
@@ -1217,11 +1264,13 @@ def key_machine_eyes(eye_mats, light) -> None:
     for i, (obj, mat) in enumerate(order):
         sock = mat.node_tree.nodes["Emission"].inputs["Strength"]
         on = M_EYES + i * 1.6 + rng.uniform(0, 2)
-        key_value(sock, [(1, 0.0), (on - 1, 0.0), (on + 2, 14.0), (on + 6, 5.0), (M_FLARE - 2, 5.5), (M_FLARE + 2, 22.0), (M_FLARE + 10, 9.0), (END + 10, 8.0)])
-    for mat in {m for o, m in eye_mats}:
-        pass
+        # v4: the flare peaks on M_FLARE, the score's last hit (v3 ramped 4 frames to M_FLARE + 2),
+        # then the afterglow eases down with the ring-out to a steady glow; they never go out.
+        key_value(sock, [(1, 0.0), (on - 1, 0.0), (on + 2, 14.0), (on + 6, 5.0), (M_FLARE - 2, 5.5), (M_FLARE, 22.0),
+                         (M_FLARE + 8, 12.0), (M_FLARE + 30, 9.0), (END, 8.0)])
     key = light.data
-    for f, e in ((1, 0.0), (M_EYES, 0.0), (M_EYES + 20, 2.2e4), (M_FLARE - 2, 2.4e4), (M_FLARE + 2, 6.0e4), (M_FLARE + 10, 3.2e4)):
+    for f, e in ((1, 0.0), (M_EYES, 0.0), (M_EYES + 20, 2.2e4), (M_FLARE - 2, 2.4e4), (M_FLARE, 6.0e4), (M_FLARE + 8, 3.8e4),
+                 (M_FLARE + 30, 3.2e4), (END, 3.0e4)):
         key.energy = e
         key.keyframe_insert("energy", frame=f)
 
@@ -1438,15 +1487,17 @@ def build_proxy_pilot(coll):
 def load_pilot(coll):
     """Prefer the real pilot (pilots/pilot_abyssal.blend), then the pilots agent's proxy,
     then the proxy built here. Returns (rig, source)."""
-    blend = PILOTS_DIR / "pilot_abyssal.blend"
+    blend = PILOT_BLEND or PILOTS_DIR / "pilot_abyssal.blend"
+    if PILOT_BLEND is not None and not blend.exists():
+        raise SystemExit(f"--pilot-blend {blend} not found")
     helper = PILOTS_DIR / "gw_pilots.py"
     if helper.exists():
         sys.path.insert(0, str(PILOTS_DIR))
         try:
             import gw_pilots  # type: ignore
             if blend.exists():
-                gw_pilots.load_pilot("abyssal")
-                source = "pilot_abyssal.blend via gw_pilots"
+                gw_pilots.load_pilot("abyssal", path=str(blend))
+                source = f"{blend.name} via gw_pilots"
             else:
                 gw_pilots.build_proxy_pilot("abyssal")
                 source = "gw_pilots proxy"
@@ -1738,7 +1789,9 @@ def pilot_keys(rig):
         K(P_CURL + 12, P(belly + 0.02, head=-2.5, ik=pup_pull, hand=(palm[0] + 8.0, palm[1], palm[2]))),
         K(M_REAR + 10, P(belly + 0.02, head=-3.0, ik=pup_pull, hand=(palm[0] + 8.0, palm[1], palm[2]))),
         K(M_TOP, P(belly + 0.02, head=-4.0, chest=-1.0, ik=pup_hi, hand=(palm[0] + 4.0, palm[1], palm[2]))),
-        K(END + 8, P(belly + 0.02, head=-5.0, chest=-1.5, ik=(pup_hi[0], pup_hi[1], pup_hi[2] + 0.01), hand=(palm[0] + 4.0, palm[1], palm[2]))),
+        K(V3_END + 8, P(belly + 0.02, head=-5.0, chest=-1.5, ik=(pup_hi[0], pup_hi[1], pup_hi[2] + 0.01), hand=(palm[0] + 4.0, palm[1], palm[2]))),
+        # v4, the ring-out: he holds the strings taut, the claw drifting a touch higher.
+        K(END + 8, P(belly + 0.02, head=-5.5, chest=-1.5, ik=(pup_hi[0], pup_hi[1] + 0.005, pup_hi[2] + 0.02), hand=(palm[0] + 5.0, palm[1], palm[2]))),
     ]
 
 
@@ -1875,8 +1928,9 @@ def build_lake(coll):
     s = nb.nodes["time"].outputs[0]
     s.default_value = 0.0
     s.keyframe_insert("default_value", frame=1)
-    s.default_value = END / FPS * 0.15
-    s.keyframe_insert("default_value", frame=END)
+    s.default_value = V3_END / FPS * 0.15
+    s.keyframe_insert("default_value", frame=V3_END)
+    carry_on(s, mat.node_tree, END / FPS * 0.15)
     co = np.array(verts, dtype=np.float64)
     LAKE.update(obj=obj, mesh=mesh, xy=co[:, :2].copy(), r=np.hypot(co[:, 0], co[:, 1]), ring_r=np.array(radii[1:]), seg=seg, ripples=[])
     return obj
@@ -2055,26 +2109,34 @@ def plan_drips(pilot_rig) -> None:
     tracks = track_points(em, frames)
     f0 = frames[0]
     drops = []   # (t_hang, t_release, p0, v0, radius)
+    # v4: v3 planned drops to V3_END + 2. Those keep their random draws (and their order); every
+    # drop after that, and the trickle below, comes from a second stream and goes on the end.
+    v3_last = V3_END + 2
+    late, late_rng = [], random.Random(78)
+    late_from = SHOTS[-1][1]
     pilot_rise = LAKE["pilot_rise"]
     for name, (_rig, _b, _o, radius, kind) in em.items():
         tr = tracks[name]
         wet_since = None
         next_drop = None
+        next_late = None
         for i in range(1, len(tr)):
             f = frames[i]
+            r, out = (rng, drops) if f <= v3_last else (late_rng, late)
             z0, z1 = tr[i - 1].z, tr[i].z
             # Breach: the point comes up through the surface.
             if z0 < 0.0 <= z1:
                 wet_since = f
-                next_drop = f + rng.uniform(1, 4)
+                next_drop = f + r.uniform(1, 4)
+                next_late = None
                 big = kind == "machine"
                 if big:
                     add_ripple(f, tr[i].x, tr[i].y, 0.12, 2.4, 1.4, 1.2)
                     up = min(3.0, max(0.5, (z1 - z0) * FPS))
                     for _ in range(4):
-                        a = rng.uniform(0, 6.28)
-                        v = Vector((math.cos(a) * rng.uniform(0.4, 1.4), math.sin(a) * rng.uniform(0.4, 1.4), up * rng.uniform(0.3, 0.7) + rng.uniform(0.5, 1.5)))
-                        drops.append((f, f, Vector((tr[i].x, tr[i].y, 0.05)), v, rng.uniform(0.05, 0.14)))
+                        a = r.uniform(0, 6.28)
+                        v = Vector((math.cos(a) * r.uniform(0.4, 1.4), math.sin(a) * r.uniform(0.4, 1.4), up * r.uniform(0.3, 0.7) + r.uniform(0.5, 1.5)))
+                        out.append((f, f, Vector((tr[i].x, tr[i].y, 0.05)), v, r.uniform(0.05, 0.14)))
                 elif not name.startswith("p_head_1.0"):
                     add_ripple(f, tr[i].x, tr[i].y, 0.006, 0.45, 0.09, 0.9)
             elif z0 >= 0.0 > z1:
@@ -2083,14 +2145,24 @@ def plan_drips(pilot_rig) -> None:
                 continue
             age = (f - wet_since) / FPS
             life = 5.0 if kind == "machine" else 4.5
+            vel = (tr[min(i + 1, len(tr) - 1)] - tr[i - 1]) * (FPS / 2.0)
             if age > life:
+                # v4: through 3D and the ring-out the machine keeps shedding oil: past its
+                # wet life each part trickles on, thinning out (v3 stopped it dead).
+                if kind != "machine" or f < late_from:
+                    continue
+                if next_late is None:
+                    next_late = max(next_drop, f + late_rng.uniform(0.0, 8.0))
+                if f >= next_late:
+                    late.append((f, f + late_rng.uniform(2, 7), tr[i].copy(), vel * 0.15, radius * late_rng.uniform(0.5, 1.1)))
+                    next_late = f + min(22.0, 11.0 + 2.0 * (age - life)) * late_rng.uniform(0.6, 1.4)
                 continue
             if f >= next_drop:
-                hang = rng.uniform(2, 7) * (1.0 if kind == "machine" else 1.6)
-                vel = (tr[min(i + 1, len(tr) - 1)] - tr[i - 1]) * (FPS / 2.0)
-                drops.append((f, f + hang, tr[i].copy(), vel * (0.15 if kind == "machine" else 0.3), radius * rng.uniform(0.6, 1.4)))
+                hang = r.uniform(2, 7) * (1.0 if kind == "machine" else 1.6)
+                out.append((f, f + hang, tr[i].copy(), vel * (0.15 if kind == "machine" else 0.3), radius * r.uniform(0.6, 1.4)))
                 gap = (1.2 + age * 2.0) if kind == "machine" else (3.0 + age * 5.0)
-                next_drop = f + gap * rng.uniform(0.6, 1.4)
+                next_drop = f + gap * r.uniform(0.6, 1.4)
+    drops.extend(late)
     # Where the falling drops land: small rings (machine drops only, big enough to read).
     for k, (fh, fr, p0, v0, rad) in enumerate(drops):
         if rad < 0.07 or k % 2:
@@ -2109,7 +2181,7 @@ def plan_drips(pilot_rig) -> None:
     add_ripple(P_BREAK + 16, 0.0, -0.04, 0.010, 0.38, 0.16, 1.6)
     add_ripple(186, 0.0, -0.06, 0.012, 0.4, 0.2, 1.6)
     DRIPS["drops"] = drops
-    print(f"DRIPS {len(drops)} drops, {len(LAKE['ripples'])} ripples")
+    print(f"DRIPS {len(drops)} drops ({len(late)} after v3's plan), {len(LAKE['ripples'])} ripples")
     n = len(drops)
     mesh = bpy.data.meshes.new("oil_drops")
     mesh.vertices.add(n)
@@ -2196,11 +2268,20 @@ def camera_plans() -> Dict[str, List[Tuple]]:
                     (82, V((-2.4, -64.0, 2.9)), V((-5.0, 200.0, 29.0)), 22.0, 60.0, 8.0)],
         "1B_rig": [(83, V((-2.0, -46.0, 1.5)), V((-120.0, 230.0, 10.0)), 120.0, 300.0, 5.6),
                    (123, V((-2.2, -46.0, 1.5)), V((-120.0, 230.0, 32.0)), 120.0, 300.0, 5.6)],
-        "2A_surface": [(124, V((0.25, -3.4, 0.16)), V((0.0, 0.0, 0.08)), 58.0, None, 2.0),
-                       (165, V((0.2, -2.7, 0.2)), V((0.0, 0.0, 0.22)), 58.0, None, 2.0)],
-        "2B_rise": [(166, V((0.35, -3.5, 0.28)), V((0.0, 0.0, 0.30)), 55.0, None, 2.4),
-                    (205, V((0.3, -3.0, 0.38)), V((0.0, 0.0, 0.62)), 55.0, None, 2.4),
-                    (247, V((0.26, -2.6, 0.44)), V((0.0, 0.0, 0.72)), 55.0, None, 2.4)],
+        # v4: v3's 2A (58 mm, 124-165) and 2B (55 mm, 166-247) as one shot, so the cut at 166
+        # no longer jumps. It opens on 2A's frame, the lens a hand's height off the oil, and
+        # pushes in all the way, gathering into 2B's push and tilt as he rises; the tilt follows
+        # the top of his head (oil at f142, eyes clear about f148, belly at f232). One lens
+        # throughout; it ends about 5% tighter than v3's 2B, head to belly.
+        "2A_rise": {
+            "loc": ((124, (0.25, -3.40, 0.16)), (145, (0.25, -3.29, 0.17)), (165, (0.255, -3.18, 0.21)),
+                    (205, (0.26, -2.86, 0.32)), (247, (0.27, -2.60, 0.42))),
+            "look": ((124, (0.0, 0.0, 0.08)), (145, (0.0, 0.0, 0.11)), (166, (0.0, 0.0, 0.26)), (186, (0.0, 0.0, 0.42)),
+                     (205, (0.0, 0.0, 0.59)), (228, (0.0, 0.0, 0.70)), (247, (0.0, 0.0, 0.72))),
+            "lens": ((124, 58.0),),
+            "focus": None,   # on the look-at point
+            "fstop": ((124, 2.0), (150, 2.0), (220, 2.4), (247, 2.4)),
+        },
         "3A_break": [(248, V((1.25, -3.9, 0.45)), V((-0.3, 7.0, 2.7)), 22.0, 4.0, 4.0),
                      (288, V((1.1, -3.5, 0.5)), V((-0.3, 7.0, 3.1)), 22.0, 3.6, 4.0)],
         "3B_hand": [(289, V(CAM_3B[0]), V(CAM_3B[1]), CAM_3B[2], 1.5, 4.0),
@@ -2208,8 +2289,15 @@ def camera_plans() -> Dict[str, List[Tuple]]:
         "3C_tower": [(330, V((-7.0, -4.2, 0.35)), V((0.5, 8.0, 3.2)), 20.0, 7.6, 4.0),
                      (350, V((-6.8, -4.4, 0.55)), V((0.5, 8.5, 5.4)), 20.0, 7.6, 4.0),
                      (370, V((-6.6, -4.5, 0.7)), V((0.5, 8.5, 7.0)), 20.0, 7.6, 4.0)],
-        "3D_crown": [(371, V((0.5, -4.2, 0.35)), V((0.0, 9.0, 4.8)), 32.0, 13.0, 4.0),
-                     (411, V((0.42, -3.75, 0.4)), V((0.0, 9.0, 5.1)), 32.0, 13.0, 4.0)],
+        # v4: v3's 371-411 move, then through the ring-out the push carries on, slowing to rest
+        # by the end; the tilt eases out by 411 so his head and claw stay at the bottom of frame.
+        "3D_crown": {
+            "loc": ((371, (0.5, -4.2, 0.35)), (411, (0.43, -3.78, 0.395)), (END, (0.38, -3.46, 0.42))),
+            "look": ((371, (0.0, 9.0, 4.8)), (411, (0.0, 9.0, 5.08)), (END, (0.0, 9.0, 5.12))),
+            "lens": ((371, 32.0),),
+            "focus": ((371, 13.0),),
+            "fstop": ((371, 4.0),),
+        },
     }
 
 
@@ -2225,11 +2313,27 @@ def sample_plan(plan, frame):
     return plan[-1]
 
 
+def sample_spline_plan(plan, frame):
+    """A plan given per channel, sampled with the rigs' monotone spline (G.sample_keys): one
+    smooth move through every key, with no easing at the inner keys, so a long take never
+    slows and restarts. Returns sample_plan's tuple."""
+    def ch(keys):
+        if keys is None:
+            return None
+        ks = [G.Key(f, {"v": tuple(v) if isinstance(v, tuple) else (v, 0.0, 0.0)}) for f, v in keys]
+        return G.sample_keys(ks, frame)["v"]
+
+    loc, look = Vector(ch(plan["loc"])), Vector(ch(plan["look"]))
+    focus = ch(plan["focus"])
+    return (frame, loc, look, ch(plan["lens"])[0], None if focus is None else focus[0], ch(plan["fstop"])[0])
+
+
 def build_cameras(coll, focus_objects) -> Dict[str, object]:
     sc = bpy.context.scene
     cams = {}
     plans = camera_plans()
     rng = random.Random(9)
+    phases = {name: [rng.uniform(0, 6.28) for _ in range(6)] for name in V3_SHOT_ORDER}
     for name, lo, hi in SHOTS:
         data = bpy.data.cameras.new(f"cam_{name}")
         data.sensor_width = 36.0
@@ -2240,9 +2344,10 @@ def build_cameras(coll, focus_objects) -> Dict[str, object]:
         coll.objects.link(cam)
         cams[name] = cam
         plan = plans[name]
-        ph = [rng.uniform(0, 6.28) for _ in range(6)]
+        ph = phases[DRIFT_FROM.get(name, name)]
+        sample = sample_spline_plan if isinstance(plan, dict) else sample_plan
         for f in range(lo - 1, hi + 2):
-            _, loc, look, lens, fdist, fstop = sample_plan(plan, f)
+            _, loc, look, lens, fdist, fstop = sample(plan, f)
             # A faint operator drift: slow, weighted, never jittery.
             tt = f / FPS
             drift = Vector((math.sin(tt * 0.7 + ph[0]), math.sin(tt * 0.53 + ph[1]), math.sin(tt * 0.61 + ph[2]))) * 0.004 * (loc - look).length ** 0.5
@@ -2326,16 +2431,19 @@ LID_LIFT = 0.3      # expr_blink pushed below zero lifts the upper lids
 BROW_SCOWL = 0.2    # a little expr_brow_down keeps the lifted lids hooded and mean
 
 
-def key_lids(rig, GP) -> None:
+def key_lids(rig, GP, eyes_out: int) -> None:
+    """v3 snapped the lids open on 2B's first frame (2A was still v2's render). v4's rise is one
+    shot, so they open while his eyes are still under the oil (`eyes_out`: the first frame they
+    clear it), the brow a little earlier, as it surfaces first."""
     for o in pilot_meshes(rig):
         keys = o.data.shape_keys
         if keys and "expr_blink" in keys.key_blocks:
             keys.key_blocks["expr_blink"].slider_min = min(keys.key_blocks["expr_blink"].slider_min, -1.0)
-    start = SHOTS[3][1]   # 2B: 2A keeps v2's lids
     lift, scowl = -LID_LIFT, BROW_SCOWL
-    for f, v in ((1, 0.0), (start - 1, 0.0), (start, lift), (192, lift), (196, 1.0), (199, 1.0), (204, lift), (END + 2, lift)):
+    print(f"LIDS eyes clear the oil at f{eyes_out}; lids lifted by f{eyes_out - 3}")
+    for f, v in ((1, 0.0), (eyes_out - 10, 0.0), (eyes_out - 3, lift), (192, lift), (196, 1.0), (199, 1.0), (204, lift), (END + 2, lift)):
         GP.set_expr(rig, "blink", v, frame=f)
-    for f, v in ((1, 0.0), (start - 1, 0.0), (start, scowl), (END + 2, scowl)):
+    for f, v in ((1, 0.0), (eyes_out - 13, 0.0), (eyes_out - 6, scowl), (END + 2, scowl)):
         GP.set_expr(rig, "brow_down", v, frame=f)
 
 
@@ -2397,11 +2505,13 @@ def key_drains(pilot_mats, machine_mats) -> None:
     for mat in pilot_mats.values():
         n = mat.node_tree.nodes.get("drain")
         if n:
-            key_value(n.outputs[0], [(1, -0.2), (P_TOP, 0.25), (END, 0.9)])
+            key_value(n.outputs[0], [(1, -0.2), (P_TOP, 0.25), (V3_END, 0.9)])
+            carry_on(n.outputs[0], mat.node_tree, 0.97)
     for mat in machine_mats.values():
         n = mat.node_tree.nodes.get("drain")
         if n:
-            key_value(n.outputs[0], [(1, -0.5), (M_CROWN, 0.0), (END, 0.6)])
+            key_value(n.outputs[0], [(1, -0.5), (M_CROWN, 0.0), (V3_END, 0.6)])
+            carry_on(n.outputs[0], mat.node_tree, 0.7)
 
 
 # --------------------------------------------------------------------------------------
@@ -2568,15 +2678,16 @@ def build_scene(res: int = 100, samples: Optional[int] = None) -> Dict[str, obje
     receivers = [o for o in pilot_meshes(pilot_rig)] + list(S.parts)
     key_drains(pilot_mats, machine["mats"])
     cams = build_cameras(colls["Cameras"], {})
-    # The pilot looks down the lens in the rise, then past it, calm.
-    for f, loc in ((1, (0.0, -3.0, 0.3)), (P_TOP, (0.3, -3.0, 0.45)), (P_LIFT + 20, (0.0, -6.0, 0.6)), (END, (0.2, -8.0, 0.9))):
+    # The pilot looks down the lens in the rise, then past it, calm (and holds it, v4's ring-out).
+    for f, loc in ((1, (0.0, -3.0, 0.3)), (P_TOP, (0.3, -3.0, 0.45)), (P_LIFT + 20, (0.0, -6.0, 0.6)), (V3_END, (0.2, -8.0, 0.9))):
         gaze.location = loc
         gaze.keyframe_insert("location", frame=f)
+    eyes_out = next(f for f in sorted(rises) if f > P_STIR and rises[f] + PM["eye"] > -0.03)
     try:
         sys.path.insert(0, str(PILOTS_DIR))
         import gw_pilots as GP  # type: ignore
-        key_lids(pilot_rig, GP)
-        for f, v in ((1, 0.15), (P_TOP, 0.2), (M_TOP, 0.2), (END, 0.45)):
+        key_lids(pilot_rig, GP, eyes_out)
+        for f, v in ((1, 0.15), (P_TOP, 0.2), (M_TOP, 0.2), (V3_END, 0.45)):
             GP.set_expr(pilot_rig, "contempt", v, frame=f)
     except Exception as exc:
         print("EXPR skipped:", exc)
@@ -2690,9 +2801,69 @@ def check_clipping(out: Path, pilot_rig) -> None:
 # --------------------------------------------------------------------------------------
 
 AUDIO_RATE = 48000
+# v4's ring-out layers (raw sample gains, before the bed's normalisation): the pour's rush, each
+# drip, and how far the drips fade across the ring-out.
+POUR_VOL = 0.035
+DRIP_VOL = 0.03
+DRIP_FADE_DB = 12.0
 
 
-def sound_bed(path: Path) -> Path:
+def lowpass(x, cutoff: float, q: float):
+    """The RBJ low pass that aud's Sound.lowpass computes, run from rest (zero state), so every
+    run gives the same samples. x: (samples, channels) at AUDIO_RATE."""
+    import numpy as np
+
+    w0 = 2.0 * math.pi * cutoff / AUDIO_RATE
+    alpha = math.sin(w0) / (2.0 * q)
+    c = math.cos(w0)
+    norm = 1.0 + alpha
+    b0 = b2 = (1.0 - c) / (2.0 * norm)
+    b1 = (1.0 - c) / norm
+    a1, a2 = -2.0 * c / norm, (1.0 - alpha) / norm
+    out = np.empty(x.shape, dtype=np.float32)
+    for ch in range(x.shape[1]):
+        xs = x[:, ch].astype(np.float64).tolist()
+        ys = [0.0] * len(xs)
+        x1 = x2 = y1 = y2 = 0.0
+        for i, v in enumerate(xs):
+            y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+            ys[i] = y
+            x2, x1, y2, y1 = x1, v, y1, y
+        out[:, ch] = ys
+    return out
+
+
+def write_wav(path: Path, data, floating: bool = False) -> None:
+    """A plain RIFF WAV of exactly these samples: 16-bit, or 32-bit float (which keeps values past
+    1.0). aud's writer runs a few hundred samples past the end with stale data (v3's bed ended in
+    752 of them, a pop on the cut to the Bell) and clamps floats to 1.0."""
+    import struct
+
+    import numpy as np
+
+    data = np.asarray(data, dtype=np.float32)
+    if floating:
+        pcm, tag, bits = data.astype("<f4").tobytes(), 3, 32
+    else:
+        pcm, tag, bits = np.clip(np.round(data * 32767.0), -32768, 32767).astype("<i2").tobytes(), 1, 16
+    ch = data.shape[1]
+    align = ch * bits // 8
+    fmt = struct.pack("<HHIIHH", tag, ch, AUDIO_RATE, AUDIO_RATE * align, align, bits) + (struct.pack("<H", 0) if floating else b"")
+    body = b"fmt " + struct.pack("<I", len(fmt)) + fmt
+    if floating:
+        body += b"fact" + struct.pack("<II", 4, len(data))
+    body += b"data" + struct.pack("<I", len(pcm)) + pcm
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WAVE" + body)
+
+
+def sound_bed(path: Path, stem: Optional[Path] = None) -> Path:
+    """The segment's sound: the game's SFX, slowed and filtered, over the score's section.
+
+    The bed is g * (s * sfx + k * score): the effects normalised to 0.8 peak (s), the score's
+    section to 0.55 peak (k), the sum to -1 dBFS (g). `stem` (v4) gets the effects alone in the
+    score's units, s / k * sfx, with no g and no normalisation of its own, so laid under the
+    score at unity it sits exactly as in this mix. It is 32-bit float, as it can peak above 1."""
     import aud
     import numpy as np
 
@@ -2702,33 +2873,30 @@ def sound_bed(path: Path) -> Path:
     sec = lambda frame: (frame - 1) / FPS
     total = (END + TAIL_BLACK) / FPS
     cut = END / FPS
+    hit = SCORE_HIT - SCORE_IN           # the score's last hit, in segment seconds
+    DRONE_SINK = ((0.0, 1.0), (hit, 1.0), (hit + 0.8, 0.5), (hit + 1.6, 0.22), (hit + 2.4, 0.1), (cut - 0.3, 0.04), (cut, 0.0))
     bed = np.zeros((int(round(total * AUDIO_RATE)), 2), dtype=np.float32)
 
-    def place(data, at: float, until: Optional[float] = None) -> None:
+    def place(data, at: float, until: Optional[float] = None, into=None) -> None:
+        into = bed if into is None else into
         start = int(round(at * AUDIO_RATE))
         if start < 0:
             data, start = data[-start:], 0
-        end = min(len(bed), start + len(data), int(round((until or total) * AUDIO_RATE)))
+        end = min(len(into), start + len(data), int(round((until or total) * AUDIO_RATE)))
         if end > start:
-            bed[start:end] += data[: end - start]
+            into[start:end] += data[: end - start]
 
     def layer(name: str, cutoff: float, pitch: float, vol: float, q: float = 0.7, fade_in: float = 0.0, fade_out: float = 0.0, length: float = 0.0):
-        """Low-passed, slowed and scaled samples. aud's low pass sometimes goes unstable on
-        these files (not every time), so the evaluated samples are checked; after two bad
-        tries the layer is used unfiltered."""
-        data = None
-        for attempt in range(3):
-            snd = sfx(name)
-            if attempt < 2:
-                snd = snd.lowpass(cutoff, q)
-            d = snd.pitch(pitch).resample(AUDIO_RATE, True).rechannel(aud.CHANNELS_STEREO).data().astype(np.float32)
-            peak = float(np.abs(d).max()) if d.size else 0.0
-            if math.isfinite(peak) and peak < 1.5:
-                data = d * (vol if attempt < 2 else vol * 0.6)
-                break
-            print(f"AUDIO {name}: low pass unstable (try {attempt + 1})")
-        if data is None:
-            return np.zeros((1, 2), dtype=np.float32)
+        """Low-passed, slowed and scaled samples. v4: the low pass is lowpass() below, not aud's,
+        which starts from uninitialised state: its output differed on every run, now and then
+        blew up (reel_catch_2 nearly always, so v3 dropped it), so the effects' peak, and with
+        it the whole mix's balance, shifted from run to run."""
+        raw = sfx(name).data().astype(np.float32)
+        d = aud.Sound.buffer(lowpass(raw, cutoff, q), AUDIO_RATE).pitch(pitch).resample(AUDIO_RATE, True).rechannel(aud.CHANNELS_STEREO).data().astype(np.float32)
+        peak = float(np.abs(d).max()) if d.size else 0.0
+        if not (math.isfinite(peak) and peak < 1.5):
+            raise SystemExit(f"AUDIO {name}: low pass gave peak {peak}")
+        data = d * vol
         if length:
             data = data[: int(length * AUDIO_RATE)]
         n = len(data)
@@ -2740,10 +2908,24 @@ def sound_bed(path: Path) -> Path:
             data[n - k:] *= np.linspace(1.0, 0.0, k, dtype=np.float32)[:, None]
         return data
 
-    # A low, oily drone under everything: the Well's ambience slowed and darkened, looped.
+    def onset(data) -> float:
+        """Seconds from a layer's start to its attack (first sample at a third of its peak)."""
+        a = np.abs(data).max(axis=1)
+        return float(np.argmax(a >= a.max() / 3.0)) / AUDIO_RATE if a.size and a.max() > 0 else 0.0
+
+    def envelope(points) -> "np.ndarray":
+        """A gain curve over the bed from (seconds, gain) points, linear between them."""
+        t = np.arange(len(bed), dtype=np.float64) / AUDIO_RATE
+        xs, ys = zip(*points)
+        return np.interp(t, xs, ys).astype(np.float32)[:, None]
+
+    # A low, oily drone under everything: the Well's ambience slowed and darkened, looped. v4: from
+    # the last hit it sinks with the ring-out, staying 6-9 dB under it, and is gone by the end.
+    drone = np.zeros_like(bed)
     amb = layer("vortex_ambience_1", 1600.0, 0.55, 0.16, fade_in=1.2, fade_out=1.2)
     for k in range(5):
-        place(amb, k * 4.6, cut)
+        place(amb, k * 4.6, cut, into=drone)
+    bed += drone * envelope(DRONE_SINK)
     # The flares: a soft roar under the rig close-up.
     place(layer("thruster_loop_1", 900.0, 0.5, 0.22, fade_in=0.4, fade_out=0.5, length=1.8), sec(SHOTS[1][1]), sec(SHOTS[2][1]))
     # The head breaks the surface: a slow, heavy glug.
@@ -2762,29 +2944,67 @@ def sound_bed(path: Path) -> Path:
     place(layer("well_fall_1", 600.0, 0.5, 0.6), sec(M_REAR + 6))
     place(layer("dunk_slam_2", 1200.0, 0.5, 0.8, 0.8), sec(M_CROWN) - 0.02)
     place(layer("vanguard_servo_3", 2500.0, 0.4, 0.3), sec(M_CROWN + 14))
-    # The eyes: a cold rising tone, then the flare.
+    # The eyes: a cold rising tone, then the flare, its slam's attack on the score's last hit.
     place(layer("well_flash_1", 4000.0, 0.7, 0.3), sec(M_EYES))
     place(layer("special_2", 3000.0, 0.6, 0.35), sec(M_FLARE) - 0.1)
-    place(layer("dunk_slam_1", 800.0, 0.45, 0.6, 0.8), sec(M_FLARE))
+    slam = layer("dunk_slam_1", 800.0, 0.45, 0.6, 0.8)
+    place(slam, hit - onset(slam))
+    # v4, the ring-out: the lake carries on under it, quietly, and settles with it. Oil pours off
+    # the towering machine (the flares' roar slowed right down and darkened to a heavy rush), and
+    # drops fall back into the lake, thinning out: low plops, near and far.
+    pour = np.zeros_like(bed)
+    rush = layer("thruster_loop_1", 650.0, 0.42, POUR_VOL, fade_in=1.5, fade_out=1.5)
+    place(rush, sec(M_TOP + 8), into=pour)
+    place(rush[::-1].copy(), sec(M_TOP + 8) + 2.7, into=pour)
+    bed += pour * envelope(((0.0, 1.0), (hit + 0.5, 1.0), (hit + 2.0, 0.5), (cut - 0.9, 0.3), (cut, 0.0)))
+    drips = np.zeros_like(bed)
+    drip_kinds = [layer("countdown_tick_2", 1600.0, p, 1.0) for p in (0.5, 0.56, 0.63, 0.7)]
+    drip_kinds += [layer("countdown_tick_1", 1400.0, p, 0.8) for p in (0.42, 0.48, 0.55)]
+    plops = [layer("ui_back_1", 900.0, p, 1.0, fade_out=0.15) for p in (0.42, 0.47)]
+    rng = random.Random(23)
+    t, t_end = sec(M_FLARE + 6), cut - 0.45
+    while t < t_end:
+        x = (t - sec(M_FLARE)) / (t_end - sec(M_FLARE))     # 0 -> 1 across the ring-out
+        heavy = rng.random() < 0.12
+        d = (rng.choice(plops) if heavy else rng.choice(drip_kinds)) * (DRIP_VOL * rng.uniform(0.6, 1.2) * 10 ** (-DRIP_FADE_DB * x / 20.0))
+        pan = rng.uniform(-0.35, 0.35)
+        place(d * np.array([1.0 - pan, 1.0 + pan], dtype=np.float32), t, into=drips)
+        t += rng.uniform(0.18, 0.5) * (1.0 + 1.6 * x)
+    bed += drips
+    k = int(0.02 * AUDIO_RATE)    # no click at the cut
+    bed[-k:] *= np.linspace(1.0, 0.0, k, dtype=np.float32)[:, None]
     # The score's section for this segment goes under the effects, sample-exact.
     sfx_peak = float(np.abs(bed).max()) or 1.0
-    bed *= 0.8 / sfx_peak
+    s_gain = 0.8 / sfx_peak
+    bed *= s_gain
     if SCORE.exists():
         music = aud.Sound(str(SCORE)).resample(AUDIO_RATE, True).rechannel(aud.CHANNELS_STEREO).data().astype(np.float32)
         a = int(round(SCORE_IN * AUDIO_RATE))
         seg = music[a:a + len(bed)]
-        seg = seg * (0.55 / (float(np.abs(seg).max()) or 1.0))
+        k_gain = 0.55 / (float(np.abs(seg).max()) or 1.0)
+        if stem is not None:
+            fx = bed / k_gain
+            write_wav(stem, fx, floating=True)
+            db = lambda x: 20.0 * math.log10(float(np.sqrt(np.mean(np.square(x, dtype=np.float64)))) + 1e-12)
+            print(f"AUDIO stem {stem}: {len(fx)} samples ({len(fx) / AUDIO_RATE * FPS:.2f} frames), the SFX at {s_gain / k_gain:.6f} x their raw sum "
+                  f"(0.8 / SFX peak {sfx_peak:.4f}, over 0.55 / score peak {0.55 / k_gain:.4f}); peak {float(np.abs(fx).max()):.3f}, "
+                  f"RMS {db(fx):.1f} dB; ring-out {db(fx[int(hit * AUDIO_RATE):]):.1f} dB vs the score's {db(seg[int(hit * AUDIO_RATE):]):.1f} dB")
+            for t0 in np.arange(hit, cut, 0.5):
+                i0, i1 = int(t0 * AUDIO_RATE), int(min(cut, t0 + 0.5) * AUDIO_RATE)
+                print(f"AUDIO   {t0:5.2f}s (f{1 + t0 * FPS:5.1f}): SFX {db(fx[i0:i1]):6.1f} dB, score {db(seg[i0:i1]):6.1f} dB")
+        seg = seg * k_gain
         bed[: len(seg)] += seg
         print(f"AUDIO score {SCORE.name} {SCORE_IN:.3f}-{SCORE_IN + len(bed) / AUDIO_RATE:.3f} s under the effects")
     else:
+        if stem is not None:
+            raise SystemExit(f"{SCORE} missing: the SFX stem is written in the score's units")
         print("AUDIO score missing; effects only")
     peak = float(np.abs(bed).max()) or 1.0
     gain = min(1.0, 10 ** (-1.0 / 20.0) / peak)
     bed *= gain
-    path.parent.mkdir(parents=True, exist_ok=True)
-    final = aud.Sound.buffer(bed, AUDIO_RATE)
-    final.write(str(path), rate=AUDIO_RATE, channels=aud.CHANNELS_STEREO, format=aud.FORMAT_S16, container=aud.CONTAINER_WAV, codec=aud.CODEC_PCM)
-    print(f"AUDIO {path}")
+    print(f"AUDIO bed gain g {gain:.4f}")
+    write_wav(path, bed)
+    print(f"AUDIO {path}: {len(bed)} samples")
     return path
 
 
@@ -2928,36 +3148,51 @@ def encode(frames_dir: Path, audio: Path, target: Path, share: bool, base: Optio
     print(f"ENCODED {target} {time.time() - t:.0f}s")
 
 
-def encode_all(out: Path, frames_dir: Path, base: Optional[Path] = None, version: str = "v3") -> None:
-    audio = sound_bed(frames_dir / "audio" / "abyssal_oil_lake_bed.wav")
+def audio_paths(frames_dir: Path) -> Tuple[Path, Path]:
+    """The sound bed (score + SFX) and the SFX-only stem in the score's units."""
+    return frames_dir / "audio" / "abyssal_oil_lake_bed.wav", frames_dir / "audio" / "abyssal_oil_lake_sfx_only.wav"
+
+
+def encode_all(out: Path, frames_dir: Path, base: Optional[Path] = None, version: str = "v4") -> None:
+    audio = sound_bed(*audio_paths(frames_dir))
     frames = frames_dir / "frames"
     tag = version if NAME_CARD else f"{version}_nocard"
     encode(frames, audio, out / f"abyssal_oil_lake_layout_{tag}_review_1080p.mp4", share=False, base=base)
     encode(frames, audio, out / f"abyssal_oil_lake_layout_{tag}_share_720p.mp4", share=True, base=base)
 
 
-def make_sheets(out: Path, frames_dir: Path) -> None:
+def make_sheets(out: Path, frames_dir: Path, frame_range=None, step: int = 1, version: str = "v4") -> None:
+    """Three frames a shot; or, with frame_range, every `step`th frame of a range."""
     from PIL import Image, ImageDraw
 
     frames = frames_dir / "frames"
     picks = []
-    for name, lo, hi in SHOTS:
-        for f in (lo + (hi - lo) // 5, (lo + hi) // 2, hi - (hi - lo) // 6):
-            picks.append((name, f))
-    cols, tw, th = 6, 320, 180
+    if frame_range:
+        lo, hi = frame_range
+        keep = {f for f in (M_FLARE - 1, M_FLARE, M_FLARE + 1) if lo <= f <= hi}   # the flare, frame by frame
+        picks = [(shot_of(f), f) for f in sorted(set(range(lo, hi + 1, step)) | keep)]
+        cols, tw, th = 8, 320, 180
+        name = f"abyssal_{version}_sheet_f{lo}-{hi}.jpg"
+    else:
+        for shot, lo, hi in SHOTS:
+            for f in (lo + (hi - lo) // 5, (lo + hi) // 2, hi - (hi - lo) // 6):
+                picks.append((shot, f))
+        cols, tw, th = 6, 320, 180
+        name = f"abyssal_layout_{version}_contact.jpg"
     rows = math.ceil(len(picks) / cols)
     sheet = Image.new("RGB", (cols * tw, rows * (th + 18)), (10, 8, 14))
     d = ImageDraw.Draw(sheet)
-    for i, (name, f) in enumerate(picks):
+    for i, (shot, f) in enumerate(picks):
         p = frames / f"{f:04d}.png"
         if not p.exists():
             continue
         im = Image.open(p).convert("RGB").resize((tw, th))
         x, y = (i % cols) * tw, (i // cols) * (th + 18)
         sheet.paste(im, (x, y + 18))
-        d.text((x + 4, y + 3), f"{name}  f{f}", fill=(200, 190, 220))
-    sheet.save(out / "abyssal_layout_v2_contact.jpg", quality=90)
-    print("SHEET", out / "abyssal_layout_v2_contact.jpg")
+        d.text((x + 4, y + 3), f"{shot}  f{f}" + ("  flare (score hit)" if f == M_FLARE else ""), fill=(200, 190, 220))
+    out.mkdir(parents=True, exist_ok=True)
+    sheet.save(out / name, quality=90)
+    print("SHEET", out / name)
 
 
 # --------------------------------------------------------------------------------------
@@ -2998,10 +3233,14 @@ def main() -> None:
     out = Path(opts["out"])
     frames_dir = Path(opts["frames_dir"])
     if opts["sheets"]:
-        make_sheets(out, frames_dir)
+        rng = opts["sheet_range"]
+        make_sheets(out, frames_dir, rng, max(1, (rng[1] - rng[0]) // 60) if rng else 1, str(opts["version"]))
         return
     if opts["encode"]:
         encode_all(out, frames_dir, opts["base_video"], str(opts["version"]))
+        return
+    if opts["audio"]:
+        sound_bed(*audio_paths(frames_dir))
         return
     if opts["card_still"]:
         card_still(*opts["card_still"])
@@ -3033,6 +3272,7 @@ def main() -> None:
 if __name__ == "__main__":
     if bpy is None:
         o = parse_args(sys.argv)
-        make_sheets(Path(o["out"]), Path(o["frames_dir"]))
+        r = o["sheet_range"]
+        make_sheets(Path(o["out"]), Path(o["frames_dir"]), r, max(1, (r[1] - r[0]) // 60) if r else 1, str(o["version"]))
     else:
         main()

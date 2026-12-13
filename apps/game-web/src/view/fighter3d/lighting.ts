@@ -12,8 +12,8 @@ const DEFAULT_RIM = new THREE.Color().setRGB(0.10, 0.15, 0.28, THREE.LinearSRGBC
 const FLAT_WELL_POSITION = new THREE.Vector3(0, 0, -16);
 /** How far below the arena plane the stage lies on stages without the vortex. */
 const FLAT_SURFACE_DEPTH = 18;
-const VORTEX_WELL_STRENGTH = 1.0;
-const FLAT_WELL_STRENGTH = 0.5;
+const VORTEX_WELL_STRENGTH = 0.69;
+const FLAT_WELL_STRENGTH = 0.46;
 
 export const fighterLighting = {
   /** World-space direction toward the key light. */
@@ -25,13 +25,8 @@ export const fighterLighting = {
   wellColor: new THREE.Color(0, 0, 0),
 };
 
-/**
- * The match camera, as fighters see it: its distance sets how far effects scale up so
- * gameplay tells keep a readable size when the camera pulls out, and Orbit fighters stand
- * up in its frame (aim.ts), pitched this far (radians) about the arena's x axis.
- */
+/** Orbit fighters stand up in the camera frame, pitched about the arena's x axis. */
 export const fighterView = {
-  distance: 60,
   pitch: THREE.MathUtils.degToRad(18),
 };
 
@@ -47,16 +42,16 @@ export const fighterWell = {
 };
 
 export function applyStageFighterLighting(tokens: StageAtmosphereTokens): void {
-  fighterLighting.keyColor.set(0xffffff).lerp(new THREE.Color(tokens.keyLightColor), 0.35);
+  fighterLighting.keyColor.set(0xffffff).lerp(new THREE.Color(tokens.keyLightColor), 0.62);
   const key = new THREE.Vector3(tokens.keyLightPositionX, tokens.keyLightPositionY, tokens.keyLightPositionZ);
   if (key.lengthSq() < 1e-6 || key.z < 2) key.set(key.x, Math.max(4, key.y), Math.max(6, key.z));
   fighterLighting.keyDirection.copy(key.normalize());
   const accent = new THREE.Color(tokens.ringColor).lerp(new THREE.Color(tokens.backgroundEffectTint), 0.5);
-  fighterLighting.rimColor.copy(DEFAULT_RIM).lerp(accent.multiplyScalar(0.45), 0.6);
+  fighterLighting.rimColor.copy(DEFAULT_RIM).lerp(accent.multiplyScalar(0.60), 0.75);
   const vortex = tokens.backgroundEffectId === 'vortex_v1';
   fighterLighting.wellPosition.copy(FLAT_WELL_POSITION);
   fighterWell.surfaceDepth = () => FLAT_SURFACE_DEPTH;
   fighterWell.wall = false;
-  fighterLighting.wellColor.set(tokens.gravityWellEmissive).lerp(new THREE.Color(0xffffff), 0.15)
+  fighterLighting.wellColor.set(tokens.gravityWellEmissive).lerp(new THREE.Color(0xffffff), 0.07)
     .multiplyScalar(vortex ? VORTEX_WELL_STRENGTH : FLAT_WELL_STRENGTH);
 }

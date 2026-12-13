@@ -1114,6 +1114,9 @@ def export_glb() -> None:
     """
     S.rig.animation_data.action = None
     apply_pose({})
+    if any("gw_layer" in part for part in S.parts):
+        from gw_armour import merge_armour
+        merge_armour()
     bpy.ops.object.select_all(action="DESELECT")
     for obj in (S.rig, *S.parts, *S.fx_objects):
         obj.select_set(True)

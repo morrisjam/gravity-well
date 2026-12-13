@@ -1303,7 +1303,7 @@ def build_fx_anchors() -> None:
         S.fx_objects.append(anchor)
 
 
-def build_character() -> None:
+def build_character(*, game_detail: bool = False) -> None:
     build_body()
     build_bands()
     build_straps()
@@ -1317,6 +1317,9 @@ def build_character() -> None:
     for side in CENSERS:
         build_censer(side)
     build_shards()
+    if game_detail:
+        from bell_detail import build_game_armour
+        build_game_armour(on_skin, almond_point)
     rescale()
     build_fx_anchors()
 
@@ -1352,7 +1355,7 @@ def build_model(style: str = "toon") -> bpy.types.Object:
     return S.rig
 
 
-def build_scene(style: str) -> bpy.types.Object:
+def build_scene(style: str, *, game_detail: bool = False) -> bpy.types.Object:
     """A fresh review scene (clears everything) with the Bell in it; returns the camera."""
     S.style = style
     clear_scene()
@@ -1360,7 +1363,7 @@ def build_scene(style: str) -> bpy.types.Object:
     build_materials()
     build_rig()
     S.rig.data.pose_position = "REST"
-    build_character()
+    build_character(game_detail=game_detail)
     if S.style == "toon":
         apply_outlines()
     S.rig.data.pose_position = "POSE"
@@ -1660,13 +1663,14 @@ def build_clips() -> None:
     boost_a = add_pose(boost, {"body": body_channels(1.5, 1.0, 0.0), "_loc": (0.0, 0.0, 0.015)})
     boost_b = add_pose(boost, {"body": body_channels(-1.5, -1.0, 0.0), "_loc": (0.0, 0.0, -0.012)})
     fwd_a = poses["move_forward"]
-    fwd_b = bell(16.0, 2.0, look=(12.0, 0.0), drag=(0.05, 0.55, 0.05), cable_drag=0.35, rise=-5.0, loc=(0.0, -0.03, 0.0))
+    # A heavy pendulum. Lead with the crown and let the chains trail.
+    fwd_b = bell(24.0, 4.0, look=(12.0, 0.0), drag=(0.05, 0.55, 0.05), cable_drag=0.35, rise=-5.0, loc=(0.0, -0.03, 0.0))
     back_a = poses["move_back"]
-    back_b = bell(-13.0, -2.0, look=(-10.0, 0.0), drag=(-0.04, -0.5, 0.0), cable_drag=0.35, rise=5.0, loc=(0.0, 0.03, 0.0))
+    back_b = bell(-21.0, -4.0, look=(-10.0, 0.0), drag=(-0.04, -0.5, 0.0), cable_drag=0.35, rise=5.0, loc=(0.0, 0.03, 0.0))
     up_a = bell(2.0, look=(-3.0, 0.0), drag=(0.0, 0.15, -0.6), cable_drag=0.4, rise=-8.0)
-    up_b = bell(4.0, 1.5, look=(-4.0, 2.0), drag=(0.03, 0.2, -0.7), cable_drag=0.45, rise=-10.0, loc=(0.0, 0.0, 0.02))
+    up_b = bell(10.0, 3.0, out=0.075, twist=8, look=(-4.0, 2.0), drag=(0.03, 0.2, -0.7), cable_drag=0.45, rise=-26.0, loc=(0.0, 0.0, 0.066))
     down_a = bell(-3.0, look=(-6.0, 0.0), drag=(0.0, 0.3, 0.55), cable_drag=0.4, rise=10.0)
-    down_b = bell(-5.0, -1.5, look=(-7.0, -2.0), drag=(-0.03, 0.34, 0.6), cable_drag=0.45, rise=12.0, loc=(0.0, 0.0, -0.02))
+    down_b = bell(-11.0, -4.0, out=0.09, twist=-8, look=(-7.0, -2.0), drag=(-0.03, 0.34, 0.6), cable_drag=0.45, rise=29.0, loc=(0.0, 0.0, -0.065))
 
     # The Toll: rears back on the crown, swings through, the clapper strikes, it rings.
     gather = bell(4.0, loc=(0.0, 0.0, -0.03), look=(-4.0, 0.0), lids=0.9, out=-0.06)
@@ -2488,7 +2492,7 @@ def main() -> None:
         return
     if (OWN["lineup"] or OWN["check_only"]) and not OWN["shared_explicit"]:
         options.update({"stills": False, "poses": False, "clips": None, "check": False})
-    camera = build_scene(options["style"])
+    camera = build_scene(options["style"], game_detail=options["export"])
     build_clips()
     for clip in S.clips:
         bake_clip(clip)

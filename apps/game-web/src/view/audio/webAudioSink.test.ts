@@ -62,7 +62,10 @@ class FakeBufferSourceNode extends FakeAudioNode {
   starts = 0;
   stops = 0;
 
-  start(): void {
+  offset = 0;
+
+  start(_when = 0, offset = 0): void {
+    this.offset = offset;
     this.starts += 1;
   }
 
@@ -171,6 +174,33 @@ function failedResponse(status: number): Response {
 }
 
 describe('WebAudio sampled playback', () => {
+  test('dialogue follows the voice bus, resumes in place and cannot leak past a skip', async () => {
+    const context = new FakeAudioContext();
+    const sink = new WebAudioEventSink({
+      sampleLibrary: SAMPLE_LIBRARY,
+      contextFactory: () => context as unknown as AudioContext,
+      unlockTarget: null,
+      fetcher: async () => responseWithMarker(1),
+    });
+    await sink.unlock();
+    sink.syncSpeech('combat_launch', 0);
+    expect(context.sources).toHaveLength(0);
+    await sink.preload(['combat_launch']);
+    sink.syncSpeech('combat_launch', 0.1);
+    sink.syncSpeech('combat_launch', 0.2);
+    expect(context.sources).toHaveLength(1);
+    sink.setBusVolume('voice', 0.38);
+    const bus = context.sources[0].connections[0].connections[0] as FakeGainNode;
+    expect(bus.gain.value).toBe(0.38);
+    sink.syncSpeech(null, 0);
+    expect(context.sources[0].stops).toBe(1);
+    sink.syncSpeech('combat_launch', 0.3);
+    expect(context.sources[1].offset).toBe(0.3);
+    sink.syncSpeech(null, 0);
+    expect(context.sources[1].disconnected).toBe(true);
+    sink.dispose();
+  });
+
   test('stays dormant before a gesture and safely unlocks from the gesture listener', async () => {
     const context = new FakeAudioContext();
     const unlockTarget = new EventTarget();

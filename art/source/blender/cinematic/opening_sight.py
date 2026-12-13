@@ -25,11 +25,13 @@ Run with Blender 5.2 through the homebox wrapper; paths resolve from this file.
   $B -b --factory-startup --python $S -- --layout --res 50          # one still per shot
   $B -b --factory-startup --python $S -- --check                    # reach/clip/reveal report
   desk_render.sh sight_a /home/james/gwrev-render/sight $S --frames 1-66   # frames (desktop)
+  desk_render.sh sight_c1 /home/james/gwrev-render/sight/final $S --cycles-final --frames 1-66   # Cycles final
   $B -b --factory-startup --python $S -- --encode                   # sound bed + MP4s
-  python3 $S --sheets                                               # contact sheet
+  python3 $S --sheets                                               # contact and cut sheets
 
 Options: --out DIR (default /home/james/gwrev-render/sight; frames go to OUT/frames), --res PCT,
---samples N, --stills 12,300, --mech PATH|none, --proxy-pilot, --save-blend.
+--samples N, --stills 12,300, --mech PATH|none, --proxy-pilot, --save-blend, --cycles-final
+(render --frames/--stills in Cycles at 1920x1080), --rim GAIN, --lift GAIN, --reveal SIDE:YAW.
 """
 
 from __future__ import annotations
@@ -77,19 +79,19 @@ def hb(k: float) -> int:
 
 SHOTS = [
     ("station", 0, 3, "Extreme wide exterior, high and behind", "Slow push toward the deck",
-     "The station hangs over the Well; the observation deck's window glows on its far side.", "The mech is not in this shot."),
+     "The alien station, a dark faceted spindle with crest blades, folded mantis limbs and a long spire, hangs before the Well.", "The mech is not in this shot."),
     ("tie", 3, 5, "Close-up, behind her head, 55 mm", "Creep in",
      "Her hands knot the blindfold at the back of her head; the tails swing as she pulls it tight.", "Beyond the glass, only stars."),
     ("glow", 5, 7, "Extreme close-up, her face, 85 mm", "Slow push in",
      "The cloth over her eyes; the violet glow burns through it.", "Her face lit by her own glow."),
     ("reveal", 7, 10, "Over her right shoulder, through the glass, 35 mm", "Slow push; rack focus from her to the mech",
-     "She begins wave hands like clouds. Out in space the Void Seer's eye opens and its seams light: it moves with her, in mirror.", "The mech is a dark shape until its eye opens."),
+     "She sinks into a deep snake coil; her left hand's snake strike whips out on the beat (166) as she lunges, she freezes, snaps back into the mantis guard (186), drops and rakes down (197). Out in space the Seer's eye opens and it moves with her, in mirror.", "The mech is a dark shape until its eye opens."),
     ("palm", 10, 12, "Medium close, three-quarter off her right front, 40 mm", "Locked off, slight drift",
-     "She draws her hands in and pushes, palms out past the lens, seen three-quarter.", "Match cut out of this shot."),
+     "A wind-up and a whip spin, slamming down low (227); a freeze; then a long lunge and the claw strike lands on the bar (247).", "Match cut out of this shot."),
     ("claw", 12, 14, "The same three-quarter framing on the mech, scaled 12x", "Locked off, slight drift",
-     "The mech's palms finish the same push, the same three-quarter angle, the Well behind it.", "Match cut: same size and screen place."),
+     "Strike-to-claw cut: the mech's claw strike lands four frames after hers, the same three-quarter angle; it snaps back into the snake coil (272).", "Match cut: same size and screen place."),
     ("final", 14, 16, "Wide over her shoulder, through the glass, 32 mm", "Slow push",
-     "Golden rooster: she rises onto one leg; her reflection in the glass lies over the mech, which mirrors her; its eye flares.", "Reflection read; end on the flare."),
+     "She rises onto one leg, mantis hooks high; on the flare (310) she drops into a lunge as both hooks strike. Her reflection in the glass lies over the mech, which mirrors her.", "Reflection read; end on the flare."),
 ]
 
 
@@ -100,7 +102,8 @@ def shot_ranges() -> List[Tuple[str, int, int]]:
 def parse_args(argv: Sequence[str]) -> Dict[str, object]:
     args = list(argv[argv.index("--") + 1:]) if "--" in argv else list(argv[1:])
     o: Dict[str, object] = {"out": DEFAULT_OUT, "layout": False, "frames": None, "check": False, "encode": False, "sheets": False,
-                            "res": None, "samples": None, "stills": None, "mech": None, "proxy_pilot": False, "save_blend": False, "flat": False}
+                            "res": None, "samples": None, "stills": None, "mech": None, "proxy_pilot": False, "save_blend": False, "flat": False, "cycles_final": False,
+                            "rim": 1.0, "lift": 1.0}
     i = 0
     while i < len(args):
         a = args[i]
@@ -111,6 +114,13 @@ def parse_args(argv: Sequence[str]) -> Dict[str, object]:
             i += 1
             lo, _, hi = args[i].partition("-")
             o["frames"] = (int(lo), int(hi or lo))
+        elif a == "--preview":       # A-B or f,f,f: witness cameras on her and the mech, plus the cut, quick quality
+            i += 1
+            if "," in args[i]:
+                o["preview"] = [int(x) for x in args[i].split(",") if x]
+            else:
+                lo, _, hi = args[i].partition("-")
+                o["preview"] = list(range(int(lo), int(hi or lo) + 1))
         elif a == "--stills":
             i += 1
             o["stills"] = [int(x) for x in args[i].split(",") if x]
@@ -120,11 +130,23 @@ def parse_args(argv: Sequence[str]) -> Dict[str, object]:
         elif a == "--view":          # diagnostic still: frame:x,y,z:ax,ay,az:lens (repeatable)
             i += 1
             o.setdefault("views", []).append(args[i])
-        elif a in ("--layout", "--check", "--encode", "--sheets", "--save-blend", "--proxy-pilot", "--flat"):
+        elif a in ("--layout", "--check", "--encode", "--sheets", "--save-blend", "--proxy-pilot", "--flat", "--cycles-final"):
             o[a[2:].replace("-", "_")] = True
         elif a in ("--res", "--samples"):
             i += 1
             o[a[2:]] = int(args[i])
+        elif a == "--rim":           # scale her rim kickers (1.0 = as set in RIM_SHOTS / RIM_W)
+            i += 1
+            o["rim"] = float(args[i])
+        elif a == "--lift":          # scale pass 5's extra light on her (LIFT_RIM, TOP_SHOTS, BOUNCE_SHOTS, SEAM_SHOTS); 0 = pass 4
+            i += 1
+            o["lift"] = float(args[i])
+        elif a == "--reveal":        # try another reveal camera: SIDE:YAW[:D0:D1] (e.g. -1:19 is passes 1-3)
+            i += 1
+            v = [float(x) for x in args[i].split(":")]
+            globals()["REVEAL_SIDE"], globals()["REVEAL_YAW"] = v[0], v[1]
+            if len(v) > 3:
+                globals()["REVEAL_DIST"] = (v[2], v[3])
         else:
             raise SystemExit(f"Unknown argument {a!r}")
         i += 1
@@ -482,11 +504,12 @@ GLASS_METHOD = "BLENDED"
 def build_deck(coll) -> Dict[str, object]:
     """The observation deck: a five-pane bay of floor-to-ceiling glass ahead of her, a calm grey
     room behind, cool strip light along the glass foot and in the ceiling cove."""
-    m_floor = hull_material("SIGHT_floor", "#2a2e35", rough=0.32, scale=1.2, seam=0.25)
-    m_wall = hull_material("SIGHT_wall", "#30363e", rough=0.55, scale=1.0, seam=0.45)
-    m_ceil = hull_material("SIGHT_ceiling", "#2c3138", rough=0.6, scale=1.0, seam=0.4)
-    m_frame = hull_material("SIGHT_frame", "#1b1e23", rough=0.35, scale=3.0, seam=0.6)
-    m_hull = hull_material("SIGHT_deck_hull", "#b9bdc2", rough=0.5, scale=0.5)
+    # an alien observation chamber: lacquered dark carapace, faint violet seams in the plates
+    m_floor = alien_hull_material("SIGHT_floor", base="#15181c", seam_scale=0.5, seam_width=0.004, seam_strength=0.35, lit_share=0.08)
+    m_wall = alien_hull_material("SIGHT_wall", base="#1d2126", seam_scale=0.45, seam_width=0.004, seam_strength=0.25, lit_share=0.06)
+    m_ceil = alien_hull_material("SIGHT_ceiling", base="#191c21", seam_scale=0.45, seam_width=0.004, seam_strength=0.2, lit_share=0.06)
+    m_frame = alien_hull_material("SIGHT_frame", base="#0d0f12", seam_scale=2.0, seam_width=0.004, seam_strength=0.0, lit_share=0.0)
+    m_hull = alien_hull_material("SIGHT_deck_hull")
     m_strip = emission_material("SIGHT_strip", (0.62, 0.8, 1.0, 1), 7.0)
     m_strip_dim = emission_material("SIGHT_strip_dim", (0.55, 0.72, 1.0, 1), 1.2)
     glass = glass_material()
@@ -502,13 +525,38 @@ def build_deck(coll) -> Dict[str, object]:
     for sx in (-1, 1):
         box(f"SIGHT_wall_side{'L' if sx < 0 else 'R'}", (sx * 3.30, (BACK_Y + 0.6) / 2, CEIL / 2), (0.3, 0.6 - BACK_Y, CEIL + 0.9), m_wall, coll)
     # a recessed doorway in the back wall, lit from inside
-    box("SIGHT_door_frame", (0.0, BACK_Y + 0.02, 1.15), (1.5, 0.08, 2.35), m_frame, coll)
-    box("SIGHT_door_glow", (0.0, BACK_Y + 0.07, 1.1), (1.2, 0.02, 2.15), m_strip_dim, coll)
-    # wall ribs, so the room reads in the reverse angles
-    for i, y in enumerate((-2.6, -1.6, -0.6, 0.35)):
+    # the way out: a tall pointed lens in the back wall, dim (the coated pane reflects it)
+    m_door = emission_material("SIGHT_door_glow", (0.62, 0.55, 1.0, 1), 0.025)
+    for name, (sxy, sz), mat, dy in (("SIGHT_door_glow", (0.6, 1.3), m_door, 0.02),):
+        bm = bmesh.new()
+        bmesh.ops.create_uvsphere(bm, u_segments=4, v_segments=12, radius=1.0)
+        bmesh.ops.scale(bm, vec=(sxy, 0.04, sz), verts=bm.verts)
+        door = bm_object(name, bm, mat, coll, smooth_shade=False)
+        door.location = (0.0, BACK_Y + dy, 1.3)
+    # carapace ribs: they rise from the floor at the walls, sweep over the ceiling and converge
+    # above the glass like the veins of a wing, so the room reads in the reverse angles
+    m_rib = alien_hull_material("SIGHT_rib", base="#0f1215", seam_scale=3.0, seam_width=0.01, seam_strength=1.2, lit_share=0.5)
+    focus = Vector((0.0, GLASS_Y - 0.55, CEIL - 0.06))
+    for i, y0 in enumerate((-3.25, -2.35, -1.45, -0.55)):
         for sx in (-1, 1):
-            box(f"SIGHT_rib{i}{sx}", (sx * 3.12, y, CEIL / 2), (0.08, 0.14, CEIL), m_frame, coll)
-        box(f"SIGHT_ceilrib{i}", (0.0, y, CEIL - 0.05), (6.2, 0.14, 0.1), m_frame, coll)
+            pts = [Vector((sx * 3.13, y0, -0.02)), Vector((sx * 3.13, y0 + 0.25, 1.4)), Vector((sx * 3.0, y0 + 0.6, 2.5)),
+                   Vector((sx * 2.35, y0 + 1.05, CEIL - 0.07))]
+            pts += [pts[-1].lerp(focus, t) + Vector((0, 0, -0.02 * math.sin(math.pi * t))) for t in (0.35, 0.7, 0.97)]
+            cu = bpy.data.curves.new(f"SIGHT_rib{i}{sx}", "CURVE")
+            cu.dimensions = "3D"
+            cu.bevel_depth = 0.055 - 0.008 * i
+            cu.bevel_resolution = 0
+            sp = cu.splines.new("POLY")
+            sp.points.add(len(pts) - 1)
+            for k, p in enumerate(pts):
+                sp.points[k].co = (p.x, p.y, p.z, 1.0)
+                sp.points[k].radius = 1.4 - 0.9 * k / (len(pts) - 1)
+            ob = bpy.data.objects.new(f"SIGHT_rib{i}{sx}", cu)
+            ob.data.materials.append(m_rib)
+            coll.objects.link(ob)
+    # a keel down the middle of the ceiling to the glass
+    keel = box("SIGHT_keel", ((0.0, (BACK_Y + GLASS_Y - 0.6) / 2, CEIL - 0.02)), (0.16, GLASS_Y - 0.6 - BACK_Y, 0.16), m_rib, coll)
+    keel.rotation_euler = (0.0, math.radians(45.0), 0.0)
     # panes, mullions, the soffit and the strip light at the glass foot
     panes = []
     for k, ang in enumerate(PANE_ANGLES):
@@ -528,7 +576,12 @@ def build_deck(coll) -> Dict[str, object]:
         box(f"SIGHT_lintel{k}", (c.x + n.x * 0.12, c.y + n.y * 0.12, CEIL + 0.2), (w + 0.25, 0.3, 0.55), m_hull, coll, rot_z=a)
         box(f"SIGHT_slab{k}", (c.x + n.x * 0.12, c.y + n.y * 0.12, -0.25), (w + 0.25, 0.3, 0.45), m_hull, coll, rot_z=a)
     for k, (x, y) in enumerate(corners):
-        box(f"SIGHT_mullion{k}", (x, y, CEIL / 2), (0.13, 0.13, CEIL + 0.3), m_frame, coll, rot_z=math.radians(-90 + 36 * k))
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=3, radius1=0.16, radius2=0.06, depth=CEIL + 0.3)
+        inward = math.atan2(PILOT_AT.y - y, PILOT_AT.x - x)
+        bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(inward, 3, "Z"))
+        ob = bm_object(f"SIGHT_mullion{k}", bm, m_frame, coll, smooth_shade=False)
+        ob.location = (x, y, CEIL / 2)
     # the outer deck hull (exterior only), a roof dome and an underside
     prism("SIGHT_roof", [(x * 1.04, (y - 0.6) * 1.04 + 0.6) for x, y in plan_ccw], CEIL + 0.4, CEIL + 0.75, m_hull, coll)
     # the planar reflection probe on the centre pane (EEVEE): her reflection in the glass
@@ -548,61 +601,162 @@ def build_deck(coll) -> Dict[str, object]:
     return {"panes": panes, "probe": probe}
 
 
-def build_station(coll) -> None:
-    """The station behind the deck: a long hub, modules, trusses, solar wings and running lights.
-    Seen only in the establishing shot, so it is blocked out, not detailed."""
-    rng = random.Random(17)
-    m_hull = hull_material("SIGHT_hull", "#c3c6ca", rough=0.5, scale=0.25)
-    m_dark = hull_material("SIGHT_hull_dark", "#3a3e45", rough=0.4, scale=0.4)
-    m_panel = new_material("SIGHT_solar")
-    mat, nb, out = m_panel
+class Kit:
+    """Many small parts merged into one mesh per material (the station has thousands)."""
+
+    def __init__(self):
+        self.bms: Dict[str, object] = {}
+        self.mats: Dict[str, object] = {}
+
+    def bm(self, key: str):
+        if key not in self.bms:
+            self.bms[key] = bmesh.new()
+        return self.bms[key]
+
+    def box(self, key: str, centre, size, basis: Optional[Matrix] = None) -> None:
+        m = Matrix.Translation(Vector(centre)) @ (basis.to_4x4() if basis is not None else Matrix.Identity(4)) @ Matrix.Diagonal((*size, 1.0))
+        bmesh.ops.create_cube(self.bm(key), size=1.0, matrix=m)
+
+    def cyl(self, key: str, centre, radius: float, depth: float, axis, segs: int = 32, r2: Optional[float] = None) -> None:
+        z = Vector(axis).normalized()
+        rot = z.to_track_quat("Z", "X" if abs(z.y) > 0.9 else "Y").to_matrix().to_4x4()
+        m = Matrix.Translation(Vector(centre)) @ rot
+        bmesh.ops.create_cone(self.bm(key), cap_ends=True, segments=segs, radius1=radius, radius2=radius if r2 is None else r2, depth=depth, matrix=m)
+
+    def finish(self, coll, prefix: str) -> List[object]:
+        out = []
+        for key, bm in self.bms.items():
+            me = bpy.data.meshes.new(f"{prefix}_{key}")
+            bm.to_mesh(me)
+            bm.free()
+            for p in me.polygons:
+                p.use_smooth = False
+            me.materials.append(self.mats[key])
+            ob = bpy.data.objects.new(f"{prefix}_{key}", me)
+            coll.objects.link(ob)
+            out.append(ob)
+        return out
+
+
+def surface_basis(u: Vector, n: Vector) -> Matrix:
+    """Box axes: local X along u (the hull's axis), local Y along n (out of the hull)."""
+    u, n = u.normalized(), n.normalized()
+    t = u.cross(n).normalized()
+    return Matrix((u, n, t)).transposed()
+
+
+def alien_hull_material(name: str, base: str = "#1c2126", seam_scale: float = 0.035, seam_width: float = 0.006,
+                        seam_strength: float = 4.0, lit_share: float = 0.14, sheen: str = "#34443d"):
+    """Dark lacquered carapace: near-black, a faint green-violet sheen at grazing angles, hard
+    clear coat; violet seam lines along irregular plate edges (a Voronoi), only some of them lit."""
+    mat, nb, out = new_material(name)
     co = nb.coords("Object")
-    brick = nb.node("ShaderNodeTexBrick")
-    nb.link(co, brick.inputs["Vector"])
-    brick.inputs["Scale"].default_value = 0.9
-    brick.inputs["Mortar Size"].default_value = 0.04
-    brick.inputs["Color1"].default_value = srgb("#101a2e")
-    brick.inputs["Color2"].default_value = srgb("#0c1526")
-    brick.inputs["Mortar"].default_value = srgb("#6d7686")
-    b = nb.principled(Base_Color=brick.outputs["Color"], Metallic=0.6, Roughness=0.22)
-    nb.link(b.outputs[0], out.inputs["Surface"])
-    m_solar = mat
-    m_nav_w = emission_material("SIGHT_nav_white", (1.0, 1.0, 1.0, 1), 40.0)
-    m_nav_r = emission_material("SIGHT_nav_red", (1.0, 0.05, 0.03, 1), 30.0)
-    m_win = emission_material("SIGHT_hull_windows", (0.65, 0.8, 1.0, 1), 4.0)
-    cylinder("SIGHT_hub", (0.0, HUB_Y, HUB_Z), HUB_R, 120.0, m_hull, coll, axis="X", segs=64)
+    vor = nb.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE")
+    nb.link(nb.vmath("MULTIPLY", co, (1.0, 1.0, 1.6)), vor.inputs["Vector"])
+    vor.inputs["Scale"].default_value = seam_scale
+    edge = nb.maprange(vor.outputs["Distance"], 0.0, seam_width, 1.0, 0.0)
+    gate = nb.maprange(nb.noise(co, seam_scale * 1.7, 1.0), 0.5 - lit_share * 0.25, 0.5 - lit_share * 0.25 + 0.04, 0.0, 1.0)
+    lw = nb.node("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.4
+    col = nb.mix(lw.outputs["Facing"], srgb(base), srgb(sheen))
+    b = nb.principled(Base_Color=col, Metallic=0.6, Roughness=0.32, Coat_Weight=1.0, Coat_Roughness=0.05)
+    nb.link(nb.bump(edge, 0.6, 0.05), b.inputs["Normal"])
+    em = nb.node("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (0.56, 0.26, 1.0, 1)
+    nb.put(em.inputs["Strength"], nb.math("MULTIPLY", nb.math("MULTIPLY", edge, gate), seam_strength))
+    add = nb.node("ShaderNodeAddShader")
+    nb.link(b.outputs[0], add.inputs[0])
+    nb.link(em.outputs[0], add.inputs[1])
+    nb.link(add.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def build_station(coll) -> List[object]:
+    """The station behind the deck, seen only in the establishing shot (from behind and above,
+    the Well beyond). Not a human station: a long faceted spindle of dark carapace, built by
+    whoever lives beside the Well. Swept crest blades on its back, two pairs of jointed
+    mantis limbs folded beneath it, one long spire reaching out past it, violet seam light
+    along its plates and four great glowing apertures instead of windows. It belongs with the
+    Seer: insectile, elegant, dangerous. Returns its objects, so they can drop out of the
+    render after the shot."""
+    kit = Kit()
+    V = Vector
+    X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))
+    kit.mats["hull"] = alien_hull_material("SIGHT_carapace")
+    kit.mats["blade"] = alien_hull_material("SIGHT_carapace_blade", base="#121519", seam_scale=0.06, seam_width=0.005, seam_strength=5.0, lit_share=0.22)
+    kit.mats["aperture"] = emission_material("SIGHT_aperture", (0.86, 0.74, 1.0, 1), 9.0)
+    kit.mats["tip"] = emission_material("SIGHT_spire_tip", (0.7, 0.45, 1.0, 1), 30.0)
+    c = V((0.0, HUB_Y, HUB_Z))
+
+    def shard(key, base: Vector, d: Vector, length: float, r0: float, r1: float, segs: int = 6, flat: float = 1.0, roll: float = 0.0):
+        """A faceted tapering spike from `base` along `d`; `flat` squashes it across."""
+        d = d.normalized()
+        rot = d.to_track_quat("Z", "X" if abs(d.y) > 0.9 else "Y").to_matrix().to_4x4() @ Matrix.Rotation(roll, 4, "Z")
+        m = Matrix.Translation(base + d * (length / 2)) @ rot @ Matrix.Diagonal((1.0, flat, 1.0, 1.0))
+        bmesh.ops.create_cone(kit.bm(key), cap_ends=True, segments=segs, radius1=r0, radius2=r1, depth=length, matrix=m)
+
+    def blade(key, origin: Vector, U: Vector, Vv: Vector, pts, t: float) -> None:
+        """A thin flat blade: outline `pts` (u, v) in the plane origin + u*U + v*Vv, thickness t."""
+        bm = kit.bm(key)
+        N = U.cross(Vv).normalized()
+        front = [bm.verts.new(origin + U * u + Vv * v + N * (t / 2)) for u, v in pts]
+        back = [bm.verts.new(origin + U * u + Vv * v - N * (t / 2)) for u, v in pts]
+        bm.faces.new(front)
+        bm.faces.new(list(reversed(back)))
+        n = len(pts)
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((front[j], front[i], back[i], back[j]))
+
+    # 1. The spindle: two long hexagonal tapers meeting at the middle, flattened, with a keel
     for sx in (-1, 1):
-        cylinder(f"SIGHT_hub_cap{sx}", (sx * 61.0, HUB_Y, HUB_Z), HUB_R * 0.8, 2.0, m_dark, coll, axis="X")
-        cylinder(f"SIGHT_truss{sx}", (sx * 92.0, HUB_Y, HUB_Z), 1.2, 60.0, m_dark, coll, axis="X", segs=8, smooth_shade=False)
-        for j in range(3):
-            x = sx * (75.0 + j * 16.0)
-            box(f"SIGHT_solar{sx}{j}", (x, HUB_Y, HUB_Z + 22.0), (14.0, 0.3, 38.0), m_solar, coll)
-            box(f"SIGHT_solarb{sx}{j}", (x, HUB_Y, HUB_Z - 22.0), (14.0, 0.3, 38.0), m_solar, coll)
-        sphere(f"SIGHT_nav{sx}", (sx * 122.0, HUB_Y, HUB_Z), 0.6, m_nav_r if sx < 0 else m_nav_w, coll)
-    # ring modules around the hub
-    for i, x in enumerate((-48.0, -30.0, 22.0, 40.0)):
-        cylinder(f"SIGHT_ring{i}", (x, HUB_Y, HUB_Z), HUB_R + 1.6, 4.5, m_hull, coll, axis="X", segs=64)
-    # greebles on the hub's top and +Y faces; lit windows in rows
-    for i in range(160):
-        a = rng.uniform(-0.2, 1.9)       # radians round the hub, from +Y up over the top
-        x = rng.uniform(-58.0, 58.0)
-        if abs(x) < 9.0 and a < 0.7:
-            continue
-        r = HUB_R + 0.2
-        p = Vector((x, HUB_Y + r * math.cos(a), HUB_Z + r * math.sin(a)))
-        s = (rng.uniform(1.0, 6.0), rng.uniform(0.6, 2.5), rng.uniform(0.4, 1.6))
-        ob = box(f"SIGHT_greeble{i}", p, s, m_dark if rng.random() < 0.5 else m_hull, coll)
-        ob.rotation_euler = (a - math.pi / 2, 0.0, 0.0)
-    for i in range(40):
-        x = -54.0 + i * 2.7
-        if abs(x) < 8.0:
-            continue
-        a = 0.35
-        p = Vector((x, HUB_Y + (HUB_R + 0.05) * math.cos(a), HUB_Z + (HUB_R + 0.05) * math.sin(a)))
-        ob = box(f"SIGHT_hullwin{i}", p, (1.4, 0.1, 0.5), m_win, coll)
-        ob.rotation_euler = (a - math.pi / 2, 0.0, 0.0)
-    # the deck's neck into the hub
-    box("SIGHT_deck_neck", (0.0, -4.6, 1.6), (8.0, 3.0, 5.6), m_hull, coll)
+        shard("hull", c, X * sx, 82.0, 14.0, 1.2, segs=6, flat=0.72, roll=math.radians(30))
+        shard("blade", c + V((sx * 6.0, 0.0, 8.2)), X * sx, 70.0, 2.2, 0.1, segs=4, flat=0.5)          # dorsal keel
+        shard("blade", c + V((sx * 6.0, 0.0, -8.2)), X * sx, 60.0, 1.8, 0.1, segs=4, flat=0.5)         # ventral keel
+    # an armoured collar round the waist
+    shard("blade", c - X * 5.0, X, 10.0, 15.2, 15.2, segs=6, flat=0.74, roll=math.radians(30))
+    # 2. Swept crest blades on its back, raked hard toward -X (like the Seer's crest)
+    for k, (x, h, lean) in enumerate(((-22.0, 34.0, 26.0), (-4.0, 46.0, 30.0), (16.0, 30.0, 24.0))):
+        base = c + V((x, 0.0, 8.5))
+        pts = [(0.0, 0.0), (18.0, 0.0), (6.0, h * 0.35), (-lean, h), (-lean - 2.0, h * 0.92), (-4.0, h * 0.3)]
+        blade("blade", base, X, Z, pts, 0.7)
+    # 3. Two pairs of jointed mantis limbs folded under it: out and down, then a long hooked blade
+    for x in (-30.0, 24.0):
+        for sy in (-1, 1):
+            hip = c + V((x, sy * 9.0, -3.0))
+            knee = hip + V((x * 0.12, sy * 22.0, 14.0))
+            claw = knee + V((x * 0.3, sy * 8.0, -52.0))
+            shard("hull", hip, knee - hip, (knee - hip).length, 3.0, 1.8, segs=5, flat=0.7)
+            shard("blade", knee, claw - knee, (claw - knee).length, 2.2, 0.05, segs=4, flat=0.35)
+            shard("blade", knee, V((0.0, sy * 0.2, 1.0)), 9.0, 1.6, 0.05, segs=4, flat=0.4)                   # a spur at the joint
+    # 4. The spire: one long needle out past the station, toward the upper left; its tip burns
+    sp_base = c + V((-12.0, 2.0, 9.0))
+    sp_dir = V((-0.42, 0.18, 1.0)).normalized()
+    sp_len = 240.0
+    shard("hull", sp_base, sp_dir, sp_len, 4.6, 0.25, segs=6, flat=1.0)
+    for k, t in enumerate((0.18, 0.36, 0.55)):
+        shard("blade", sp_base + sp_dir * (sp_len * t), sp_dir, 3.0, 4.6 * (1 - t) + 1.6, 4.6 * (1 - t) + 0.6, segs=6)
+        # thin vanes flaring off the spire, two per collar
+        for sgn in (-1, 1):
+            side = sp_dir.cross(Y).normalized() * sgn
+            blade("blade", sp_base + sp_dir * (sp_len * t), sp_dir, side, [(0, 0), (14 - 3 * k, 0), (-6, 12 - 3 * k)], 0.5)
+    shard("tip", sp_base + sp_dir * (sp_len - 3.0), sp_dir, 5.0, 0.9, 0.02, segs=6)
+    shard("hull", c + V((14.0, -1.0, -9.0)), V((0.25, -0.1, -1.0)), 70.0, 3.0, 0.2, segs=6)               # a shorter ventral spike
+    # 5. Four great apertures along the flank it shows the camera: long violet-white lenses
+    for x, sc_ in ((-46.0, 0.75), (-20.0, 1.0), (8.0, 1.0), (34.0, 0.8)):
+        r_here = 14.0 * (1 - abs(x) / 82.0) + 1.2 * abs(x) / 82.0
+        p = c + V((x, -r_here * 0.62, r_here * 0.35))
+        bm = kit.bm("aperture")
+        m = Matrix.Translation(p) @ Matrix.Rotation(math.radians(-30), 4, "X") @ Matrix.Diagonal((10.0 * sc_, 0.8, 1.7 * sc_, 1.0))
+        bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=10, radius=1.0, matrix=m)
+    objs = kit.finish(coll, "SIGHT_station")
+    for o in objs:
+        if o.name.endswith(("_hull", "_blade")):
+            for poly in o.data.polygons:
+                poly.use_smooth = False
+    # the deck's neck into the hull, in carapace
+    objs.append(box("SIGHT_deck_neck", (0.0, -4.6, 1.6), (8.0, 3.0, 5.6), kit.mats["hull"], coll))
+    return objs
 
 
 def build_space(coll, total: int):
@@ -861,26 +1015,33 @@ class Body:
         self.height = bl["head"].tail_local.z
         self.s = (bl["head"].tail_local.z - bl["hips"].head_local.z) / 0.8
         self.hc = Vector((0.0, self.eye_y + 0.085 * self.s, self.eye_z))
+        # the tie's hands follow the knot (TIE_KEYS were keyed round TIE_KEYS_KNOT)
+        self.knot_shift = tie_knot_rest(rig, self) - (self.hc + Vector(TIE_KEYS_KNOT) * self.s)
         print("BODY", {"sh": tuple(round(v, 3) for v in self.sh["L"]), "arm": round(self.arm, 3), "eye_z": round(self.eye_z, 3),
                        "eye_y": round(self.eye_y, 3), "hips": tuple(round(v, 3) for v in self.hips), "chest": tuple(round(v, 3) for v in self.chest),
                        "ankle": tuple(round(v, 3) for v in self.ankle["L"]), "height": round(self.height, 3), "s": round(self.s, 3)})
 
 
-# The performance, in frames (screen time = story time: the cuts skip nothing, so the match cuts
-# are honest). Cloud hands run theta from -pi/2 to 3pi/2.
-F_CLOUD0, F_CLOUD1 = 146, 214
+# The performance, in frames (screen time = story time: the cuts skip nothing, so the match cut
+# is honest). Up to frame 140 she ties the blindfold and stands; from 145 she fights the air in
+# mantis and snake: slow coils, whip-fast strikes that land on the beat, freezes, a spin.
 F_GLOW0, F_GLOW1 = 111, 128
 F_EYE0 = 150                      # the mech's eye opens
 F_FLARE = hb(15)                  # its eye flares, half-bar 15
 LAG = 4                           # the mech's lag behind her, frames
+F_KF = 140                        # the kung fu tables take over from here
 
-
-def theta(f: float) -> float:
-    u = (f - F_CLOUD0) / (F_CLOUD1 - F_CLOUD0)
-    u = max(0.0, min(1.0, u))
-    # ease in and out of the cycle, steady in the middle
-    w = u - 0.06 * math.sin(2 * math.pi * u)
-    return -math.pi / 2 + 2 * math.pi * w
+# The beats the snaps land on (hb(k) = half-bar k; beats fall every ~10.3 frames)
+F_SNAKE = hb(8)                   # 166: the snake strike
+F_MANTIS = hb(9)                  # 186: snap into the mantis guard
+F_RAKE = 197                      # the hooks rake down (a beat)
+F_WIND = 206                      # pass 3: the spin's wind-up starts (torso winds to her left)
+F_SPIN0, F_SPIN1 = 217, hb(11)    # the spin turns 217-226 (whip) and slams down low on 227
+F_SPIN_END = F_SPIN1 - 1          # the turn is complete a frame before the landing
+F_STRIKE = hb(12) - 1             # 247: the claw strike lands; the match cut is on 248
+F_COIL = hb(13)                   # 268: snap back into the snake coil
+F_RISE = 303                      # up onto one leg, mantis hooks high
+# F_FLARE (309): both hooks strike (she drops off the one leg into a lunge) as the mech's eye flares
 
 
 # The knot, per hand: frame -> (x * s, y * s behind her head centre, z metres from her eye line),
@@ -895,26 +1056,106 @@ TIE_KEYS = {
 }
 F_KNOT0, F_KNOT1, F_RELEASE = 64, 94, 100        # the knot forms, is tight, her hands let go
 
+# The tie, and the hand-over from the scene's tie to the pilot's own knot and tails (pass 4).
+# The scene's two cloth ends and knot (build_tie) play the tie itself; from TIE_HANDOVER the
+# pilot's PILOT_seer_blindfold_knot and _tail.L/.R show instead and swing (build_tail_swing).
+# Fitted to the reworked pilot (2026-12-10, 08:10: short hair, band ~36 mm at the front and
+# ~42 mm at the back, the knot ~1.8 cm higher, at her back-left). None = measure it from the
+# pilot's own band / knot / tails at build time (robust to further pilot edits); a number
+# overrides. The build prints "TIE fit" with what each resolved to. Lengths are in units of s
+# (her head-to-hips scale, ~1.0); armature space (her left +X, back +Y, up +Z).
+TIE_HANDOVER = 108                 # glow shot (104-144, a frontal close-up): the swap is off-screen
+TIE_KNOT = None                    # the scene's knot from her head centre; None: on the pilot's own knot
+                                   # (passes 1-3: (0, 0.11, 0), centred; the pilot's sits ~6 cm to her left)
+TIE_KEYS_KNOT = (0.0, 0.11, 0.0)   # the knot TIE_KEYS were keyed round: the hands follow the knot's offset from it
+TIE_ANCHOR = None                  # where the ends leave the band, (|x|, y, z) from her head centre;
+                                   # None: on the band's outer surface, TIE_ANCHOR_DEG either side of straight back
+TIE_ANCHOR_DEG = 43.0
+TIE_WIDTH = 0.026                  # the scene's tie ribbons: 0.034 on the 54 mm band, scaled to the 42 mm one
+TIE_HEAD_R = None                  # the ribbons stay outside this sphere round her head centre; None: the
+                                   # band's outer surface at the back (the old 0.10 floated off the short hair)
+# the pilot's tails swing on a scene-side chain (the pilot file is untouched): a damped,
+# inextensible chain per tail, rooted at the knot, pulled toward a target shape that keeps the
+# head's yaw but only part of its pitch and roll (cloth hangs), so inertia does the rest:
+# they trail in the spin, fly out in the whip, and flick on the snaps.
+TAIL_BONES = 4                     # chain links per tail
+TAIL_FREQ = (2.6, 1.6)             # natural frequency, Hz, at the root and at the tip
+TAIL_DAMP = 0.3                    # damping ratio (lower swings longer)
+TAIL_RIGID = (0.7, 0.2)            # share of the head's pitch/roll each link keeps, root -> tip
+TAIL_INERTIA = 0.55                # share of the head's travel the cloth lags behind (air drag takes the rest)
+TAIL_MAX_SWING = 70.0              # degrees: no link swings further than this from its target (no flips over her head)
+TAIL_SUBSTEPS = 8
+TAIL_COLLIDE = (("head", 0.112), ("neck", 0.075), ("chest", 0.15))   # bone (mid-point), radius in s
+
 
 def pulse(f: float, c: float, w: float) -> float:
     return math.exp(-((f - c) / w) ** 2)
 
 
+def ease(u: float, kind: str) -> float:
+    u = max(0.0, min(1.0, u))
+    if kind == "in":              # accelerate into the key: a whip that stops dead
+        return u ** 3
+    if kind == "in2":             # the body's drive: leads the hand's whip, stops dead on the same key
+        return u ** 2
+    if kind == "out":
+        return 1 - (1 - u) ** 3
+    if kind == "lin":
+        return u
+    return smooth(u)
+
+
+def track(keys: Sequence[tuple], f: float):
+    """Piecewise keys (frame, value[, ease]) where the ease belongs to the segment arriving at
+    that key: "s" smoothstep (default), "in" a snap that stops dead on the key, "out", "lin".
+    Equal neighbours hold exactly (freezes)."""
+    if f <= keys[0][0]:
+        return keys[0][1]
+    for k in range(1, len(keys)):
+        f1 = keys[k][0]
+        if f <= f1:
+            f0, v0 = keys[k - 1][0], keys[k - 1][1]
+            kind = keys[k][2] if len(keys[k]) > 2 else "s"
+            u = ease((f - f0) / max(1e-6, f1 - f0), kind)
+            v1 = keys[k][1]
+            if isinstance(v0, (int, float)):
+                return v0 + (v1 - v0) * u
+            return v0.lerp(v1, u)
+    return keys[-1][1]
+
+
+def yaw(f: float) -> float:
+    """Her spin about her own vertical, radians (to her right, seen from above). Pass 3: a
+    whip, not a turn: the wind-up is in the torso (TORSO, 206-217), then the full turn takes 9
+    frames with a trapezoid speed profile (fast release over the first 30%, a flat-out
+    middle at ~50 degrees a frame, a short brake over the last 12%), done on 226, and she slams
+    down on 227. Pass 6: the whole body turns about the ball of her left foot (Performer.key),
+    her right leg tucked in off the floor, and the right foot stamps out into the slam."""
+    if f <= F_SPIN0:
+        return 0.0
+    if f >= F_SPIN_END:
+        return -2 * math.pi
+    u = (f - F_SPIN0) / (F_SPIN_END - F_SPIN0)
+    a, b = 0.30, 0.12                       # accelerate, brake (fractions of the time)
+    vmax = 1.0 / (1.0 - 0.5 * a - 0.5 * b)  # unit distance
+    if u < a:
+        p = 0.5 * vmax * u * u / a
+    elif u < 1.0 - b:
+        p = 0.5 * vmax * a + vmax * (u - a)
+    else:
+        r = 1.0 - u
+        p = 1.0 - 0.5 * vmax * r * r / b
+    return -2 * math.pi * p
+
+
 def choreography(b: Body):
-    """Key tables (frame, value) for both wrists, the knee poles, the right ankle, the root offset;
-    plus functions for the spine, head and hands. Armature space, metres."""
+    """Key tables for both wrists, the elbow and knee poles, both ankles, the root offset; tie
+    (to F_KF, Catmull-Rom) and kung fu (from F_KF, `track`, with snaps). Armature space: she faces
+    -Y, her left is +X, metres."""
     V = Vector
     s = b.s
     hc, ez, ey = b.hc, b.eye_z, b.eye_y
     hz, cz_ = b.hips.z, b.chest.z
-    cz = 0.5 * (cz_ + hz) + 0.10 * s
-    Rx, Rz = 0.23 * s, 0.20 * s
-
-    def cloud(side: str, f: float) -> Vector:
-        th = theta(f)
-        off = -0.08 * s if side == "R" else 0.08 * s
-        sgn = 1.0 if side == "R" else -1.0
-        return V((off + Rx * math.cos(th), -(0.28 * s + sgn * 0.05 * s * math.sin(th)), cz + sgn * Rz * math.sin(th)))
 
     hands: Dict[str, List[Tuple[float, Vector]]] = {}
     for side, sx in (("L", 1.0), ("R", -1.0)):
@@ -926,88 +1167,222 @@ def choreography(b: Body):
         # The knot (TIE_KEYS): the ends meet behind her head, cross (her left hand over the top),
         # tuck through, come back out to their own sides, then two pulls cinch it, the second hard.
         for f, (x, y, z) in TIE_KEYS[side]:
-            k.append((f, V((x * s, hc.y + y * s, ez + z))))
+            # at the knot the hands follow it; they leave and come down at their own sides
+            w = ramp(f, 50, 58) * (1.0 - ramp(f, 96, 104))
+            k.append((f, V((x * s, hc.y + y * s, ez + z)) + b.knot_shift * w))
         k.append((120, V((sx * 0.22 * s, -0.02 * s, hz - 0.03))))                 # down at her sides
-        k.append((136, V((sx * 0.17 * s, -0.16 * s, hz + 0.02))))
-        for f in range(F_CLOUD0, F_CLOUD1 + 1, 4):
-            k.append((f, cloud(side, f)))
-        k.append((228, V((sx * 0.13 * s, -0.21 * s, cz_ - 0.06))))                # drawn in to the chest
-        k.append((236, V((sx * 0.14 * s, -0.29 * s, cz_ - 0.07))))
-        k.append((248, V((sx * 0.155 * s, -0.42 * s, cz_ - 0.06))))               # the push
-        k.append((264, V((sx * 0.16 * s, -0.44 * s, cz_ - 0.07))))
-        k.append((280, V((sx * 0.19 * s, -0.20 * s, hz + 0.02))))                 # release, float down
-        if side == "R":
-            k.append((292, V((-0.15 * s, -0.24 * s, cz_ + 0.16))))
-            k.append((305, V((-0.15 * s, -0.25 * s, ez - 0.01))))                 # rooster: hand rises with the knee
-            k.append((329, V((-0.15 * s, -0.255 * s, ez + 0.005))))
-        else:
-            k.append((294, V((0.20 * s, -0.10 * s, hz - 0.02))))                  # the other presses down
-            k.append((329, V((0.205 * s, -0.10 * s, hz - 0.03))))
+        k.append((136, V((sx * 0.20 * s, -0.06 * s, hz - 0.02))))
+        k.append((150, V((sx * 0.20 * s, -0.06 * s, hz - 0.02))))
         hands[side] = k
 
+    # Kung fu (pass 3: bigger, longer, lower). Hands are BODY-RELATIVE: (x, y) in units of s from
+    # her root, z in metres on her standing body (shoulder 1.37, chest 1.14, eyes 1.59, hips
+    # 0.92); the root offset is added when keyed, so the hands travel with the body and a lunge
+    # carries the strike. Targets past arm's length are clamped to a straight arm (0.985 reach)
+    # from wherever the twisted, leaning shoulder is, so the strikes are keyed long on purpose.
+    # R is her right (-X); forward is -Y.
+    def H(x, y, z):
+        return V((x * s, y * s, z))
+
+    kf = {
+        "R": [(136, H(-0.20, -0.06, 0.94)), (148, H(-0.20, -0.06, 0.94)),
+              (156, H(-0.14, -0.20, 1.14)),
+              (162, H(-0.06, -0.36, 1.34)),                            # coiled: the guard hand forward at her chin
+              (F_SNAKE, H(-0.25, 0.10, 1.02), "in"),                   # pulls back to the hip as the left strikes
+              (176, H(-0.25, 0.09, 1.02)),
+              (182, H(-0.16, -0.30, 1.08)),                            # gathers low (anticipation)
+              (F_MANTIS, H(-0.10, -0.42, 1.76), "in"),                 # MANTIS: hook high over her head line
+              (193, H(-0.09, -0.38, 1.82)),                            # cocks a touch higher
+              (F_RAKE, H(-0.10, -0.86, 0.84), "in"),                   # RAKE: down and forward to hip height
+              (F_WIND, H(-0.10, -0.83, 0.86)),
+              (212, H(-0.16, -0.22, 1.18)),
+              (F_SPIN0, H(-0.12, -0.26, 1.24)),                        # wound in close to her chest
+              (F_SPIN0 + 4, H(-0.72, -0.02, 1.30)),                    # flung out wide mid-spin (the whip)
+              (F_SPIN_END - 1, H(-0.55, 0.06, 1.18)),
+              (F_SPIN1, H(-0.24, 0.12, 0.98), "in"),                   # LANDS: claw chambered at the hip
+              (240, H(-0.24, 0.13, 0.97)),
+              (243, H(-0.24, 0.20, 0.95)),                             # cocks further back (anticipation)
+              (F_STRIKE, H(-0.02, -1.36, 1.28), "in"),                 # CLAW: full extension, the body behind it
+              (258, H(-0.02, -1.34, 1.27)),
+              (263, H(-0.03, -1.40, 1.32)),
+              (F_COIL, H(-0.10, -0.56, 0.92), "in"),                   # COIL: snake's head low and forward
+              (289, H(-0.10, -0.53, 0.94)),
+              (F_RISE, H(-0.16, -0.30, 1.80)),                         # RISE: hooks high, over her brow
+              (F_RISE + 2, H(-0.16, -0.26, 1.85)),                     # cocks (anticipation)
+              (F_FLARE, H(-0.06, -1.22, 1.24), "in"),                  # STRIKE: both hooks drive forward and down
+              (TOTAL, H(-0.06, -1.20, 1.23))],
+        "L": [(136, H(0.20, -0.06, 0.94)), (148, H(0.20, -0.06, 0.94)),
+              (156, H(0.20, 0.02, 0.98)),
+              (162, H(0.22, 0.14, 1.00)),                              # coiled: the snake's head cocked back by her ribs
+              (F_SNAKE, H(0.02, -1.30, 1.38), "in"),                   # SNAKE: the rear hand's spear whips out at throat height
+              (176, H(0.02, -1.28, 1.37)),                             # freeze
+              (182, H(0.20, -0.20, 1.10)),
+              (F_MANTIS, H(0.10, -0.32, 1.44), "in"),                  # second hook, at her chest
+              (193, H(0.10, -0.30, 1.48)),
+              (F_RAKE, H(0.12, -0.76, 0.76), "in"),
+              (F_WIND, H(0.12, -0.73, 0.78)),
+              (212, H(0.16, -0.18, 1.18)),
+              (F_SPIN0, H(0.12, -0.24, 1.22)),
+              (F_SPIN0 + 4, H(0.72, -0.02, 1.30)),
+              (F_SPIN_END - 1, H(0.50, -0.20, 1.36)),
+              (F_SPIN1, H(0.08, -0.44, 1.48), "in"),                   # LANDS: hook guard forward, high
+              (240, H(0.08, -0.43, 1.48)),
+              (243, H(0.08, -0.46, 1.50)),
+              (F_STRIKE, H(0.27, 0.08, 1.04), "in"),                   # snaps back to the hip as the right strikes
+              (258, H(0.27, 0.08, 1.04)),
+              (263, H(0.28, 0.02, 1.10)),
+              (F_COIL, H(0.10, -0.20, 1.74), "in"),                    # COIL: hook raised over her head
+              (289, H(0.10, -0.19, 1.72)),
+              (F_RISE, H(0.14, -0.22, 1.74)),
+              (F_RISE + 2, H(0.14, -0.20, 1.78)),
+              (F_FLARE, H(0.10, -1.12, 1.10), "in"),
+              (TOTAL, H(0.10, -1.10, 1.09))],
+    }
+    # elbow poles for the tie: down and out by her sides
     poles = {}
     for side, sx in (("L", 1.0), ("R", -1.0)):
         poles[side] = [(1, V((sx * 0.45, 0.25, cz_ - 0.25))), (36, V((sx * 0.7, 0.15, ez + 0.1))), (100, V((sx * 0.7, 0.15, ez + 0.1))),
-                       (124, V((sx * 0.4, 0.3, hz - 0.2))), (329, V((sx * 0.4, 0.3, hz - 0.2)))]
-    # root offset: settle, sink into the stance, weight follows the cloud hands, back then
-    # forward for the push, over the left foot for the rooster
-    root: List[Tuple[float, Vector]] = [(1, V((0, 0, -0.01))), (100, V((0, 0, -0.012))), (140, V((0, 0, -0.055)))]
-    for f in range(F_CLOUD0, F_CLOUD1 + 1, 6):
-        root.append((f, V((0.05 * s * math.cos(theta(f)), 0.0, -0.065))))
-    root += [(228, V((0.0, 0.045, -0.075))), (248, V((0.0, -0.05, -0.065))), (264, V((0.0, -0.05, -0.065))),
-             (278, V((0.05, -0.01, -0.06))), (290, V((0.105 * s, 0.0, -0.05))), (305, V((0.115 * s, 0.0, -0.025))), (329, V((0.115 * s, 0.0, -0.022)))]
-    a = b.ankle["R"]
-    foot_r = [(1, V((-0.15 * s, a.y, a.z))), (287, V((-0.15 * s, a.y, a.z))), (296, V((-0.13 * s, a.y - 0.08, a.z + 0.18))),
-              (306, V((-0.10 * s, a.y - 0.26, a.z + 0.40 * s))), (329, V((-0.10 * s, a.y - 0.265, a.z + 0.41 * s)))]
-    foot_r_pitch = [(1, 0.0), (289, 0.0), (305, -40.0), (329, -42.0)]
-    return {"hands": hands, "poles": poles, "root": root, "foot_r": foot_r, "foot_r_pitch": foot_r_pitch}
+                       (124, V((sx * 0.4, 0.3, hz - 0.2))), (F_KF, V((sx * 0.4, 0.3, hz - 0.2)))]
+    # kung fu elbow poles, body-relative: down, out and behind; out to the sides under high
+    # hooks; behind her in the spin
+    kf_poles = {}
+    for side, sx in (("L", 1.0), ("R", -1.0)):
+        low = V((sx * 0.45, 0.25, hz - 0.16))
+        kf_poles[side] = [(F_KF, V((sx * 0.4, 0.3, hz - 0.2))), (182, low), (F_MANTIS, V((sx * 0.6, 0.05, cz_ - 0.1)), "in"),
+                          (193, V((sx * 0.6, 0.05, cz_ - 0.1))), (F_RAKE, low, "in"), (F_SPIN0, low), (F_SPIN0 + 4, V((sx * 0.2, 0.6, cz_))),
+                          (F_SPIN1, low, "in"), (263, low), (F_COIL, V((sx * 0.55, 0.1, cz_ - 0.2)), "in"), (289, V((sx * 0.55, 0.1, cz_ - 0.2))),
+                          (F_RISE, V((sx * 0.6, 0.0, cz_ + 0.05))), (F_FLARE, low, "in"), (TOTAL, low)]
+    root = [(1, V((0, 0, -0.01))), (100, V((0, 0, -0.012))), (F_KF, V((0, 0, -0.02)))]
+    # stance (root offset; y + is back, toward her heels). Her hips are 0.92 m up standing; the
+    # coils take them down to ~0.55, the lunges travel ~0.45 m forward.
+    kf_root = [(F_KF, V((0, 0, -0.02))), (148, V((0, 0, -0.02))),
+               (156, V((0.01, 0.08, -0.24))),
+               (162, V((0.02, 0.15, -0.35))),                     # COILED: low, compressed, weight back over the rear foot
+               (F_SNAKE, V((0.0, -0.30, -0.22)), "in2"),          # the strike drives her forward into a bow stance
+               (176, V((0.0, -0.29, -0.22))),
+               (182, V((0.02, -0.12, -0.25))),                    # recovers, sinking (anticipation)
+               (F_MANTIS, V((0.03, 0.10, -0.15)), "in"),          # snaps back and up, weight on the rear leg
+               (193, V((0.03, 0.12, -0.12))),                     # rises a touch (anticipation)
+               (F_RAKE, V((0.0, -0.14, -0.33)), "in"),            # drops low and forward with the rake
+               (F_WIND, V((0.0, -0.12, -0.32))),
+               (212, V((0.0, -0.04, -0.27))),
+               (F_SPIN0, V((0.05, 0.03, -0.23))),                 # wound, the weight going onto her left foot
+               (F_SPIN0 + 4, V((0.13, 0.07, -0.06))),             # up over the ball of her left foot through the spin
+               (F_SPIN_END - 1, V((0.12, 0.09, -0.09))),
+               (F_SPIN1, V((0.03, 0.15, -0.40)), "in"),           # SLAMS down, low and wide
+               (231, V((0.03, 0.15, -0.36))),                     # rebound out of the landing
+               (240, V((0.03, 0.15, -0.35))),
+               (243, V((0.03, 0.18, -0.37))),                     # draws back and down (anticipation)
+               (F_STRIKE, V((-0.02, -0.36, -0.22)), "in2"),       # LUNGE: ~0.55 m forward behind the claw
+               (258, V((-0.02, -0.35, -0.22))),
+               (263, V((-0.01, -0.29, -0.20))),                   # rises a hair before the snap back
+               (F_COIL, V((0.02, 0.10, -0.34)), "in"),            # snaps back into the low coil
+               (289, V((0.03, 0.09, -0.33))),
+               (297, V((0.08, 0.09, -0.15))),
+               (F_RISE, V((0.11, 0.08, -0.02))),                  # tall over her left foot
+               (F_RISE + 2, V((0.11, 0.08, 0.0))),                # up a touch more (anticipation)
+               (F_FLARE, V((0.02, -0.30, -0.26)), "in2"),         # drops off the one leg into a lunge
+               (TOTAL, V((0.02, -0.29, -0.25)))]
+    aL, aR = b.ankle["L"], b.ankle["R"]
+
+    # feet: ankle (x, y) in armature space and z above planted; "in" snaps; steps lift the
+    # foot on an arc ((f0, f1, height)); heel lifts (degrees, the ball stays planted)
+    def FT(x, y, z=0.0):
+        return V((x * s, y, z))
+
+    foot_r = [(F_KF, FT(-0.15, aR.y)), (150, FT(-0.15, aR.y)),
+              (158, FT(-0.08, -0.24)), (162, FT(-0.08, -0.24)),       # cat stance: front foot light, on its ball
+              (F_SNAKE, FT(-0.13, -0.66), "in"), (176, FT(-0.13, -0.66)),   # steps out with the strike
+              (180, FT(-0.13, -0.66)), (F_MANTIS, FT(-0.10, -0.30), "in"),  # draws back
+              (193, FT(-0.10, -0.30)), (F_RAKE, FT(-0.12, -0.36), "in"),
+              (F_SPIN0, FT(-0.12, -0.36)), (F_SPIN0 + 3, FT(0.02, -0.08, 0.10)),     # tucks in off the floor for the spin
+              (F_SPIN_END - 2, FT(0.03, -0.06, 0.12)), (F_SPIN1, FT(-0.15, -0.42), "in"),   # and stamps out into the slam
+              (243, FT(-0.15, -0.42)), (F_STRIKE, FT(-0.16, -0.84), "in"),  # the lunge step
+              (263, FT(-0.16, -0.84)), (F_COIL, FT(-0.09, -0.28), "in"),    # draws back to the cat stance
+              (289, FT(-0.09, -0.28)), (297, FT(-0.10, -0.26, 0.16)),
+              (F_RISE, FT(-0.09, -0.26, 0.42)), (F_RISE + 2, FT(-0.09, -0.24, 0.46)),  # knee high
+              (F_FLARE, FT(-0.15, -0.62), "in"), (TOTAL, FT(-0.15, -0.62))]   # stamps down forward
+    foot_l = [(F_KF, FT(0.15, aL.y)), (150, FT(0.15, aL.y)),
+              (158, FT(0.18, 0.20)), (F_SPIN0, FT(0.18, 0.20)),        # steps back: the rear foot
+              (F_SPIN1, FT(0.22, 0.24), "in"),                         # lands wide
+              (243, FT(0.22, 0.24)), (F_STRIKE, FT(0.21, 0.14), "in"), # drags in behind the lunge
+              (TOTAL, FT(0.21, 0.14))]
+    steps = {"R": [(150, 158, 0.07), (162, F_SNAKE, 0.06), (180, F_MANTIS, 0.05), (243, F_STRIKE, 0.06), (263, F_COIL, 0.05)],
+             "L": [(150, 158, 0.06)]}
+    heel = {"R": [(F_KF, 0.0), (150, 0.0), (158, 32.0), (162, 32.0), (F_SNAKE, 0.0, "in"), (180, 0.0), (F_MANTIS, 28.0, "in"),
+                  (193, 28.0), (F_RAKE, 0.0, "in"), (F_SPIN0, 0.0), (F_SPIN0 + 3, 20.0),
+                  (F_SPIN_END - 2, 20.0), (F_SPIN1, 0.0, "in"), (263, 0.0), (F_COIL, 32.0, "in"), (289, 32.0), (F_RISE, 40.0), (F_RISE + 2, 42.0),
+                  (F_FLARE, 0.0, "in"), (TOTAL, 0.0)],
+            "L": [(F_KF, 0.0), (162, 0.0), (F_SNAKE, 22.0, "in2"), (176, 22.0), (F_MANTIS, 0.0, "in"), (F_SPIN0, 0.0), (F_SPIN0 + 3, 28.0),
+                  (F_SPIN_END - 1, 28.0), (F_SPIN1, 0.0, "in"), (243, 0.0),
+                  (F_STRIKE, 26.0, "in2"), (258, 26.0), (F_COIL, 0.0, "in"), (F_RISE + 2, 0.0), (F_FLARE, 22.0, "in2"), (TOTAL, 22.0)]}
+    # pass 6: the rear (left) foot turns out in the bow stance and the two lunges, so its toes
+    # point where its knee does (degrees, + to her left)
+    turn = {"R": [(F_KF, 0.0)],
+            "L": [(F_KF, 0.0), (162, 0.0), (F_SNAKE, 20.0, "in2"), (182, 20.0), (F_MANTIS, 0.0, "in"), (243, 0.0),
+                  (F_STRIKE, 20.0, "in2"), (263, 20.0), (F_COIL, 0.0, "in"), (F_RISE + 2, 0.0), (F_FLARE, 18.0, "in2"), (TOTAL, 18.0)]}
+    return {"hands": hands, "kf_hands": kf, "poles": poles, "kf_poles": kf_poles, "root": root, "kf_root": kf_root,
+            "foot_l": foot_l, "foot_r": foot_r, "steps": steps, "heel": heel, "turn": turn}
+
+
+# torso: (frame, lean forward deg, twist to her left deg, side lean deg[, ease]). Pass 3: the
+# twist winds the strike side back before each strike and drives it through (up to ~50 degrees
+# each way), and the lean folds her over the long strikes and the rake.
+TORSO = [(F_KF, 0.0, 0.0, 0.0), (148, 0.0, 0.0, 0.0), (162, 20.0, 38.0, 0.0), (F_SNAKE, 26.0, -48.0, 0.0, "in"), (176, 24.0, -46.0, 0.0),
+         (182, 8.0, -10.0, 0.0), (F_MANTIS, -6.0, 18.0, 0.0, "in"), (193, -8.0, 20.0, 0.0), (F_RAKE, 34.0, 4.0, 0.0, "in"), (F_WIND, 30.0, 4.0, 0.0),
+         (212, 14.0, 26.0, 0.0), (F_SPIN0, 8.0, 46.0, 0.0), (F_SPIN0 + 4, 6.0, -10.0, 0.0), (F_SPIN1, 16.0, -44.0, 0.0, "in"), (240, 15.0, -44.0, 0.0),
+         (243, 14.0, -52.0, 0.0), (F_STRIKE, 28.0, 50.0, 0.0, "in"), (258, 27.0, 48.0, 0.0), (263, 24.0, 44.0, 0.0), (F_COIL, 20.0, -16.0, 0.0, "in"),
+         (289, 18.0, -14.0, 0.0), (F_RISE, -8.0, -10.0, -6.0), (F_RISE + 2, -10.0, -12.0, -6.0), (F_FLARE, 30.0, 10.0, 0.0, "in"), (TOTAL, 29.0, 10.0, 0.0)]
 
 
 def spine_angles(f: float) -> Dict[str, Tuple[float, float, float]]:
     """FK for the spine, neck and head (degrees; X flex, Y twist to her left, Z lean right)."""
     tie = ramp(f, 40, 60) * (1 - ramp(f, 96, 116))
-    lift = ramp(f, F_GLOW0 - 4, F_GLOW1)
-    th = theta(f)
-    cloud = ramp(f, F_CLOUD0 - 10, F_CLOUD0 + 6) * (1 - ramp(f, F_CLOUD1 - 4, F_CLOUD1 + 10))
-    T = 22.0 * math.cos(th) * cloud
-    push = ramp(f, 234, 248) * (1 - ramp(f, 264, 280))
-    draw = ramp(f, 214, 228) * (1 - ramp(f, 232, 246))
-    rooster = ramp(f, 286, 305)
+    lift = ramp(f, F_GLOW0 - 4, F_GLOW1) * (1 - ramp(f, 146, 160))
     breath = math.sin(2 * math.pi * f / 92.0)
-    out = {
-        "hips": (0.0, 0.25 * T, -1.5 * rooster),
-        "spine": (2.0 * tie + 3.5 * push - 2.0 * draw + 0.5 * breath, 0.35 * T, 1.0 * rooster),
-        "chest": (1.5 * tie + 2.0 * push - 1.5 * draw + 0.8 * breath, 0.4 * T, 0.5 * rooster),
-        "neck": (5.0 * tie - 2.0 * lift * (1 - cloud), 0.15 * T, 0.0),
-        "head": (7.0 * tie - 4.0 * lift * (1 - ramp(f, 150, 175)) + 0.6 * breath - 3.0 * pulse(f, 84, 3.0) - 5.0 * pulse(f, 95, 3.0), 0.2 * T, 0.0),
+    keys = [(k[0], Vector(k[1:4])) + tuple(k[4:]) for k in TORSO]
+    lean, tw, sd = track(keys, f) if f >= F_KF else (0.0, 0.0, 0.0)
+    return {
+        "hips": (0.15 * lean, 0.3 * tw, 0.4 * sd),
+        "spine": (2.0 * tie + 0.4 * lean + 0.5 * breath, 0.35 * tw, 0.3 * sd),
+        "chest": (1.5 * tie + 0.35 * lean + 0.8 * breath, 0.35 * tw, 0.3 * sd),
+        "neck": (5.0 * tie - 2.0 * lift - 0.3 * lean, -0.3 * tw, 0.0),
+        "head": (7.0 * tie - 4.0 * lift + 0.6 * breath - 3.0 * pulse(f, 84, 3.0) - 5.0 * pulse(f, 95, 3.0) - 0.5 * lean, -0.35 * tw, -0.5 * sd),
     }
-    return out
+
+
+# hands: (frame, wrist flex deg (+ hooks the hand down), wrist twist, finger curl, spread[, ease])
+HAND = {
+    "R": [(F_KF, 10.0, 0, 0.2, 4.0), (148, 10.0, 0, 0.2, 4.0), (162, 60.0, 0, 0.6, 0.0), (F_SNAKE, 10.0, 0, 0.85, 0.0, "in"), (176, 10.0, 0, 0.85, 0.0),
+          (182, 30.0, 0, 0.4, 0.0), (F_MANTIS, 80.0, 0, 0.75, 0.0, "in"), (F_RAKE, 85.0, 0, 0.8, 0.0, "in"), (F_WIND, 75.0, 0, 0.7, 0.0),
+          (F_SPIN0, 10.0, 0, 0.3, 4.0), (F_SPIN0 + 4, -10.0, 0, 0.05, 16.0), (F_SPIN1, -30.0, 0, 0.5, 18.0, "in"), (243, -35.0, 0, 0.55, 18.0),
+          (F_STRIKE, -40.0, 30, 0.45, 20.0, "in"), (258, -40.0, 30, 0.45, 20.0), (F_COIL, 20.0, 0, 0.05, 0.0, "in"), (289, 20.0, 0, 0.05, 0.0),
+          (F_RISE, 80.0, 0, 0.75, 0.0), (F_FLARE, 70.0, 0, 0.8, 0.0, "in"), (TOTAL, 70.0, 0, 0.8, 0.0)],
+    "L": [(F_KF, 10.0, 0, 0.2, 4.0), (148, 10.0, 0, 0.2, 4.0), (162, 20.0, 0, 0.05, 0.0), (F_SNAKE, 0.0, 0, 0.0, 0.0, "in"), (176, 0.0, 0, 0.02, 0.0),
+          (182, 30.0, 0, 0.5, 0.0), (F_MANTIS, 78.0, 0, 0.75, 0.0, "in"), (F_RAKE, 82.0, 0, 0.8, 0.0, "in"), (F_WIND, 72.0, 0, 0.7, 0.0),
+          (F_SPIN0, 10.0, 0, 0.3, 4.0), (F_SPIN0 + 4, -10.0, 0, 0.05, 16.0), (F_SPIN1, 72.0, 0, 0.72, 0.0, "in"), (243, 72.0, 0, 0.72, 0.0),
+          (F_STRIKE, 10.0, 0, 0.85, 0.0, "in"), (258, 10.0, 0, 0.85, 0.0), (F_COIL, 80.0, 0, 0.75, 0.0, "in"), (289, 80.0, 0, 0.75, 0.0),
+          (F_RISE, 80.0, 0, 0.75, 0.0), (F_FLARE, 72.0, 0, 0.8, 0.0, "in"), (TOTAL, 72.0, 0, 0.8, 0.0)],
+}
 
 
 def hand_angles(f: float, side: str) -> Tuple[float, float, float, float, float]:
-    """Wrist X, wrist Y, finger curl, spread, thumb for each phase."""
-    th = theta(f)
-    cloud = ramp(f, F_CLOUD0 - 10, F_CLOUD0 + 6) * (1 - ramp(f, F_CLOUD1 - 2, F_CLOUD1 + 10))
-    sgn = 1.0 if side == "R" else -1.0
-    up = 0.5 + 0.5 * sgn * math.sin(th)           # 1 when this hand is the upper one
+    """Wrist X, wrist Y, finger curl, spread, thumb."""
+    if f >= F_KF:
+        keys = [(k[0], Vector(k[1:5])) + tuple(k[5:]) for k in HAND[side]]
+        wx, wy, curl, spread = track(keys, f)
+        return wx, wy, curl, spread, 0.0
     tie = ramp(f, 14, 24) * (1 - ramp(f, 96, 108))
-    push = ramp(f, 218, 232) * (1 - ramp(f, 266, 280))
-    rooster = ramp(f, 288, 305)
-    wx = 10.0 * (1 - push) + 25.0 * tie + cloud * (-20.0 * up + 15.0 * (1 - up)) - 55.0 * push
-    if side == "R":
-        wx += rooster * -45.0
-    else:
-        wx += rooster * -25.0
     grip = pulse(f, 84, 4.0) + pulse(f, 95, 4.0)
-    curl = 0.18 + 0.35 * tie + 0.2 * grip - 0.12 * push + 0.05 * math.sin(f / 13.0 + (0 if side == "L" else 1))
-    spread = 4.0 + 6.0 * push + 4.0 * cloud * up
-    wy = 35.0 * push
-    return wx, wy, curl, spread, 0.0
+    wx = 10.0 + 25.0 * tie
+    curl = 0.18 + 0.35 * tie + 0.2 * grip + 0.05 * math.sin(f / 13.0 + (0 if side == "L" else 1))
+    return wx, 0.0, curl, 4.0, 0.0
 
 
 class Performer:
     """Keys the pilot through the contract API (reach IK for the arms, FK elsewhere) plus foot IK
-    of its own; then samples the evaluated pose per frame for the mech and the cameras."""
+    of its own, and a yaw on the root for the spin; then samples the evaluated pose per frame for
+    the mech and the cameras."""
 
     def __init__(self, rig):
         self.rig = rig
@@ -1015,7 +1390,10 @@ class Performer:
         self.ch = choreography(self.b)
         self.coll = rig.users_collection[0]
         self.rest = {pb.name: pb.bone.matrix_local.to_3x3().normalized() for pb in rig.pose.bones}
+        self.root_head = rig.data.bones["root"].head_local.copy()
         self.feet, self.knees = {}, {}
+        # ankle relative to the ball of the foot (the heel lifts turn about the ball)
+        self.ball_off = {s: rig.data.bones[f"foot.{s}"].head_local - rig.data.bones[f"foot.{s}"].tail_local for s in "LR"}
         for s in "LR":
             t = bpy.data.objects.new(f"SIGHT_foot_ik.{s}", None)
             p = bpy.data.objects.new(f"SIGHT_knee_pole.{s}", None)
@@ -1037,58 +1415,135 @@ class Performer:
     def W(self, v: Vector) -> Vector:
         return self.rig.matrix_world @ Vector(v)
 
-    def foot_rot(self, side: str, pitch: float = 0.0) -> Quaternion:
+    def foot_rot(self, side: str, pitch: float = 0.0, psi: float = 0.0) -> Quaternion:
         rw = self.rig.matrix_world.to_3x3().normalized()
-        return (rw @ Matrix.Rotation(math.radians(pitch), 3, "X") @ self.rest[f"foot.{side}"]).to_quaternion()
+        return (rw @ Matrix.Rotation(psi, 3, "Z") @ Matrix.Rotation(math.radians(pitch), 3, "X") @ self.rest[f"foot.{side}"]).to_quaternion()
 
     def calibrate_knees(self) -> None:
-        """The contract's bones flex on +X, so the knee takes the same pole convention as
-        gw_pilots.reach() gives the elbow (-90 degrees, the joint toward the pole)."""
+        """The pole angle that bends each knee toward its pole, found by trying both. Pass 6:
+        this was -90 degrees, the elbow's convention from gw_pilots.reach(), but the pilot's
+        thighs are rolled 180 degrees from its shins (each bone flexes on +X), so at -90 the IK
+        turned each thigh about 160 degrees and bent the knee backward in every frame. Trying
+        both keeps it right whatever the rolls."""
+        rig = self.rig
+        bones = rig.data.bones
+        cons = {s: rig.pose.bones[f"shin.{s}"].constraints["SIGHT_leg"] for s in "LR"}
         for s in "LR":
-            self.rig.pose.bones[f"shin.{s}"].constraints["SIGHT_leg"].pole_angle = math.radians(-90.0)
+            ankle = bones[f"shin.{s}"].tail_local
+            self.feet[s].location = self.W(ankle + Vector((0.0, 0.0, 0.25)))        # a bent knee
+            self.knees[s].location = self.W(Vector((ankle.x, ankle.y - 0.9, self.b.hips.z * 0.55)))   # in front
+        fwd: Dict[str, Dict[float, float]] = {s: {} for s in "LR"}
+        for ang in (-90.0, 90.0):
+            for s in "LR":
+                cons[s].pole_angle = math.radians(ang)
+            bpy.context.view_layer.update()
+            for s in "LR":
+                hip, knee = rig.pose.bones[f"thigh.{s}"].head, rig.pose.bones[f"shin.{s}"].head
+                ankle = rig.pose.bones[f"shin.{s}"].tail
+                ha = ankle - hip
+                off = knee - (hip + ha * ((knee - hip).dot(ha) / max(1e-8, ha.length_squared)))
+                fwd[s][ang] = -off.y                     # her front is -Y: + is a knee bent forward
+        for s in "LR":
+            best = max(fwd[s], key=fwd[s].get)
+            cons[s].pole_angle = math.radians(best)
+            print(f"KNEE {s} pole angle {best:+.0f} (knee forward {fwd[s][best]:+.3f} m; the other {min(fwd[s].values()):+.3f} m)")
 
-    def clamp_reach(self, side: str, target: Vector, root: Vector) -> Vector:
+    def clamp_reach(self, side: str, target: Vector, root: Vector, f: float = 0.0) -> Vector:
         sh = self.b.sh[side] + root
+        if f >= F_KF:
+            # the torso's twist and lean carry the shoulder forward: reach from where it is
+            keys = [(k[0], Vector(k[1:4])) + tuple(k[4:]) for k in TORSO]
+            lean, tw, _ = track(keys, f)
+            piv = Vector((root.x, root.y, 0.0))
+            sh = piv + Matrix.Rotation(math.radians(tw), 3, "Z") @ (sh - piv) + Vector((0.0, -math.sin(math.radians(0.9 * lean)) * 0.45, 0.0))
         d = target - sh
-        lim = 0.96 * self.b.arm
+        lim = (0.985 if f >= F_KF else 0.96) * self.b.arm      # the strikes go to a straight arm
         return sh + d.normalized() * lim if d.length > lim else target
 
     def key(self, total: int, step: int = 2) -> None:
         rig, b, ch = self.rig, self.b, self.ch
         root_pb = rig.pose.bones["root"]
+        root_pb.rotation_mode = "QUATERNION"
         root_rest = self.rest["root"]
-        frames = list(range(1, total + 1, step))
-        if frames[-1] != total:
-            frames.append(total)
+        frames = sorted(set(list(range(1, F_KF, step)) + list(range(F_KF, total + 1))))   # every frame for the fight
+        prev_q: Dict[str, Optional[Quaternion]] = {}
         for f in frames:
-            root = catmull(ch["root"], f)
-            # breathing in the root, tiny balance sway on one leg
-            root = root + Vector((0.004 * math.sin(f / 9.0) * ramp(f, 300, 310), 0.0, 0.003 * math.sin(2 * math.pi * f / 92.0)))
-            root_pb.location = root_rest.transposed() @ root
+            kfm = f >= F_KF
+            root = track(ch["kf_root"], f) if kfm else catmull(ch["root"], f)
+            balance = ramp(f, F_RISE - 4, F_RISE) * (1.0 - ramp(f, F_RISE + 2, F_FLARE))   # on one leg
+            root = root + Vector((0.004 * math.sin(f / 9.0) * balance, 0.0, 0.003 * math.sin(2 * math.pi * f / 92.0)))
+            psi = yaw(f)
+            Rz = Matrix.Rotation(psi, 3, "Z")
+            if kfm and F_SPIN0 < f < F_SPIN1:
+                # pass 6: she turns on the ball of her left foot, her right leg tucked in; the
+                # whole body (root, hands, feet, knee poles) turns about it
+                fl = track(ch["foot_l"], f)
+                pivot = Vector((fl.x, fl.y, 0.0)) - self.ball_off["L"]
+            else:
+                pivot = self.root_head + root
+            pivot.z = 0.0
+
+            def spun(p: Vector) -> Vector:
+                return pivot + Rz @ (p - pivot) if psi else p
+
+            root_pb.location = root_rest.transposed() @ (spun(self.root_head + root) - self.root_head)
+            q = (root_rest.transposed() @ Rz @ root_rest).to_quaternion()
+            if prev_q.get("root") is not None:
+                q.make_compatible(prev_q["root"])    # no sign flips: the motion blur between keys turns the short way
+            prev_q["root"] = root_pb.rotation_quaternion = q
             root_pb.keyframe_insert("location", frame=f)
+            root_pb.keyframe_insert("rotation_quaternion", frame=f)
             for name, (x, y, z) in spine_angles(f).items():
                 P.set_bone_rot(rig, name, x, y, z, frame=f)
             for side in "LR":
-                tgt = self.clamp_reach(side, catmull(ch["hands"][side], f), root)
-                pole = catmull(ch["poles"][side], f) + root
+                # kung fu hands are keyed body-relative (they ride the lunges); the tie's are absolute
+                raw = track(ch["kf_hands"][side], f) + root if kfm else catmull(ch["hands"][side], f)
+                tgt = spun(self.clamp_reach(side, raw, root, f))
+                pole = spun((track(ch["kf_poles"][side], f) if kfm else catmull(ch["poles"][side], f)) + root)
                 P.reach(rig, side, self.W(tgt), frame=f, pole=self.W(pole))
                 pe = bpy.data.objects.get(f"PILOT_{rig['gw_pilot_id']}_reach_pole.{side}")
                 if pe is not None:
                     pe.keyframe_insert("location", frame=f)
                 wx, wy, curl, spread, _ = hand_angles(f, side)
                 P.set_bone_rot(rig, f"hand.{side}", wx, wy, 0.0, frame=f)
-                if f % 4 == 1 or f == total:
+                if f % 2 == 1 or f == total or kfm:
                     P.hand_pose(rig, side, curl=curl, spread=spread, frame=f)
-                ankle = catmull(ch["foot_r"], f) if side == "R" else Vector((0.15 * b.s, b.ankle["L"].y, b.ankle["L"].z))
-                pitch = catmull(ch["foot_r_pitch"], f) if side == "R" else 0.0
+                pitch = turn = 0.0
+                if kfm:
+                    ft = track(ch["foot_r"] if side == "R" else ch["foot_l"], f)
+                    ankle = Vector((ft.x, ft.y, b.ankle[side].z + ft.z))
+                    for f0, f1, h in ch["steps"][side]:          # a step lifts the foot on an arc
+                        if f0 < f < f1:
+                            ankle.z += h * math.sin(math.pi * (f - f0) / (f1 - f0))
+                    # heel lift (degrees): the foot turns about its planted ball, so the ankle rises
+                    pitch = track(ch["heel"][side], f)
+                    if pitch:
+                        v = self.ball_off[side]
+                        ankle += Matrix.Rotation(math.radians(pitch), 3, "X") @ v - v
+                    # turn-out (degrees, + to her left): the rear foot of a bow stance or lunge
+                    # turns out about its ball, toward where its knee points
+                    turn = math.radians(track(ch["turn"][side], f))
+                    if turn:
+                        ball = Vector((ft.x, ft.y, b.ankle[side].z + ft.z)) - self.ball_off[side]
+                        ankle = ball + Matrix.Rotation(turn, 3, "Z") @ (ankle - ball)
+                else:
+                    ankle = Vector((0.15 * b.s, b.ankle["L"].y, b.ankle["L"].z)) if side == "L" else Vector((-0.15 * b.s, b.ankle["R"].y, b.ankle["R"].z))
+                # the feet turn with her in the spin: the left on its ball, the right tucked in
+                ankle = spun(ankle)
                 self.feet[side].location = self.W(ankle)
-                self.feet[side].rotation_quaternion = self.foot_rot(side, pitch)
+                q = self.foot_rot(side, pitch, psi + turn)
+                if prev_q.get(side) is not None:
+                    q.make_compatible(prev_q[side])
+                prev_q[side] = self.feet[side].rotation_quaternion = q
                 self.feet[side].keyframe_insert("location", frame=f)
                 self.feet[side].keyframe_insert("rotation_quaternion", frame=f)
-                knee_dir = Vector((0.0, -0.9, 0.15)) if side == "L" else Vector((0.0, -0.9, 0.15 + 0.6 * ramp(f, 289, 305)))
-                kp = Vector((ankle.x, ankle.y, b.hips.z * 0.55)) + root + knee_dir
+                sx = 1.0 if side == "L" else -1.0
+                knee_up = ramp(f, 289, F_RISE) * (1.0 - ramp(f, F_RISE + 2, F_FLARE)) if side == "R" else 0.0
+                knee_dir = Vector((sx * 0.25, -0.9, 0.15 + 0.6 * knee_up))
+                kp = Vector((ankle.x, ankle.y, b.hips.z * 0.55)) + Vector((0, 0, root.z)) + Rz @ knee_dir
                 self.knees[side].location = self.W(kp)
                 self.knees[side].keyframe_insert("location", frame=f)
+
 
     def sample(self, total: int, names: Sequence[str]) -> Dict[int, Dict[str, Matrix]]:
         """Evaluated armature-space pose matrices per frame (meshes hidden meanwhile)."""
@@ -1513,17 +1968,103 @@ class SeerV1:
         self.base = MECH_ANCHOR - self.hips_rest * MECH_SCALE
         rig.location = self.base
 
+    # Pass 3: each of her beats is its own silhouette on the mech. Its body still mirrors her
+    # (pose_from_pilot), but the vanes, tail and free claw change state on the same snaps:
+    # (her frame, vane state, tail curve, (claw curl, spread)[, ease]). Names are the model's
+    # own FIN_* / TAIL_* constants.
+    BEATS = [(1, "CALM", "CALM", (14.0, 6.0)), (156, "CALM", "CALM", (14.0, 6.0)),
+             (162, "TIGHT", "COIL", (50.0, 4.0)),                    # coil: folded, loaded
+             (F_SNAKE, "TRAIL", "STREAM", (66.0, 0.0), "in"),        # snake strike (its blade arm): swept back like a dart
+             (176, "TRAIL", "STREAM", (66.0, 0.0)),
+             (182, "HALF", "CALM", (30.0, 4.0)),
+             (F_MANTIS, "FLARE", "HIGH", (62.0, 8.0), "in"),         # mantis guard: the threat display
+             (193, "FLARE", "HIGH", (64.0, 8.0)),
+             (F_RAKE, "DOWNSTROKE", "HIGH", (70.0, 10.0), "in"),     # rake: the vanes beat down with it
+             (F_WIND, "DOWNSTROKE", "HIGH", (66.0, 10.0)),
+             (F_SPIN0, "TIGHT", "COIL", (30.0, 4.0)),                # wound for the spin
+             (F_SPIN0 + 5, "TRAIL", "STREAM", (10.0, 14.0)),         # flung round
+             (F_SPIN1, "RAISED", "COIL", (40.0, 20.0), "in"),        # lands like a stooping hawk
+             (243, "RAISED", "COIL", (44.0, 22.0)),
+             (F_STRIKE, "TRAIL", "LASH", (-10.0, 26.0), "in"),       # claw strike: claws open wide
+             (258, "TRAIL", "LASH", (-10.0, 26.0)),
+             (263, "HALF", "CALM", (10.0, 10.0)),
+             (F_COIL, "TIGHT", "COIL", (8.0, 0.0), "in"),            # back into the coil
+             (289, "TIGHT", "COIL", (8.0, 0.0)),
+             (F_RISE, "UPSTROKE", "HIGH", (62.0, 8.0)),              # risen: vanes high
+             (F_RISE + 2, "UPSTROKE", "HIGH", (64.0, 8.0)),
+             (F_FLARE, "FLARE", "LASH", (70.0, 12.0), "in"),         # the strike and the flare: its biggest shape
+             (TOTAL, "FLARE", "LASH", (70.0, 12.0))]
+
+    def _tail(self, name: str, n: int = 6) -> List[Vector]:
+        """A model tail curve resampled to n points by arc length (so curves can be mixed)."""
+        pts = [Vector((0.0, 0.0, 0.0))] + [Vector(p) for p in self.ns[f"TAIL_{name}"]]
+        acc = [0.0]
+        for a, b in zip(pts, pts[1:]):
+            acc.append(acc[-1] + (b - a).length)
+        out = []
+        for i in range(1, n + 1):
+            t = acc[-1] * i / n
+            k = max(j for j in range(len(acc) - 1) if acc[j] <= t + 1e-9) if t < acc[-1] else len(acc) - 2
+            u = (t - acc[k]) / max(1e-9, acc[k + 1] - acc[k])
+            out.append(pts[k].lerp(pts[k + 1], min(1.0, u)))
+        return out
+
+    def beat_state(self, f: float):
+        """Vane aims, tail points and claw (curl, spread) at her frame f, snapping like her."""
+        ns = self.ns
+        keys = self.BEATS
+        k = 0
+        while k + 1 < len(keys) and keys[k + 1][0] < f:
+            k += 1
+        a = keys[k]
+        b_ = keys[min(k + 1, len(keys) - 1)]
+        if b_[0] <= a[0] or f <= a[0]:
+            u = 0.0 if f <= a[0] else 1.0
+        else:
+            u = ease((f - a[0]) / (b_[0] - a[0]), b_[4] if len(b_) > 4 else "s")
+        fins = ns["mix_aims"](ns[f"FIN_{a[1]}"], ns[f"FIN_{b_[1]}"], u)
+        ta, tb = self._tail(a[2]), self._tail(b_[2])
+        tail = [tuple(p.lerp(q, u)) for p, q in zip(ta, tb)]
+        claw = tuple(x + (y - x) * u for x, y in zip(a[3], b_[3]))
+        return fins, tail, claw
+
     def bake(self, pilot_rig, total: int) -> None:
+        """Mirror her through the model's API (pose_from_pilot), lay the beat's vanes, tail and
+        claws on top, and run the springs on the vanes and tail only (stiffened so they settle
+        inside a hold): the body takes her pose exactly, so its snaps stop dead, LAG frames late."""
         rig = self.rig
+        ns = self.ns
+        common = ns["common"]
         meshes = [o for o in list(pilot_rig.children_recursive) + list(rig.children_recursive)
                   if o.type in ("MESH", "CURVES", "CURVE") and not o.hide_viewport]
         for o in meshes:
             o.hide_viewport = True
+        sc = bpy.context.scene
+        springs = self.S.springs
         try:
-            action = self.ns["bake_pilot_action"](pilot_rig, 1, total, name="SIGHT_seer_mirror", mirror=True)
+            targets, previous = [], None
+            for f in range(1, total + 1):
+                sc.frame_set(f)
+                fins, tail_pts, (curl, spread) = self.beat_state(f)
+                pose = ns["pose_from_pilot"](pilot_rig, mirror=True, fins=fins, tail_points=tail_pts, compat=previous or ns["IDLE"] or None)
+                pose.update(ns["claws"]("L", curl, spread))
+                previous = pose
+                targets.append(ns["add_pose"](pose, ns["hover_motion"]((f - 1) / 96.0, 0.3)))
+            body = {n for n in springs if not n.startswith(("fin_", "wing_root", "tail"))}
+            self.S.springs = {n: (fr * 1.5, max(dm, 0.55)) for n, (fr, dm) in springs.items() if n not in body}
+            poses = common.simulate_springs(targets, False, 1.0)
         finally:
+            self.S.springs = springs
             for o in meshes:
                 o.hide_viewport = False
+        rig.animation_data_create()
+        action = bpy.data.actions.new("SIGHT_seer_mirror")
+        rig.animation_data.action = action
+        for f, pose in zip(range(1, total + 1), poses):
+            common.apply_pose(pose)
+            for pb in rig.pose.bones:
+                pb.keyframe_insert("rotation_euler", frame=f)
+            rig.pose.bones["root"].keyframe_insert("location", frame=f)
         # it follows her LAG frames late (the first pose holds)
         for fc in fcurves_of(action):
             for kp in fc.keyframe_points:
@@ -1553,14 +2094,29 @@ def reflect(p: Vector) -> Vector:
     return Vector((p.x, 2.0 * GLASS_Y - p.y, p.z))
 
 
+# Pass 4 tried the reveal more side-on both ways (--reveal SIDE:YAW renders either):
+#   1:36  over her right shoulder: the palm, claw and final shots' side of the line, so her
+#         strike goes screen right like the rest; but the Well leaves the frame, she sits low in
+#         the corner, and the spear still reads against dark glass (~1.7x v2's length on screen).
+#   -1:32 over her left: the Well stays between her and the mech and the spear crosses it, the
+#         clearest read; but it sits across the line from the palm, claw and final shots.
+#   -1:19 passes 1-3: the spear mostly into depth.
+# James picked -1:32 (2026-12-10), the default since the final.
+REVEAL_SIDE = -1.0       # +1: over her right shoulder; -1: over her left
+REVEAL_YAW = 32.0        # degrees round from straight behind her (passes 1-3: 19)
+REVEAL_AIM = 0.55        # her head's share of the aim (the rest: the mech's chest)
+REVEAL_LAZY = 5.0        # frames: how late and smooth the operator follows her and the mech
+REVEAL_DIST = (2.48, 2.07)   # metres from her spot, start and end of the push
+
+
 def camera_specs(pil: Dict[int, Dict[str, Vector]], mec: Dict[int, Dict[str, Vector]], ranges):
     """Shot name -> function(f, u) -> (location, aim, lens mm, focus point, f-stop)."""
     R = {n: (a, b) for n, a, b in ranges}
     V = Vector
 
     def station(f, u):
-        a = V((-62.0, -168.0, 92.0))
-        b = V((-50.0, -146.0, 80.0))
+        a = V((-62.0, -168.0, 92.0)) * 1.5       # pulled back: the station reads as a silhouette against the Well
+        b = V((-50.0, -146.0, 80.0)) * 1.5
         loc = a.lerp(b, smooth(u * 0.9 + 0.1) if u > 0 else 0.0)
         aim = loc + V((0.31, 0.89, -0.34)) * 100.0
         return loc, aim, 30.0, V((0.0, 0.0, 1.0)), 11.0
@@ -1577,15 +2133,30 @@ def camera_specs(pil: Dict[int, Dict[str, Vector]], mec: Dict[int, Dict[str, Vec
         loc = e + V((0.07, 0.62 - 0.10 * smooth(u), -0.01))
         return loc, e + V((0.0, 0.0, -0.01)), 85.0, e, 4.0
 
+    def lazy(track_: Dict[int, Dict[str, Vector]], key: str, f: int, sigma: float = REVEAL_LAZY) -> Vector:
+        """A point the operator follows a little late and smooth (Gaussian over +-3 sigma)."""
+        acc, ws = Vector((0.0, 0.0, 0.0)), 0.0
+        for g in range(int(f - 3 * sigma), int(f + 3 * sigma) + 1):
+            if g in track_:
+                w = math.exp(-0.5 * ((g - f) / sigma) ** 2)
+                acc += track_[g][key] * w
+                ws += w
+        return acc / ws
+
     def reveal(f, u):
-        h = pil[f]["head"]
-        m = mec[f]["chest"]
-        # over her LEFT shoulder: the mech hangs off to her left, so she sits frame right and
-        # it frame left; aim on the bisector of the two
-        loc = V((-0.80, -1.75, 1.78)).lerp(V((-0.68, -1.35, 1.74)), smooth(u))
-        aim = loc + (h - loc).normalized() * 0.55 + (m - loc).normalized() * 0.45
+        # Over her shoulder (REVEAL_SIDE), REVEAL_YAW round from straight behind her (see the
+        # note at REVEAL_SIDE): 33 mm, 1.78 -> 1.74 m high, a push from 2.48 m to 2.07 m off her
+        # spot (at -1:19 that is passes 1-3's (-0.80, -1.75) -> (-0.68, -1.35)). Aim on the
+        # bisector of her head and the mech's chest; pass 4 follows both lazily (REVEAL_LAZY),
+        # so the framing doesn't chase the strikes.
+        h = lazy(pil, "head", f)
+        m = lazy(mec, "chest", f)
+        t = math.radians(REVEAL_YAW)
+        d = REVEAL_DIST[0] + (REVEAL_DIST[1] - REVEAL_DIST[0]) * smooth(u)
+        loc = V((PILOT_AT.x + REVEAL_SIDE * d * math.sin(t), PILOT_AT.y - d * math.cos(t), 1.78 - 0.04 * smooth(u)))
+        aim = loc + (h - loc).normalized() * REVEAL_AIM + (m - loc).normalized() * (1.0 - REVEAL_AIM)
         rf = smooth((f - (F_EYE0 + 4)) / 22.0)
-        focus = h.lerp(m, rf)
+        focus = pil[f]["head"].lerp(mec[f]["chest"], rf)
         return loc, aim, 33.0, focus, 2.8 + 1.2 * rf
 
     f_cut = R["claw"][0]
@@ -1606,8 +2177,22 @@ def camera_specs(pil: Dict[int, Dict[str, Vector]], mec: Dict[int, Dict[str, Vec
         hand = pil[f]["hand.R"]
         return loc, c + look, 40.0, hand, 2.8
 
+    # Pass 3: the mech's camera anchors on its chest where its claw LANDS (F_STRIKE + LAG = 251),
+    # as hers anchors on her chest after her lunge; anchored at the cut (248, its pose four
+    # frames back, before its lunge), the longer lunge carried its claw out of frame right.
+    # Now it lunges into the framing and the claw lands where hers did.
+    f_land = F_STRIKE + LAG
+
+    # Its arm is longer than hers for its body, so its claw tips landed past the right edge:
+    # the camera trucks sideways (screen right only: same angle, lens and distance, so the
+    # match cut's screen size holds) by a fifth of its chest-to-claw span.
+    c_land = mec[f_land]["chest"]
+    cam_dir = (half_turn(look - off)).normalized()
+    right = cam_dir.cross(V((0.0, 0.0, 1.0))).normalized()
+    truck = right * (0.22 * (mec[f_land]["hand.L"] - c_land).dot(right))
+
     def claw(f, u):
-        c = mec[f_cut]["chest"]
+        c = c_land + truck
         loc = c + half_turn(off + V((0.0, 0.02 * u, 0.0))) * MECH_SCALE
         hand = mec[f]["hand.R"]
         return loc, c + half_turn(look) * MECH_SCALE, 40.0, hand, 2.8 * MECH_SCALE ** 0.5
@@ -1709,6 +2294,143 @@ def setup_render(res: Optional[int], samples: Optional[int]) -> None:
     build_compositor()
 
 
+CYCLES_SAMPLES = 128      # adaptive (CYCLES_NOISE), then OIDN
+
+
+CYCLES_NOISE = 0.015
+
+
+def setup_cycles(samples: Optional[int], res: Optional[int]) -> None:
+    """The final: Cycles at 1920x1080 on the desktop GPU (desk_gpu_boot.py picks the device).
+    Everything else is the EEVEE scene as built: the light linking, the camera-ray-only stars
+    and the compositor (bloom, vignette, grain) work the same in both engines. The planar probe
+    is EEVEE's only; Cycles reflects every pane for real. Indirect light is clamped and glossy
+    filtered against fireflies off the glossy black suit, the lacquered walls and the glass."""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    cy = sc.cycles
+    cy.device = "GPU"
+    cy.samples = samples or CYCLES_SAMPLES
+    cy.use_adaptive_sampling = True
+    cy.adaptive_threshold = CYCLES_NOISE
+    cy.use_denoising = True
+    for attr, v in (("denoiser", "OPENIMAGEDENOISE"), ("denoising_use_gpu", True), ("denoising_input_passes", "RGB_ALBEDO_NORMAL"),
+                    ("denoising_prefilter", "ACCURATE")):
+        try:
+            setattr(cy, attr, v)
+        except (AttributeError, TypeError):
+            pass
+    cy.max_bounces, cy.diffuse_bounces, cy.glossy_bounces = 8, 3, 4
+    cy.transmission_bounces, cy.volume_bounces, cy.transparent_max_bounces = 8, 0, 16
+    cy.caustics_reflective = cy.caustics_refractive = False
+    cy.blur_glossy = 1.0
+    cy.sample_clamp_direct = 0.0
+    cy.sample_clamp_indirect = 6.0
+    cy.use_animated_seed = True
+    sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
+    sc.render.resolution_percentage = res or 100
+    sc.render.use_motion_blur = True
+    sc.render.motion_blur_shutter = 0.5
+    cycles_lights()
+    cycles_materials()
+    tree = sc.compositing_node_group
+    for nd in (tree.nodes if tree else []):
+        if nd.bl_idname == "CompositorNodeBlur":       # the vignette's softness is in pixels (set for 1280)
+            sz = nd.inputs["Size"].default_value
+            nd.inputs["Size"].default_value = (sz[0] * 1.5, sz[1] * 1.5)
+    print(f"CYCLES {cy.samples} samples, noise {CYCLES_NOISE}, {sc.render.resolution_x}x{sc.render.resolution_y} at {sc.render.resolution_percentage}%", flush=True)
+
+
+CYCLES_HAIR = {"Reflection": 0.5, "Transmission": 0.2, "Secondary Reflection": 0.25}   # Huang lobes
+CYCLES_GLASS = (0.02, 0.10)   # the plain panes' reflectance, square-on and grazing (EEVEE: 0.11, 0.6, seen only in screen space)
+
+
+def cycles_materials() -> None:
+    """Two look matches, on the scene's copies only (the pilot file is untouched):
+    - Her hair. The pilot's Cycles output is a Chiang hair BSDF (melanin 1.0) whose lobes can't be
+      weighted; behind her kickers it went mid-grey, where EEVEE (its own output, direct colour)
+      keeps it black with a sheen. Huang with the lobes turned down matches EEVEE.
+    - The plain panes. EEVEE reflects in them only what is on screen, so in the animatic only the
+      coated centre pane shows her reflection; Cycles reflects for real, and her lit reflection
+      showed in every pane, one beside the mech (the side panes are seen at a slant, where the
+      Fresnel ramp went to 0.6). Plain glass at 0.02-0.10 keeps the one in the coated pane."""
+    for m in bpy.data.materials:
+        nt = m.node_tree if m.use_nodes else None
+        if nt is None:
+            continue
+        if "hair" in m.name.lower():
+            for nd in nt.nodes:
+                if nd.bl_idname == "ShaderNodeBsdfHairPrincipled" and nd.parametrization == "MELANIN":
+                    nd.model = "HUANG"
+                    for k, v in CYCLES_HAIR.items():
+                        if k in nd.inputs:
+                            nd.inputs[k].default_value = v
+                    print(f"CYCLES hair {m.name}: Huang {CYCLES_HAIR}", flush=True)
+        if m.name == "SIGHT_glass":
+            for nd in nt.nodes:
+                if nd.bl_idname == "ShaderNodeMapRange" and abs(nd.inputs["To Min"].default_value - 0.11) < 1e-3:
+                    nd.inputs["To Min"].default_value, nd.inputs["To Max"].default_value = CYCLES_GLASS
+                    print(f"CYCLES glass {m.name}: reflectance {CYCLES_GLASS}", flush=True)
+
+
+def cycles_lights() -> None:
+    """The scene's lights are set up for EEVEE; give Cycles the same light.
+    - No light is seen by the camera (Cycles shows area lights as bright cards).
+    - Her kickers cast shadows (EEVEE's don't; see below).
+    - EEVEE's per-light diffuse and specular factors (the room's lights have no specular, her
+      kickers 0.4-0.5, her strips no diffuse) don't exist in Cycles: a light whose factors
+      differ becomes a diffuse-only light and a glossy-only twin, each coloured by its factor.
+      Without this the room's lights showed as cards in the glass and the glossy floor, and her
+      black hair went silver.
+    - EEVEE's cutoff distances (the mech's lights never reach the deck or the station) don't
+      exist either: a still light with a cutoff is linked to the objects within its reach."""
+    lights = [o for o in bpy.data.objects if o.type == "LIGHT"]
+    for ob in lights:
+        lt = ob.data
+        ob.visible_camera = False
+        if ob.name.startswith("SIGHT_her_"):
+            # her kickers cast shadows in Cycles: unshadowed, their light went through one hand
+            # into the other and came back out of the skin as a hot orange line (subsurface),
+            # e.g. where her wrists cross in the tie (63-80) and on her hands in the reveal
+            lt.use_shadow = True
+        if lt.use_custom_distance and ob.parent is None and ob.animation_data is None and ob.light_linking.receiver_collection is None:
+            reach = bpy.data.collections.new(f"CYC_reach.{ob.name}")
+            for o in bpy.data.objects:
+                if o.type not in ("MESH", "CURVE", "CURVES", "SURFACE", "META", "FONT") or not o.bound_box:
+                    continue
+                mw = o.matrix_world
+                pts = [mw @ Vector(c) for c in o.bound_box]
+                lo = Vector(tuple(min(q[i] for q in pts) for i in range(3)))
+                hi = Vector(tuple(max(q[i] for q in pts) for i in range(3)))
+                near = Vector(tuple(min(max(ob.location[i], lo[i]), hi[i]) for i in range(3)))
+                if (near - ob.location).length <= lt.cutoff_distance + 0.5:
+                    reach.objects.link(o)
+            ob.light_linking.receiver_collection = reach
+            print(f"CYCLES {ob.name}: cutoff {lt.cutoff_distance:.0f} m -> linked to {len(reach.objects)} objects", flush=True)
+        dif, spec = lt.diffuse_factor, lt.specular_factor
+        if abs(dif - 1.0) < 1e-3 and abs(spec - 1.0) < 1e-3:
+            continue
+        base = tuple(lt.color)
+        if dif < 1e-3 or spec < 1e-3:                    # one part only
+            keep = spec if dif < 1e-3 else dif
+            lt.color = tuple(c * keep for c in base)
+            ob.visible_diffuse = spec < 1e-3
+            ob.visible_glossy = dif < 1e-3
+            continue
+        lt.color = tuple(c * dif for c in base)
+        ob.visible_glossy = False
+        g_data = lt.copy()                               # shares the energy keys
+        g_data.color = tuple(c * spec for c in base)
+        g = bpy.data.objects.new(ob.name + ".gloss", g_data)
+        for coll in ob.users_collection:
+            coll.objects.link(g)
+        g.parent = ob
+        g.matrix_parent_inverse = Matrix.Identity(4)
+        g.visible_camera = g.visible_diffuse = g.visible_volume_scatter = False
+        g.light_linking.receiver_collection = ob.light_linking.receiver_collection
+    print(f"CYCLES lights: {len(lights)} from EEVEE's, now {sum(1 for o in bpy.data.objects if o.type == 'LIGHT')}", flush=True)
+
+
 def grain_image(size: int = 512, seed: int = 7):
     import numpy as np
 
@@ -1801,17 +2523,134 @@ def tie_material():
     return mat
 
 
+def pilot_tie_parts(rig) -> Dict[str, object]:
+    """The pilot's own knot and tails (separate objects on the head bone), by name."""
+    parts = {}
+    for o in rig.children_recursive:
+        n = o.name.lower()
+        if "blindfold" in n and "knot" in n:
+            parts["knot"] = o
+        elif "blindfold" in n and "tail" in n:
+            parts["tail." + o.name[-1].upper()] = o
+    return parts
+
+
+def rest_points(rig, ob) -> List[Vector]:
+    """A bone-parented mesh's vertices in the rig's armature space at rest."""
+    if ob.parent_type == "BONE" and ob.parent_bone:
+        bone = rig.data.bones[ob.parent_bone]
+        m = bone.matrix_local @ Matrix.Translation((0.0, bone.length, 0.0)) @ ob.matrix_parent_inverse @ ob.matrix_basis
+    else:
+        m = rig.matrix_world.inverted() @ ob.matrix_world
+    return [m @ v.co for v in ob.data.vertices]
+
+
+def tie_knot_rest(rig, b: Body) -> Vector:
+    """The scene's knot at rest (armature space): TIE_KNOT from her head centre, or on the
+    pilot's own knot when TIE_KNOT is None."""
+    if TIE_KNOT is None:
+        knot = pilot_tie_parts(rig).get("knot")
+        if knot is not None:
+            pts = rest_points(rig, knot)
+            return sum(pts, Vector()) / len(pts)
+        return b.hc + Vector((0.0, 0.11 * b.s, 0.0))
+    return b.hc + Vector(TIE_KNOT) * b.s
+
+
+def pilot_band_points(rig) -> List[Vector]:
+    for o in rig.children_recursive:
+        if o.name.lower().endswith("blindfold") and o.type == "MESH":
+            return rest_points(rig, o)
+    return []
+
+
+def tie_band_fit(rig, b: Body) -> Dict[str, object]:
+    """The scene tie's anchors and head radius (armature space, rest): TIE_ANCHOR / TIE_HEAD_R,
+    or measured on the pilot's band when None: its outer surface round her head centre."""
+    s, hc = b.s, b.hc
+    pts = pilot_band_points(rig)
+
+    def around(adeg: float, half: float = 4.0) -> List[Vector]:
+        d = Vector((math.sin(math.radians(adeg)), math.cos(math.radians(adeg)), 0.0))
+        return [p for p in pts if Vector((p.x - hc.x, p.y - hc.y, 0.0)).normalized().dot(d) > math.cos(math.radians(half))]
+
+    anchors = {}
+    for sd, sx in (("L", 1.0), ("R", -1.0)):
+        if TIE_ANCHOR is not None:
+            ax, ay = TIE_ANCHOR[0], TIE_ANCHOR[1]
+            az = TIE_ANCHOR[2] if len(TIE_ANCHOR) > 2 else 0.0
+            anchors[sd] = hc + Vector((sx * ax * s, ay * s, az * s))
+            continue
+        sel = around(sx * TIE_ANCHOR_DEG)
+        if sel:
+            r = max(Vector((p.x - hc.x, p.y - hc.y, 0.0)).length for p in sel)
+            z = 0.5 * (min(p.z for p in sel) + max(p.z for p in sel))
+            a = math.radians(sx * TIE_ANCHOR_DEG)
+            anchors[sd] = Vector((hc.x + r * math.sin(a), hc.y + r * math.cos(a), z))
+        else:
+            anchors[sd] = hc + Vector((sx * 0.07 * s, 0.075 * s, 0.0))
+    # the sphere the ribbons are kept outside: centred at the band's mid-height at the back (it
+    # rides ~3 cm above the eye line there), its radius the band's outer surface
+    back = [q for a in range(-70, 71, 10) for q in around(a, 5.0)]
+    dz = (0.5 * (min(q.z for q in back) + max(q.z for q in back)) - hc.z) if back else 0.0
+    centre = hc + Vector((0.0, 0.0, dz))
+    if TIE_HEAD_R is not None:
+        r_head = TIE_HEAD_R * s
+    else:
+        ds = sorted(Vector((q.x - hc.x, q.y - hc.y, 0.0)).length for q in back)
+        r_head = (ds[int(0.8 * (len(ds) - 1))] + 0.001 * s) if ds else 0.10 * s
+    return {"anchors": anchors, "r_head": r_head, "centre": centre}
+
+
+def tie_fit_report(rig, b: Body) -> None:
+    """Measure the pilot's knot, band and tails against the TIE_* settings (printed as "TIE fit")."""
+    parts = pilot_tie_parts(rig)
+    s = b.s
+    fit = tie_band_fit(rig, b)
+    rep = {"scene_knot_from_head_centre_s": tuple(round(c, 3) for c in (tie_knot_rest(rig, b) - b.hc) / s),
+           "tie_hands_shift_m": tuple(round(c, 3) for c in b.knot_shift),
+           "scene_anchors_from_head_centre_s": {sd: tuple(round(c, 3) for c in (a - b.hc) / s) for sd, a in fit["anchors"].items()},
+           "scene_head_r_s": round(fit["r_head"] / s, 3),
+           "scene_head_sphere_centre_from_head_centre_s": tuple(round(c, 3) for c in (fit["centre"] - b.hc) / s),
+           "scene_ribbon_width_s": TIE_WIDTH}
+    if "knot" in parts:
+        pts = rest_points(rig, parts["knot"])
+        c = sum(pts, Vector()) / len(pts)
+        rep["pilot_knot_from_head_centre_s"] = tuple(round(v, 3) for v in (c - b.hc) / s)
+    for o in rig.children_recursive:
+        if o.name.lower().endswith("blindfold") and o.type == "MESH":
+            pts = rest_points(rig, o)
+            back = [p for p in pts if p.y > b.hc.y + 0.04 * s]          # the band's back, where the ends leave it
+            if back:
+                rep["pilot_band_height_at_back_s"] = round((max(p.z for p in back) - min(p.z for p in back)) / s, 3)
+    for k in ("tail.L", "tail.R"):
+        if k in parts:
+            pts = rest_points(rig, parts[k])
+            rep[f"pilot_{k}_lowest_z_m"] = round(min(p.z for p in pts), 3)
+    print("TIE fit", rep)
+
+
 def build_tie(rig, b: Body, samples: Dict[int, Dict[str, Matrix]], total: int) -> List[object]:
     s = b.s
     bl = rig.data.bones
     head_rest_inv = bl["head"].matrix_local.inverted()
     hc = b.hc
-    r_head = 0.10 * s
-    knot_rest = hc + Vector((0.0, 0.11 * s, 0.0))
-    anchors = {sd: hc + Vector((sx * 0.07 * s, 0.075 * s, 0.0)) for sd, sx in (("L", 1.0), ("R", -1.0))}
+    fit = tie_band_fit(rig, b)
+    r_head = fit["r_head"]
+    knot_rest = tie_knot_rest(rig, b)
+    anchors = fit["anchors"]
+    # after the release the free ends hang the way the pilot's own tails do (they take over at
+    # TIE_HANDOVER): from the knot toward each tail's rest tip; centred and straight down if none
+    parts = pilot_tie_parts(rig)
+    tail_tip = {}
+    for sd in "LR":
+        ob = parts.get(f"tail.{sd}")
+        if ob is not None:
+            tp = rest_points(rig, ob)
+            tail_tip[sd] = max(tp, key=lambda q: (q - knot_rest).length) - knot_rest
     mat = tie_material()
     coll = rig.users_collection[0]
-    width = 0.034 * s
+    width = TIE_WIDTH * s
 
     def head_pt(m: Matrix, p: Vector) -> Vector:
         return m @ (head_rest_inv @ p)
@@ -1862,19 +2701,25 @@ def build_tie(rig, b: Body, samples: Dict[int, Dict[str, Matrix]], total: int) -
             G = hm @ Vector((0.0, bl[f"hand.{sd}"].length * 0.5, 0.0))
             # free tails: from the knot, down and out, swinging a little as they settle
             swing = math.sin((f - F_RELEASE) / 3.2) * math.exp(-(f - F_RELEASE) / 14.0) if f > F_RELEASE else 0.0
-            down = head_pt(m, knot_rest + Vector((sx * 0.025 * s, 0.035 * s, 0.0))) - Vector((0.0, 0.0, 0.09 * s))
+            if sd in tail_tip:
+                down = head_pt(m, knot_rest + tail_tip[sd] * 0.5)
+            else:
+                down = head_pt(m, knot_rest + Vector((sx * 0.025 * s, 0.035 * s, 0.0))) - Vector((0.0, 0.0, 0.09 * s))
             G_free = down + Vector((sx * 0.012 * s * swing, 0.02 * s * swing, 0.0))
             G = G.lerp(G_free, rel)
             mid = A.lerp(G, 0.5).lerp(K, kw)
-            p1 = outside(m, A.lerp(mid, 0.5), hc)
+            p1 = outside(m, A.lerp(mid, 0.5), fit["centre"])
             # the end beyond the grip, falling below her hand (or below the free tail)
             tdir = (G - mid).normalized() if (G - mid).length > 1e-4 else Vector((0.0, 0.0, -1.0))
             T = G + (tdir * 0.4 + Vector((0.0, 0.0, -1.0))).normalized() * 0.07 * s
-            T_free = G_free - Vector((0.0, -0.01 * s, 0.10 * s))
+            if sd in tail_tip:
+                T_free = head_pt(m, knot_rest + tail_tip[sd]) + Vector((sx * 0.02 * s * swing, 0.03 * s * swing, 0.0))
+            else:
+                T_free = G_free - Vector((0.0, -0.01 * s, 0.10 * s))
             T = T.lerp(T_free, rel)
             T = lag[sd].lerp(T, 0.6) if sd in lag else T
             lag[sd] = T
-            pts = [A, p1, outside(m, mid, hc), mid.lerp(G, 0.5), G, T]
+            pts = [A, p1, outside(m, mid, fit["centre"]), mid.lerp(G, 0.5), G, T]
             for i, p in enumerate(pts):
                 curves[sd].points[i].co = (p.x, p.y, p.z, 1.0)
                 curves[sd].points[i].keyframe_insert("co", frame=f)
@@ -1884,14 +2729,450 @@ def build_tie(rig, b: Body, samples: Dict[int, Dict[str, Matrix]], total: int) -
         knot.scale = (max(sc, 0.001),) * 3
         for path in ("location", "rotation_euler", "scale"):
             knot.keyframe_insert(path, frame=f)
-    # the pilot's own knot and tails (if separate objects) give way to these
-    for o in rig.children_recursive:
-        n = o.name.lower()
-        if "blindfold" in n and ("knot" in n or "tail" in n):
-            o.hide_render = True
-            o.hide_viewport = True
-            print(f"TIE hid the pilot's {o.name}")
+    # The hand-over: these play the tie; the pilot's own knot and tails take over at
+    # TIE_HANDOVER. (Keyed both ways: set_blindfold keys every blindfold part visible on frame 1,
+    # which an unkeyed hide would lose to on playback.)
+    for ob, shown in [(o, True) for o in objs] + [(o, False) for o in pilot_tie_parts(rig).values()]:
+        for f, vis in ((1, shown), (TIE_HANDOVER, not shown)):
+            ob.hide_render = ob.hide_viewport = not vis
+            ob.keyframe_insert("hide_render", frame=f)
+            ob.keyframe_insert("hide_viewport", frame=f)
+    print(f"TIE hands over to the pilot's {sorted(o.name for o in pilot_tie_parts(rig).values())} on {TIE_HANDOVER}")
     return objs
+
+
+def build_tail_swing(rig, b: Body, samples: Dict[int, Dict[str, Matrix]], total: int) -> Optional[object]:
+    """Secondary motion for the pilot's own blindfold tails (rigid meshes on the head bone): a
+    small armature of its own on the head bone, a TAIL_BONES chain per tail fitted down the
+    tail's middle, weights by distance along it, and an Armature modifier first in each tail's
+    stack (scene-side only). The chains are simulated in world space from the sampled head and
+    keyed from TIE_HANDOVER on (rest before)."""
+    parts = pilot_tie_parts(rig)
+    tails = {k[-1]: parts[k] for k in ("tail.L", "tail.R") if k in parts and parts[k].type == "MESH"}
+    if not tails:
+        print("TAILS none on this pilot: no swing")
+        return None
+    s = b.s
+    bl = rig.data.bones
+    head_rest = bl["head"].matrix_local.copy()
+    head_len = bl["head"].length
+    knot = parts.get("knot")
+    knot_c = None
+    if knot is not None:
+        kp = rest_points(rig, knot)
+        knot_c = sum(kp, Vector()) / len(kp)
+    # 1. a chain down the middle of each tail (rest, armature space)
+    chains: Dict[str, List[Vector]] = {}
+    verts: Dict[str, List[Vector]] = {}
+    for sd, ob in tails.items():
+        pts = rest_points(rig, ob)
+        verts[sd] = pts
+        top = knot_c if knot_c is not None else max(pts, key=lambda p: p.z)
+        near = sorted(pts, key=lambda p: (p - top).length)[:4]
+        root = sum(near, Vector()) / len(near)
+        order = sorted(pts, key=lambda p: (p - root).length)
+        nb = 10
+        cents = [root]
+        for k in range(nb):
+            chunk = order[k * len(order) // nb:(k + 1) * len(order) // nb]
+            if chunk:
+                cents.append(sum(chunk, Vector()) / len(chunk))
+        cents.append(max(pts, key=lambda p: (p - root).length).lerp(cents[-1], 0.3))
+        acc = [0.0]
+        for a_, b_ in zip(cents, cents[1:]):
+            acc.append(acc[-1] + (b_ - a_).length)
+        joints = []
+        for i in range(TAIL_BONES + 1):
+            t = acc[-1] * i / TAIL_BONES
+            k = max(j for j in range(len(acc) - 1) if acc[j] <= t + 1e-9) if t < acc[-1] else len(acc) - 2
+            u = (t - acc[k]) / max(1e-9, acc[k + 1] - acc[k])
+            joints.append(cents[k].lerp(cents[k + 1], min(1.0, u)))
+        chains[sd] = joints
+    # 2. the armature, on her head bone, its space = hers at rest
+    coll = rig.users_collection[0]
+    arm = bpy.data.armatures.new("SIGHT_tails_rig")
+    ob_arm = bpy.data.objects.new("SIGHT_tails_rig", arm)
+    coll.objects.link(ob_arm)
+    ob_arm.parent = rig
+    ob_arm.parent_type = "BONE"
+    ob_arm.parent_bone = "head"
+    ob_arm.matrix_parent_inverse = (head_rest @ Matrix.Translation((0.0, head_len, 0.0))).inverted()
+    # edit mode on this armature ALONE: with her rig selected too, multi-object editing would
+    # take hers through edit mode as well (rebuilding her bones under every reference held)
+    vl = bpy.context.view_layer
+    prev_active = vl.objects.active
+    prev_sel = [o for o in vl.objects if o.select_get()]
+    for o in prev_sel:
+        o.select_set(False)
+    ob_arm.select_set(True)
+    vl.objects.active = ob_arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    for sd, joints in chains.items():
+        parent = None
+        for i in range(TAIL_BONES):
+            eb = arm.edit_bones.new(f"tail.{sd}.{i}")
+            eb.head, eb.tail = joints[i], joints[i + 1]
+            eb.roll = 0.0
+            if parent is not None:
+                eb.parent = parent
+                eb.use_connect = True
+            parent = eb
+    bpy.ops.object.mode_set(mode="OBJECT")
+    ob_arm.select_set(False)
+    for o in prev_sel:
+        o.select_set(True)
+    vl.objects.active = prev_active
+    ob_arm.hide_render = True
+    # 3. weights by distance along the chain, and the modifier first in the stack
+    for sd, ob in tails.items():
+        joints = chains[sd]
+        groups = [ob.vertex_groups.new(name=f"tail.{sd}.{i}") for i in range(TAIL_BONES)]
+        for vi, p in enumerate(verts[sd]):
+            best = (1e9, 0.0)
+            for i in range(TAIL_BONES):
+                a_, b_ = joints[i], joints[i + 1]
+                seg = b_ - a_
+                t = max(0.0, min(1.0, (p - a_).dot(seg) / max(1e-12, seg.length_squared)))
+                d = (a_ + seg * t - p).length
+                if d < best[0]:
+                    best = (d, i + t)
+            sp = best[1]
+            ws = [max(0.0, 1.0 - abs(sp - (i + 0.5))) for i in range(TAIL_BONES)]
+            tot = sum(ws) or 1.0
+            for i, w in enumerate(ws):
+                if w > 0.0:
+                    groups[i].add([vi], w / tot, "REPLACE")
+        mod = ob.modifiers.new("SIGHT_tail_swing", "ARMATURE")
+        mod.object = ob_arm
+        mod.use_vertex_groups = True
+        try:
+            with bpy.context.temp_override(object=ob, active_object=ob):
+                bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)
+        except Exception as exc:   # noqa: BLE001  (last in the stack also works: SUBSURF carries the weights)
+            print("TAILS modifier stays last:", exc)
+    # 4. simulate. World transform of her rest armature space at frame f:
+    mw = rig.matrix_world
+    W = {f: mw @ samples[f]["head"] @ head_rest.inverted() for f in range(1, total + 1)}
+    up = Vector((0.0, 0.0, 1.0))
+    R0 = mw.to_3x3()
+
+    def head_at(t: float) -> Matrix:
+        f0 = max(1, min(total, int(math.floor(t))))
+        f1 = min(total, f0 + 1)
+        u = t - f0
+        a_, b_ = W[f0], W[f1]
+        loc = a_.to_translation().lerp(b_.to_translation(), u)
+        rot = a_.to_quaternion().slerp(b_.to_quaternion(), u)
+        return Matrix.Translation(loc) @ rot.to_matrix().to_4x4()
+
+    def yaw_only(rot3: Matrix) -> Matrix:
+        """The rotation's twist about world Z (swing-twist), as a matrix."""
+        q = rot3.to_quaternion()
+        tw = Quaternion((q.w, 0.0, 0.0, q.z))
+        return tw.normalized().to_matrix() if tw.magnitude > 1e-6 else Matrix.Identity(3)
+
+    colliders = []
+    for name, r in TAIL_COLLIDE:
+        bone = bl[name]
+        c_rest = 0.5 * (bone.head_local.copy() + bone.tail_local.copy())
+        # never push the rest shape: shrink a sphere to clear every free joint at rest
+        clear = min((j - c_rest).length for joints in chains.values() for j in joints[1:])
+        colliders.append((c_rest, min(r * s, clear - 0.005)))
+    dt = 1.0 / (FPS * TAIL_SUBSTEPS)
+    start = TIE_HANDOVER - 16
+    keyed = {}
+    for sd, joints in chains.items():
+        n = len(joints)
+        segs = [(joints[i] - joints[i - 1]) for i in range(1, n)]
+        lens = [v.length for v in segs]
+        omega = [2 * math.pi * (TAIL_FREQ[0] + (TAIL_FREQ[1] - TAIL_FREQ[0]) * i / (n - 1)) for i in range(n)]
+        rigid = [TAIL_RIGID[0] + (TAIL_RIGID[1] - TAIL_RIGID[0]) * (i - 1) / max(1, n - 2) for i in range(n)]
+
+        def targets(M: Matrix) -> List[Vector]:
+            D = M.to_3x3() @ R0.inverted()
+            Dz = yaw_only(D)
+            out = [M @ joints[0]]
+            for i in range(1, n):
+                e = R0 @ segs[i - 1]
+                d = (Dz @ e).lerp(D @ e, rigid[i]).normalized()
+                out.append(out[-1] + d * lens[i - 1])
+            return out
+
+        M = head_at(start)
+        p = targets(M)
+        prev = [v.copy() for v in p]
+        frames = {}
+        for step in range((total - start) * TAIL_SUBSTEPS + 1):
+            t = start + step * dt * FPS
+            M = head_at(t)
+            T = targets(M)
+            carry = (T[0] - p[0]) * (1.0 - TAIL_INERTIA)      # drag: the cloth is partly carried along
+            new = [T[0]]
+            for i in range(1, n):
+                v = (p[i] - prev[i]) / dt
+                acc = (T[i] - p[i]) * omega[i] ** 2 - v * (2.0 * TAIL_DAMP * omega[i])
+                new.append(p[i] + carry + v * dt + acc * dt * dt)
+            # inextensible (follow the leader) and inside a cone round the target, then out of
+            # her head, neck and back
+            for i in range(1, n):
+                d = new[i] - new[i - 1]
+                d = d.normalized() if d.length > 1e-9 else (T[i] - T[i - 1]).normalized()
+                tgt = (T[i] - T[i - 1]).normalized()
+                ang = d.angle(tgt, 0.0)
+                lim = math.radians(TAIL_MAX_SWING)
+                if ang > lim:
+                    axis = tgt.cross(d)
+                    if axis.length > 1e-9:
+                        d = Quaternion(axis.normalized(), lim) @ tgt
+                new[i] = new[i - 1] + d * lens[i - 1]
+                for c_rest, r in colliders:
+                    c = M @ c_rest
+                    off = new[i] - c
+                    if off.length < r:
+                        new[i] = c + (off.normalized() if off.length > 1e-9 else up) * r
+                        d = new[i] - new[i - 1]
+                        new[i] = new[i - 1] + d.normalized() * lens[i - 1]
+            prev, p = p, new
+            if step % TAIL_SUBSTEPS == 0:
+                frames[int(round(t))] = (M, [v.copy() for v in p])
+        keyed[sd] = frames
+    # 5. key the bones (armature space = her rest space: back through the frame's head)
+    pose = ob_arm.pose
+    swing_peak = {}
+    swing_log: Dict[str, Dict[int, float]] = {}
+    for sd, frames in keyed.items():
+        joints = chains[sd]
+        rest_m = [arm.bones[f"tail.{sd}.{i}"].matrix_local.to_quaternion() for i in range(TAIL_BONES)]
+        last = [None] * TAIL_BONES
+        for pb in (pose.bones[f"tail.{sd}.{i}"] for i in range(TAIL_BONES)):
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+            pb.keyframe_insert("rotation_quaternion", frame=1)
+            pb.keyframe_insert("rotation_quaternion", frame=start)
+        for f in range(start + 1, total + 1):
+            M, pts = frames[f]
+            q = [M.inverted() @ v for v in pts]
+            R_prev = Quaternion()
+            for i in range(TAIL_BONES):
+                r_dir = (joints[i + 1] - joints[i]).normalized()
+                n_dir = (q[i + 1] - q[i]).normalized()
+                R_i = (R_prev @ r_dir).rotation_difference(n_dir) @ R_prev
+                local = R_prev.inverted() @ R_i
+                basis = rest_m[i].inverted() @ local @ rest_m[i]
+                if last[i] is not None and basis.dot(last[i]) < 0.0:
+                    basis.negate()
+                last[i] = basis
+                pb = pose.bones[f"tail.{sd}.{i}"]
+                pb.rotation_quaternion = basis
+                pb.keyframe_insert("rotation_quaternion", frame=f)
+                R_prev = R_i
+            ang = math.degrees((q[-1] - q[0]).normalized().angle((joints[-1] - joints[0]).normalized()))
+            if f >= F_KF and ang > swing_peak.get(sd, (0.0, 0))[0]:
+                swing_peak[sd] = (round(ang, 1), f)
+            swing_log.setdefault(sd, {})[f] = ang
+    print(f"TAILS swing on {sorted(tails)} from {start}; chain {[round(sum((c[i + 1] - c[i]).length for i in range(TAIL_BONES)), 3) for c in chains.values()]} m;"
+          f" colliders {[round(r, 3) for _, r in colliders]}; peak swing off rest, head space (deg, frame) {swing_peak}")
+    for sd, log in swing_log.items():
+        print(f"TAILS {sd} swing (deg off rest, head space) every 6 from 140: " + " ".join(f"{f}:{log[f]:.0f}" for f in range(140, total + 1, 6) if f in log))
+    ob_arm["swing_log"] = {sd: {str(f): round(a, 1) for f, a in log.items()} for sd, log in swing_log.items()}
+    return ob_arm
+
+
+# --------------------------------------------------------------------------------------
+# Her readability (pass 4): rim light, not fill. Two small kickers sit behind her as each
+# shot's camera sees her, high and to either side, and follow her chest, so her silhouette
+# edges (arms, hooks, shoulders, head) catch a thin violet / cool-white line against the dark
+# room; cut off short (they never reach the walls, the glass or the mech). Plus a little more
+# of her suit's own seam glow (scene copy of the material only).
+# --------------------------------------------------------------------------------------
+
+RIM_SHOTS = {"reveal": 0.75, "palm": 0.8, "final": 1.25}  # energy scale per shot; other shots: off (the
+                                                           # reveal's lights her reflection in the glass too)
+RIM_W = 160.0                     # each kicker, W, at scale 1
+RIM_BACK, RIM_SIDE, RIM_UP = 1.3, 0.62, 0.5   # metres from her chest: away from the camera, to the side, up
+RIM_SPEC = 0.4                    # specular share (full spec blew out the glossy shoulder plates)
+RIM_COLOURS = {"L": (0.70, 0.55, 1.0), "R": (0.80, 0.86, 1.0)}   # screen left violet, screen right cool white
+SEAM_LIFT = 1.7                   # her suit's seam emission, x
+
+# Pass 5, before the final: the shots still murky in pass 4 (the tie close-up, the palm shot's
+# close spin crops around 213 and 221, the final's rise 303-310) get more of the same kind of
+# light. Still no flat fill, and no change to the room's light or the exposure; every light here
+# is linked to her (and the tie's cloth) only. --lift 0 renders pass 4's light.
+#   - The rim kickers get stronger in the palm and final shots, and work in the tie shot too,
+#     framed on her head there (a close-up), not her chest.
+#   - A top kicker above her, a little toward the camera, catches the tops of her shoulders,
+#     arms and hooks, her hair, the knot and the blindfold's tails: the camera's side of her
+#     silhouette, which the rims (behind her) only find at the far edges.
+#   - Two tall strip lights, one each side of her and a little behind her as the camera sees
+#     her, that only reflect (no diffuse: they light nothing flat): her suit is glossy black, so
+#     it shows its shape only by what it reflects. They draw long highlights down her flanks,
+#     legs and arms, which is what lets the spin crops (213-227) and the final's legs read.
+#     (A diffuse bounce card was tried first: on the black suit it showed nothing.)
+#   - Her suit's seams a little brighter in the palm and final shots (on top of SEAM_LIFT).
+LIFT_RIM = {"tie": 0.5, "palm": 0.5, "final": 0.6}   # added to RIM_SHOTS (x --lift)
+RIM_FRAMING = {"tie": ("head", 0.9, 0.42, 0.12, 0.0)}   # shot: (her point, back, side, up, aim lift);
+                                                         # others: ("chest", RIM_BACK, RIM_SIDE, RIM_UP, 0.18)
+TOP_SHOTS = {"tie": 10.0, "palm": 24.0, "final": 50.0}  # W (x --lift)
+TOP_AT = {"tie": ("head", 0.75, 0.30, "knot"), "palm": ("head", 0.95, 0.35, "chest"), "final": ("head", 0.95, 0.35, "chest")}
+                                                         # shot: (above, metres up, metres toward the camera, aimed at)
+TOP_SPEC = 0.5
+TOP_COLOUR = (0.78, 0.82, 1.0)
+STRIP_SHOTS = {"palm": 90.0, "final": 60.0}             # W each (x --lift)
+STRIP_ANGLE, STRIP_DIST = 105.0, 1.3                    # degrees round from the camera's side of her; metres
+STRIP_SIZE = (0.3, 1.9)                                 # m: narrow and tall, from her shins to above her head
+STRIP_COLOURS = {"L": (0.76, 0.64, 1.0), "R": (0.80, 0.86, 1.0)}
+SEAM_SHOTS = {"palm": 1.3, "final": 1.4}                # x on top of SEAM_LIFT (x --lift)
+
+
+def her_light_receivers(rig):
+    """Her meshes (body, gear, blindfold, tails) and the scene's tie cloth: what her lights may light."""
+    recv = bpy.data.collections.get("SIGHT_her_rim_receivers")
+    if recv is None:
+        recv = bpy.data.collections.new("SIGHT_her_rim_receivers")
+        obs = [o for o in rig.children_recursive if o.type in ("MESH", "CURVES", "CURVE")]
+        obs += [o for o in bpy.data.objects if o.name.startswith("SIGHT_tie_") and o not in obs]
+        for o in obs:
+            recv.objects.link(o)
+    return recv
+
+
+def build_her_rim(coll, specs, ranges, pil, rig, gain: float = 1.0, lift: float = 1.0) -> List[object]:
+    sc_ranges = {n: (a, b) for n, a, b in ranges}
+    up = Vector((0.0, 0.0, 1.0))
+    # light linking: the kickers light her (body, gear, blindfold, tails) and nothing else, so
+    # no pool on the floor and no highlight of them in the glass
+    recv = her_light_receivers(rig)
+
+    def cam_frame(name, f, f0, f1, at):
+        loc_c = Vector(specs[name](f, (f - f0) / max(1, f1 - f0))[0])
+        c = pil[f][at]
+        fwd = c - loc_c
+        fwd.z = 0.0
+        fwd.normalize()
+        return loc_c, c, fwd, fwd.cross(up).normalized()     # side: screen right
+
+    def follow(ob, name, f0, f1, place):
+        for f in range(f0, f1 + 1):
+            loc, aim = place(f)
+            ob.location = loc
+            ob.rotation_euler = (aim - loc).to_track_quat("-Z", "Y").to_euler("XYZ", ob.rotation_euler)
+            ob.keyframe_insert("location", frame=f)
+            ob.keyframe_insert("rotation_euler", frame=f)
+
+    def key_energy(ob, per_shot):
+        energy = [(1, 0.0)]
+        for name, (f0, f1) in sc_ranges.items():
+            w = per_shot.get(name, 0.0)
+            energy += [(f0, w), (f1, w)]
+        key_value(ob.data, "energy", sorted(energy), attr="energy")
+        for fc in fcurves_of(ob.data.animation_data.action):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+
+    out = []
+    rim_k = {n: (RIM_SHOTS.get(n, 0.0) + LIFT_RIM.get(n, 0.0) * lift) * gain for n in sc_ranges}
+    for sd, sgn in (("L", -1.0), ("R", 1.0)):
+        ob = area_light(f"SIGHT_her_rim.{sd}", coll, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), 0.0, 0.45, RIM_COLOURS[sd], cutoff=3.2, shadow=False, spec=RIM_SPEC)
+        ob.light_linking.receiver_collection = recv
+        try:
+            ob.data.spread = math.radians(75.0)
+        except AttributeError:
+            pass
+        for name, (f0, f1) in sc_ranges.items():
+            if rim_k[name] <= 0.0:
+                continue
+            at, back, side_m, up_m, aim_up = RIM_FRAMING.get(name, ("chest", RIM_BACK, RIM_SIDE, RIM_UP, 0.18))
+
+            def place(f, name=name, f0=f0, f1=f1, at=at, back=back, side_m=side_m, up_m=up_m, aim_up=aim_up):
+                _, c, fwd, side = cam_frame(name, f, f0, f1, at)
+                return c + fwd * back + side * (sgn * side_m) + up * up_m, c + up * aim_up
+            follow(ob, name, f0, f1, place)
+        key_energy(ob, {n: RIM_W * k for n, k in rim_k.items()})
+        out.append(ob)
+    if lift <= 0.0:
+        return out
+
+    top = area_light("SIGHT_her_top", coll, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), 0.0, 0.5, TOP_COLOUR, cutoff=3.2, shadow=False, spec=TOP_SPEC)
+    top.light_linking.receiver_collection = recv
+    for name, (f0, f1) in sc_ranges.items():
+        if TOP_SHOTS.get(name, 0.0) <= 0.0:
+            continue
+        at, up_m, toward, aim_at = TOP_AT[name]
+
+        def place(f, name=name, f0=f0, f1=f1, at=at, up_m=up_m, toward=toward, aim_at=aim_at):
+            _, c, fwd, _ = cam_frame(name, f, f0, f1, at)
+            return c - fwd * toward + up * up_m, pil[f][aim_at] + (up * 0.15 if aim_at == "chest" else Vector())
+        follow(top, name, f0, f1, place)
+    key_energy(top, {n: w * lift for n, w in TOP_SHOTS.items()})
+    out.append(top)
+
+    for sd, sgn in (("L", -1.0), ("R", 1.0)):
+        strip = area_light(f"SIGHT_her_strip.{sd}", coll, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0), 0.0, STRIP_SIZE[0], STRIP_COLOURS[sd],
+                           size_y=STRIP_SIZE[1], cutoff=3.2, shadow=False, spec=1.0)
+        strip.data.diffuse_factor = 0.0                  # reflection only
+        strip.light_linking.receiver_collection = recv
+        for name, (f0, f1) in sc_ranges.items():
+            if STRIP_SHOTS.get(name, 0.0) <= 0.0:
+                continue
+
+            def place(f, name=name, f0=f0, f1=f1, sgn=sgn):
+                _, c, fwd, _ = cam_frame(name, f, f0, f1, "chest")
+                a = math.radians(STRIP_ANGLE) * sgn       # round from the camera's side (-fwd), screen left / right
+                d = Matrix.Rotation(a, 3, "Z") @ (-fwd)
+                at = Vector((c.x, c.y, c.z - 0.25))       # the strip's centre: a little below her chest
+                return at + d * STRIP_DIST, at
+            follow(strip, name, f0, f1, place)
+        key_energy(strip, {n: w * lift for n, w in STRIP_SHOTS.items()})
+        out.append(strip)
+    return out
+
+
+def key_seam_shots(ranges, lift: float) -> None:
+    """Per shot, scale the seam lift (SEAM_SHOTS) on the multiply nodes lift_suit_seams made."""
+    if lift <= 0.0:
+        return
+    for m in bpy.data.materials:
+        nd = m.node_tree.nodes.get("SIGHT_seam_lift") if m.node_tree else None
+        if nd is None:
+            continue
+        sock = nd.inputs[1]
+        base = sock.default_value
+        for name, f0, f1 in ranges:
+            k = 1.0 + (SEAM_SHOTS.get(name, 1.0) - 1.0) * lift
+            for f in (f0, f1):
+                sock.default_value = base * k
+                sock.keyframe_insert("default_value", frame=f)
+        for fc in fcurves_of(m.node_tree.animation_data.action):
+            for kp in fc.keyframe_points:
+                kp.interpolation = "CONSTANT"
+        sock.default_value = base
+
+
+def lift_suit_seams(rig, gain: float) -> None:
+    """Scale the emission of her suit's seams (scene copy of the material)."""
+    done = set()
+    for o in rig.children_recursive:
+        for slot in getattr(o, "material_slots", []):
+            m = slot.material
+            if m is None or m.name in done or "suit" not in m.name.lower() or not m.node_tree:
+                continue
+            done.add(m.name)
+            nt = m.node_tree
+            for nd in list(nt.nodes):
+                if nd.type != "EMISSION":
+                    continue
+                st = nd.inputs["Strength"]
+                if st.is_linked:
+                    src = st.links[0].from_socket
+                    mul = nt.nodes.new("ShaderNodeMath")
+                    mul.operation = "MULTIPLY"
+                    mul.name = "SIGHT_seam_lift"
+                    mul.inputs[1].default_value = gain
+                    nt.links.new(src, mul.inputs[0])
+                    nt.links.new(mul.outputs[0], st)
+                else:
+                    st.default_value *= gain
+    print(f"SEAMS x{gain} on {sorted(done)}")
 
 
 PILOT_SAMPLE = ("root", "hips", "spine", "chest", "neck", "head", "eye.L", "eye.R",
@@ -1929,12 +3210,14 @@ def build_scene(o: Dict[str, object]) -> Dict[str, object]:
             break
         except Exception:   # noqa: BLE001
             break
+    lift_suit_seams(rig, SEAM_LIFT)
     samples = perf.sample(TOTAL, PILOT_SAMPLE)
     tie_objs = build_tie(rig, perf.b, samples, TOTAL)
+    tie_fit_report(rig, perf.b)
     pil: Dict[int, Dict[str, Vector]] = {}
     mw = rig.matrix_world
     bl = rig.data.bones
-    knot_local = perf.b.hc + Vector((0.0, 0.10 * perf.b.s, 0.0))
+    knot_local = tie_knot_rest(rig, perf.b) - Vector((0.0, 0.01 * perf.b.s, 0.0))      # the tie camera's aim
     band_rel = bl["head"].matrix_local.inverted() @ Vector((0.0, perf.b.eye_y - 0.012, perf.b.eye_z))
     for f, mats in samples.items():
         head_m = mats["head"]
@@ -1974,10 +3257,11 @@ def build_scene(o: Dict[str, object]) -> Dict[str, object]:
         mech_glow_keys(TOTAL)
     mec = mech.sample(range(1, TOTAL + 1), ("chest", "head", "hand.L", "hand.R", "hips"))
     print(f"MECH source {mech_src}")
+    tails_rig = build_tail_swing(rig, perf.b, samples, TOTAL)
 
     # 3. Environment
     deck = build_deck(env)
-    build_station(env)
+    station = build_station(env)
     well = build_space(env, TOTAL)
     ranges = shot_ranges()
     R = {n: (a, b) for n, a, b in ranges}
@@ -1988,6 +3272,12 @@ def build_scene(o: Dict[str, object]) -> Dict[str, object]:
             ob.hide_render = h
             ob.keyframe_insert("hide_render", frame=f)
 
+    # the station is only in the establishing shot
+    for ob in station:
+        for f, h in ((1, False), (R["tie"][0], True)):
+            ob.hide_render = h
+            ob.keyframe_insert("hide_render", frame=f)
+
     # 4. Light. Interior: cool and dim. Exterior sun only in the establishing shot.
     area_light("SIGHT_ceiling_fill", lights, (0.0, -0.8, CEIL - 0.05), (0.0, -0.8, 0.0), 55.0, 4.0, (0.72, 0.82, 1.0), size_y=3.0, shadow=False, spec=0.0)
     key = area_light("SIGHT_window_key", lights, (0.6, GLASS_Y - 0.35, 0.35), PILOT_AT + Vector((0.0, 0.0, 1.35)), 34.0, 2.2, (0.66, 0.74, 1.0), size_y=0.4, spec=0.0)
@@ -1995,19 +3285,26 @@ def build_scene(o: Dict[str, object]) -> Dict[str, object]:
     area_light("SIGHT_back_rim", lights, (-0.9, BACK_Y + 0.4, 2.6), PILOT_AT + Vector((0.0, 0.0, 1.5)), 22.0, 1.4, (0.7, 0.82, 1.0), shadow=False, spec=0.0)
     area_light("SIGHT_door_spill", lights, (0.0, BACK_Y + 0.3, 1.2), (0.0, 0.0, 0.6), 10.0, 1.2, (0.6, 0.75, 1.0), shadow=False, spec=0.0)
     key_value(key.data, "energy", [(1, 34.0), (R["final"][0] - 1, 34.0), (R["final"][0], 60.0), (TOTAL, 60.0)], attr="energy")
+    # the palm shot sees her three-quarter, side-on to the window key: a soft key from the
+    # camera's side for that shot only
+    pk = area_light("SIGHT_palm_key", lights, PILOT_AT + Vector((1.9, 1.2, 1.9)), PILOT_AT + Vector((0.0, 0.0, 1.3)), 0.0, 1.6, (0.7, 0.78, 1.0), shadow=True, spec=0.0)
+    key_value(pk.data, "energy", [(1, 0.0), (R["palm"][0] - 1, 0.0), (R["palm"][0], 30.0), (R["palm"][1], 30.0), (R["palm"][1] + 1, 0.0)], attr="energy")
+    for fc in fcurves_of(pk.data.animation_data.action):
+        for kp in fc.keyframe_points:
+            kp.interpolation = "CONSTANT"
     sun_d = bpy.data.lights.new("SIGHT_sun", "SUN")
     sun_d.color = (0.86, 0.92, 1.0)
     sun_d.angle = math.radians(0.6)
     sun = bpy.data.objects.new("SIGHT_sun", sun_d)
     lights.objects.link(sun)
     sun.rotation_euler = Vector((0.35, 0.45, -0.8)).normalized().to_track_quat("-Z", "Y").to_euler()
-    key_value(sun_d, "energy", [(1, 3.5), (R["station"][1], 3.5), (R["tie"][0], 0.0)], attr="energy")
+    key_value(sun_d, "energy", [(1, 5.0), (R["station"][1], 5.0), (R["tie"][0], 0.0)], attr="energy")
     wsun_d = bpy.data.lights.new("SIGHT_well_light", "SUN")
     wsun_d.color = (0.62, 0.38, 1.0)
     wsun = bpy.data.objects.new("SIGHT_well_light", wsun_d)
     lights.objects.link(wsun)
     wsun.rotation_euler = (-WELL_DIR).to_track_quat("-Z", "Y").to_euler()
-    key_value(wsun_d, "energy", [(1, 0.8), (R["station"][1], 0.8), (R["tie"][0], 0.0)], attr="energy")
+    key_value(wsun_d, "energy", [(1, 2.2), (R["station"][1], 2.2), (R["tie"][0], 0.0)], attr="energy")
     # the mech's own light, out of reach of the station (cutoffs), up as its eye opens
     mc = MECH_ANCHOR + Vector((0.0, 0.0, 4.5))
     rim = area_light("SIGHT_mech_rim", lights, mc + Vector((16.0, 24.0, 14.0)), mc, 0.0, 14.0, (0.78, 0.86, 1.0), cutoff=60.0, shadow=False)
@@ -2020,6 +3317,8 @@ def build_scene(o: Dict[str, object]) -> Dict[str, object]:
     # 5. Cameras and render
     specs = camera_specs(pil, mec, ranges)
     cams = build_cameras(specs, ranges, cams_c)
+    build_her_rim(lights, specs, ranges, pil, rig, gain=float(o["rim"]), lift=float(o["lift"]))
+    key_seam_shots(ranges, float(o["lift"]))
     setup_render(o["res"], o["samples"])
     for ob in bpy.data.objects:
         if ob.name.startswith("PILOT_") and ob.type == "MESH":
@@ -2028,7 +3327,7 @@ def build_scene(o: Dict[str, object]) -> Dict[str, object]:
                     m.render_levels = min(m.render_levels, 1)
     print(f"BUILD {time.time() - t0:.1f}s pilot={pilot_src} blindfold={bf_src} mech={mech_src}")
     return {"pilot": rig, "perf": perf, "pil": pil, "mec": mec, "mech": mech, "ranges": ranges, "cams": cams,
-            "pilot_src": pilot_src, "mech_src": mech_src, "bf_src": bf_src, "deck": deck}
+            "pilot_src": pilot_src, "mech_src": mech_src, "bf_src": bf_src, "deck": deck, "tails_rig": tails_rig}
 
 
 # --------------------------------------------------------------------------------------
@@ -2049,6 +3348,106 @@ def render_frame(path: Path, frame: int) -> float:
 def sheet_frames(ranges) -> List[int]:
     picks = {"station": 0.7, "tie": 0.6, "glow": 0.85, "reveal": 0.7, "palm": 0.85, "claw": 0.5, "final": 0.8}
     return [f0 + int((f1 - f0) * picks.get(n, 0.6)) for n, f0, f1 in ranges]
+
+
+# The twist check (pass 6, after James's "her legs are the wrong way around"): per frame, the
+# horizontal heading of the chest against the pelvis, of each knee against its foot and the
+# pelvis, and of each foot against the pelvis. Degrees; anything past these is a twist.
+TWIST_LIMITS = {"chest_hips": 50.0, "knee_foot": 30.0, "knee_hips": 50.0, "foot_hips": 50.0}
+TWIST_BONES = ("hips", "chest", "thigh.L", "thigh.R", "shin.L", "shin.R", "foot.L", "foot.R", "toe.L", "toe.R")
+
+
+def twist_sample(rigs: Sequence[object], total: int) -> List[Dict[int, Dict[str, Matrix]]]:
+    """Armature-space pose matrices of TWIST_BONES for every frame, geometry hidden meanwhile."""
+    sc = bpy.context.scene
+    hidden = [o for o in sc.objects if o.type in ("MESH", "CURVES", "CURVE") and not o.hide_viewport]
+    for o in hidden:
+        o.hide_viewport = True
+    out: List[Dict[int, Dict[str, Matrix]]] = [{} for _ in rigs]
+    for f in range(1, total + 1):
+        sc.frame_set(f)
+        for i, rig in enumerate(rigs):
+            out[i][f] = {n: rig.pose.bones[n].matrix.copy() for n in TWIST_BONES if n in rig.pose.bones}
+    for o in hidden:
+        o.hide_viewport = False
+    return out
+
+
+def twist_frames(rig, samples: Dict[int, Dict[str, Matrix]], leg_end: str = "shin") -> Dict[int, Dict[str, float]]:
+    """Per frame, signed heading differences (degrees, + to her left seen from above).
+
+    A bone's facing is her rest front (-Y in the armature) carried by that bone's rotation
+    from rest, so every bone faces the same way in the rest pose; the toes give the foot's.
+    A knee faces the way it bends (the knee off the line from the hip to the end of the lower
+    leg: the ankle, or the ball for the mech's digitigrade legs, leg_end="foot") once it bends
+    20 degrees or more, measured from the way it bends at rest if that is 15 degrees or more,
+    and the way the thigh's front faces when the leg is near straight."""
+    bones = rig.data.bones
+    rest = {n: bones[n].matrix_local.to_3x3().normalized() for n in TWIST_BONES if n in bones}
+    mw3 = rig.matrix_world.to_3x3().normalized()
+    front = Vector((0.0, -1.0, 0.0))
+
+    def heading(v: Vector) -> Optional[float]:
+        w = mw3 @ v
+        return math.degrees(math.atan2(w.y, w.x)) if math.hypot(w.x, w.y) > 1e-3 else None
+
+    def faced(m: Matrix, n: str) -> Vector:
+        return m.to_3x3().normalized() @ rest[n].transposed() @ front
+
+    def diff(a: Optional[float], b: Optional[float]) -> float:
+        return 0.0 if a is None or b is None else (a - b + 180.0) % 360.0 - 180.0
+
+    def knee_off(hip: Vector, knee: Vector, end: Vector) -> Tuple[float, Vector]:
+        he = end - hip
+        bend = math.degrees((knee - hip).angle(end - knee, 0.0))
+        return bend, knee - (hip + he * ((knee - hip).dot(he) / max(1e-8, he.length_squared)))
+
+    rest_knee = {}
+    for s in "LR":
+        bend, off = knee_off(bones[f"thigh.{s}"].head_local, bones[f"shin.{s}"].head_local, bones[f"{leg_end}.{s}"].tail_local)
+        rest_knee[s] = diff(heading(off), heading(front)) if bend >= 15.0 else 0.0     # her rest legs are near straight: 0
+    toe = "toe" if all(f"toe.{s}" in rest for s in "LR") else "foot"
+    out: Dict[int, Dict[str, float]] = {}
+    for f, m in samples.items():
+        hips = heading(faced(m["hips"], "hips"))
+        row = {"chest_hips": diff(heading(faced(m["chest"], "chest")), hips)}
+        for s in "LR":
+            th, sh = m[f"thigh.{s}"], m[f"shin.{s}"]
+            end = m[f"{leg_end}.{s}"] @ Vector((0.0, bones[f"{leg_end}.{s}"].length, 0.0))
+            bend, off = knee_off(th.to_translation(), sh.to_translation(), end)
+            if bend >= 20.0:
+                kh = heading(off)
+                kh = None if kh is None else kh - rest_knee[s]
+            else:
+                kh = heading(faced(th, f"thigh.{s}"))
+            fh = heading(faced(m[f"{toe}.{s}"], f"{toe}.{s}"))
+            row[f"knee_foot.{s}"] = diff(kh, fh)
+            row[f"knee_hips.{s}"] = diff(kh, hips)
+            row[f"foot_hips.{s}"] = diff(fh, hips)
+            row[f"bend.{s}"] = bend
+        out[f] = row
+    return out
+
+
+def twist_report(name: str, frames: Dict[int, Dict[str, float]], out: Path) -> Dict[str, object]:
+    """Worst value of each measure, and every frame past TWIST_LIMITS; a CSV of all frames."""
+    keys = ["chest_hips"] + [f"{k}.{s}" for k in ("knee_foot", "knee_hips", "foot_hips") for s in "LR"]
+    worst, over = {}, {}
+    for k in keys:
+        lim = TWIST_LIMITS[k.split(".")[0]]
+        f_w = max(frames, key=lambda f: abs(frames[f][k]))
+        worst[k] = {"deg": round(frames[f_w][k], 1), "frame": f_w}
+        bad = [f for f in sorted(frames) if abs(frames[f][k]) > lim]
+        if bad:
+            over[k] = bad
+    lines = ["frame," + ",".join(keys + ["bend.L", "bend.R"])]
+    for f in sorted(frames):
+        lines.append(f"{f}," + ",".join(f"{frames[f][k]:.1f}" for k in keys + ["bend.L", "bend.R"]))
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"twist_{name}.csv").write_text("\n".join(lines) + "\n")
+    rep = {"limits_deg": TWIST_LIMITS, "worst": worst, "over": over, "ok": not over}
+    print(f"TWIST {name} {'OK' if not over else 'OVER ' + str({k: (v[0], v[-1], len(v)) for k, v in over.items()})}")
+    return rep
 
 
 def check(info, out: Path) -> Dict[str, object]:
@@ -2078,6 +3477,11 @@ def check(info, out: Path) -> Dict[str, object]:
     rep["closest_m"] = {k: {"distance": round(v[0], 3), "frame": v[1]} for k, v in worst.items()}
     rep["eye_dark_before"] = F_EYE0
     rep["cuts"] = {n: [a, b_] for n, a, b_ in info["ranges"]}
+    # the twist check, her and the mech (it mirrors her a few frames late), all frames
+    mech_rig = info["mech"].rig
+    rigs = [rig] + ([mech_rig] if all(n in mech_rig.pose.bones for n in TWIST_BONES) else [])
+    sampled = twist_sample(rigs, TOTAL)
+    rep["twist"] = {nm: twist_report(nm, twist_frames(r, s, end), out) for nm, r, s, end in zip(("pilot", "mech"), rigs, sampled, ("shin", "foot"))}
     out.mkdir(parents=True, exist_ok=True)
     (out / "check.json").write_text(json.dumps(rep, indent=2))
     print("CHECK", json.dumps(rep))
@@ -2143,8 +3547,9 @@ def encode(frames_dir: Path, audio: Path, target: Path, share: bool) -> None:
     img = se.strips.new_image("picture", str(files[0]), 1, 1, fit_method="ORIGINAL")
     for f in files[1:TOTAL]:
         img.elements.append(f.name)
+    src_w = bpy.data.images.load(str(files[0]), check_existing=True).size[0] or 1280   # 1280 (EEVEE) or 1920 (Cycles final)
     img.transform.filter = "BILINEAR"
-    img.transform.scale_x = img.transform.scale_y = w / 1280
+    img.transform.scale_x = img.transform.scale_y = w / src_w
     se.strips.new_sound("bed", str(audio), 2, 1)
     r = sc.render
     try:
@@ -2189,7 +3594,9 @@ def make_sheet(out: Path) -> None:
     rows = (len(ranges) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * w + (cols + 1) * 8, rows * (h + 30) + 8 + 44), (12, 12, 16))
     draw = ImageDraw.Draw(sheet)
-    draw.text((10, 10), "The Sight: the Void Seer's intro (layout animatic, 7 shots, 13.7 s, 8 bars at 140 BPM)", fill=(220, 200, 255), font=font(22))
+    first = frames / "0001.png"
+    kind = "Cycles final" if first.exists() and Image.open(first).size[0] >= 1920 else "layout animatic"
+    draw.text((10, 10), f"The Sight: the Void Seer's intro ({kind}, 7 shots, 13.7 s, 8 bars at 140 BPM)", fill=(220, 200, 255), font=font(22))
     picks = {"station": 0.7, "tie": 0.6, "glow": 0.85, "reveal": 0.7, "palm": 0.85, "claw": 0.5, "final": 0.8}
     for i, (name, f0, f1) in enumerate(ranges):
         f = f0 + int((f1 - f0) * picks.get(name, 0.6))
@@ -2200,6 +3607,58 @@ def make_sheet(out: Path) -> None:
         draw.text((x + 4, y + h + 4), f"{i + 1}. {name}  {(f1 - f0 + 1) / FPS:.2f}s  f{f0}-{f1}", fill=(200, 170, 255), font=font(16))
     sheet.save(out / "sight_contact.png")
     print("SHEET", out / "sight_contact.png")
+    # Cut sheet: the frames either side of every cut, two cuts to a row.
+    w, h = 480, 270
+    cuts = list(zip(ranges, ranges[1:]))
+    rows = (len(cuts) + 1) // 2
+    cs = Image.new("RGB", (4 * w, rows * h), (0, 0, 0))
+    draw = ImageDraw.Draw(cs)
+    for i, ((na, _, a1), (nb_, b0, _)) in enumerate(cuts):
+        for j, f in enumerate((a1, b0)):
+            x, y = ((i % 2) * 2 + j) * w, (i // 2) * h
+            src = frames / f"{f:04d}.png"
+            if src.exists():
+                cs.paste(Image.open(src).convert("RGB").resize((w, h), Image.LANCZOS), (x, y))
+            draw.text((x + 6, y + 4), f"cut {i + 1}->{i + 2} ({na} -> {nb_}) f{f}", fill=(255, 255, 0), font=font(15))
+    cs.save(out / "sight_cuts.jpg", quality=90)
+    print("SHEET", out / "sight_cuts.jpg")
+
+
+def preview(info, out: Path, frames: Sequence[int]) -> None:
+    """Quick look at the performance: a fixed witness camera on her whole body (three-quarter, off
+    her right front), one on the mech from its matching side, and the cut itself, at half size and
+    few samples. Frames go to OUT/preview/{her,mech,cut}/NNNN.png."""
+    sc = bpy.context.scene
+    sc.render.resolution_percentage = 50
+    sc.eevee.taa_render_samples = 6
+    coll = bpy.data.collections["Cameras"]
+
+    def witness(name, loc, aim, lens):
+        cam = bpy.data.objects.new(name, bpy.data.cameras.new(name))
+        coll.objects.link(cam)
+        cam.data.lens = lens
+        cam.location = loc
+        cam.rotation_euler = (Vector(aim) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+        return cam
+
+    her = witness("WIT_her", PILOT_AT + Vector((1.85, 1.75, 0.95)), PILOT_AT + Vector((0.0, 0.0, 0.8)), 15.0)
+    fill = area_light("WIT_fill", bpy.data.collections["Lights"], PILOT_AT + Vector((1.6, 1.2, 2.2)), PILOT_AT + Vector((0.0, 0.0, 1.0)), 60.0, 2.0, (0.85, 0.88, 1.0), shadow=False, spec=0.0)
+    mc = MECH_ANCHOR + Vector((0.0, 0.0, 1.5))
+    mech = witness("WIT_mech", mc + Vector((-1.75, -1.55, 0.15)) * MECH_SCALE, mc, 22.0)
+    markers = [(m.name, m.frame, m.camera) for m in sc.timeline_markers]
+    for m in list(sc.timeline_markers):
+        sc.timeline_markers.remove(m)
+    times = []
+    for f in frames:
+        for cam, sub in ((her, "her"), (mech, "mech")):
+            sc.camera = cam
+            times.append(render_frame(out / "preview" / sub / f"{f:04d}.png", f))
+    for name, fr, cam in markers:
+        sc.timeline_markers.new(name, frame=fr).camera = cam
+    bpy.data.objects.remove(fill)
+    for f in frames:
+        times.append(render_frame(out / "preview" / "cut" / f"{f:04d}.png", f))
+    print(f"PREVIEW {frames[0]}-{frames[-1]} ({len(frames)} frames) mean {sum(times) / len(times):.2f}s/render")
 
 
 def main() -> None:
@@ -2214,6 +3673,8 @@ def main() -> None:
         encode(out / "frames", audio, out / "sight_share_720p.mp4", share=True)
         return
     info = build_scene(o)
+    if o["cycles_final"]:
+        setup_cycles(o["samples"], o["res"])
     if o["check"]:
         check(info, out)
     if o["layout"]:
@@ -2230,9 +3691,14 @@ def main() -> None:
         times = []
         for f in range(lo, hi + 1):
             times.append(render_frame(out / "frames" / f"{f:04d}.png", f))
-            if f % 12 == 0:
+            if f % 12 == 0 or o["cycles_final"]:
                 print(f"FRAME {f} {times[-1]:.2f}s", flush=True)
-        print(f"FRAMES {lo}-{hi} mean {sum(times) / len(times):.2f}s/frame total {sum(times):.0f}s")
+        line = f"FRAMES {lo}-{hi} mean {sum(times) / len(times):.2f}s/frame total {sum(times):.0f}s"
+        print(line, flush=True)
+        if o["cycles_final"]:
+            (out / f"times_{lo:04d}_{hi:04d}.txt").write_text(line + "\n" + "".join(f"{lo + i} {t:.1f}\n" for i, t in enumerate(times)))
+    if o.get("preview"):
+        preview(info, out, o["preview"])
     for k, spec in enumerate(o.get("views", [])):
         fr, loc, aim, lens = spec.split(":")
         data = bpy.data.cameras.new(f"VIEW{k}")

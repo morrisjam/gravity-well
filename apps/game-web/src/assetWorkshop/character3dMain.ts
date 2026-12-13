@@ -203,7 +203,7 @@ async function buildFighter(index: number): Promise<void> {
   const characterId = characterSelects[index].value;
   const asset = await loadFighterAsset(characterId);
   const palette = resolveFighterPalette(characterId, Number(paletteSelects[index].value));
-  const rig = new FighterRig(asset, palette);
+  const rig = new FighterRig(asset, palette, { detail: 'close' });
   rig.root.position.set(index === 0 ? -FIGHTER_X : FIGHTER_X, 0, 0);
   rig.materials.setOutlineThickness(Number(outline.value) / 10000);
   context.scene.add(rig.root, rig.fx.group);

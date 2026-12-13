@@ -150,6 +150,8 @@ type MissingEventPolicy = 'warn' | 'throw';
 export interface AudioEventSink {
   play(event: AudioEvent, route: AudioRoute): void;
   setBusVolume(bus: AudioBusId, volume: number): void;
+  stopSample?(id: string): void;
+  syncSpeech?(id: string | null, offset: number): void;
   setLoop?(key: string, request: AudioLoopRequest | null): void;
   preload?(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult>;
   unlock?(): Promise<boolean>;
@@ -172,7 +174,9 @@ export interface AudioSystemOptions {
 
 export interface AudioSystem {
   emit(event: AudioEvent): void;
-  /** Hold a looping sample at a level by key, every frame; null releases it (AudioLoopRequest). */
+  stopSample(id: string): void;
+  syncSpeech(id: string | null, offset: number): void;
+  /** Hold a looping sample at a level by key, every frame. */
   setLoop(key: string, request: AudioLoopRequest | null): void;
   preloadSamples(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult>;
   unlock(): Promise<boolean>;
@@ -214,6 +218,14 @@ class DeferredWebAudioEventSink implements AudioEventSink {
   setBusVolume(bus: AudioBusId, volume: number): void {
     this.busVolumes[bus] = volume;
     this.sink?.setBusVolume(bus, volume);
+  }
+
+  stopSample(id: string): void {
+    this.sink?.stopSample?.(id);
+  }
+
+  syncSpeech(id: string | null, offset: number): void {
+    this.sink?.syncSpeech?.(id, offset);
   }
 
   setLoop(key: string, request: AudioLoopRequest | null): void {
@@ -358,6 +370,12 @@ export function createAudioSystem(options?: AudioSystemOptions): AudioSystem {
     },
     setBusVolume(bus: AudioBusId, volume: number): void {
       sink.setBusVolume(bus, volume);
+    },
+    stopSample(id) {
+      sink.stopSample?.(id);
+    },
+    syncSpeech(id, offset) {
+      sink.syncSpeech?.(id, offset);
     },
     setLoop(key: string, request: AudioLoopRequest | null): void {
       sink.setLoop?.(key, request);

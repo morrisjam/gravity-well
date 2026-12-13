@@ -1,3 +1,5 @@
+import { MATCH_LINES } from '../matchLines';
+import { sampleId } from '../matchSequence';
 import type { AudioRoute, AudioSampleDefinitionV1, AudioSampleLibrary, AudioSampleVariantV1 } from './types';
 import { AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION } from './types';
 
@@ -55,9 +57,21 @@ export type AnnouncerLine =
   | 'launch' | 'dunk' | 'parry' | 'break' | 'clash'
   | 'perfect' | 'vanguard_wins' | 'hollow_wins' | 'abyssal_wins' | 'void_seer_wins' | 'bell_wins' | 'lost_to_the_well';
 
+// One sample per take lets the selector request just this pair. Mirror wins share a file.
+const pilotSamples = new Map<string, AudioSampleDefinitionV1>();
+for (const pair of MATCH_LINES) {
+  for (const take of [...pair.opening ?? [], ...pair.wins ?? []]) {
+    const id = sampleId(take);
+    pilotSamples.set(id, sample(id, [{
+      id: '1', sources: [{ src: `/assets/audio/pilots/${take.id}.mp3`, mimeType: 'audio/mpeg' }], gain: 1.32,
+    }], 1, 'steal-oldest'));
+  }
+}
+
 export const SOUND_LIBRARY: AudioSampleLibrary = {
   schemaVersion: AUDIO_SAMPLE_LIBRARY_SCHEMA_VERSION,
   samples: [
+  ...pilotSamples.values(),
   // Lance or claw wind-up whoosh, under the hit.
   sample('launch_swing', [take('launch_swing_1', 0.966), take('launch_swing_2', 0.653), take('launch_swing_3', 0.759)], 4, 'steal-oldest'),
   // A launch connecting.
@@ -176,8 +190,8 @@ export const MUSIC_TRACKS = {
 export type MusicTrackId = typeof MUSIC_TRACKS[keyof typeof MUSIC_TRACKS];
 const MUSIC_TRACK_IDS: ReadonlySet<string> = new Set(Object.values(MUSIC_TRACKS));
 
-/** Every sample but the music, for the preload when audio unlocks. */
-export const PRELOAD_SAMPLE_IDS = SOUND_LIBRARY.samples.map((sample) => sample.id).filter((id) => !MUSIC_TRACK_IDS.has(id));
+/** Shared effects and announcer, for the preload when audio unlocks. */
+export const PRELOAD_SAMPLE_IDS = SOUND_LIBRARY.samples.map((sample) => sample.id).filter((id) => !MUSIC_TRACK_IDS.has(id) && !pilotSamples.has(id));
 
 /**
  * Where each match track's big moment starts, in seconds: Vanguard's first drop, the

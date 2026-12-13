@@ -111,29 +111,62 @@ VANGUARD_FACE = mirror([
     ((0.0, -0.163, 1.545), (0.010, 0.010, 0.008), (0, 0.4, -0.3), 0.0010),
     # thinner, firmer lips
     ((0.0, -0.150, 1.507), (0.024, 0.010, 0.010), (0, 1, 0), 0.0010),
+    # round 2, toward the portrait: chiselled cheekbones over hollow cheeks, a defined jaw edge and a
+    # firmer, more forward chin; a lean temple
+    ((0.056, -0.098, 1.566), (0.016, 0.014, 0.010), (0.6, -0.8, 0.1), 0.0020),
+    ((0.052, -0.100, 1.524), (0.016, 0.020, 0.016), (-0.4, 1, 0), 0.0032),
+    ((0.050, -0.085, 1.478), (0.012, 0.020, 0.008), (0.5, -0.2, -1), 0.0026),
+    ((0.0, -0.141, 1.468), (0.014, 0.010, 0.010), (0, -1, -0.6), 0.0022),
+    ((0.062, -0.060, 1.610), (0.014, 0.030, 0.020), (-1, 0, 0), 0.0025),
 ])
 
 BELL_FACE = mirror([
-    # clearly feminine: softer, narrower jaw and chin, fuller lips, smaller nose, gentle cheekbones
-    ((0.058, -0.055, 1.490), (0.020, 0.030, 0.022), (-1, 0, 0.2), 0.0045),
-    ((0.046, -0.095, 1.476), (0.020, 0.022, 0.012), (-0.7, 0.2, 0.4), 0.0030),
-    ((0.012, -0.135, 1.477), (0.010, 0.012, 0.012), (-1, 0, 0), 0.0016),
-    ((0.0, -0.138, 1.475), (0.016, 0.012, 0.012), (0, 1, 0.3), 0.0018),
-    ((0.0, -0.150, 1.518), (0.022, 0.008, 0.006), (0, -1, 0.3), 0.0016),
-    ((0.0, -0.148, 1.505), (0.020, 0.008, 0.006), (0, -1, -0.3), 0.0019),
-    ((0.0, -0.163, 1.545), (0.012, 0.012, 0.010), (0, 1, 0.2), 0.0018),
-    ((0.014, -0.150, 1.540), (0.006, 0.010, 0.008), (-1, 0, 0), 0.0012),
-    ((0.052, -0.100, 1.565), (0.016, 0.014, 0.012), (0.4, -1, 0.3), 0.0012),
-    ((0.034, -0.126, 1.602), (0.022, 0.014, 0.009), (0, 0.4, 1), 0.0010),
+    # round 3 (James: "the girls are too similar"): the approved portrait's SOFT, ROUNDED OVAL. No
+    # tapering jaw and no hollows (that is the Seer now): full apple cheeks, a filled-out lower face
+    # with a rounded jaw line, a small soft chin, full lips, a small soft nose, a gentle smooth brow.
+    ((0.058, -0.055, 1.490), (0.020, 0.030, 0.022), (-1, 0, 0.2), 0.0058),      # a soft jaw angle: a gentle oval taper
+    ((0.046, -0.095, 1.476), (0.020, 0.022, 0.012), (-0.8, 0.2, 0.4), 0.0022),  # ...rounded along the jaw line
+    ((0.040, -0.118, 1.540), (0.016, 0.012, 0.014), (0.3, -1, 0.35), 0.0042),   # full apple cheeks
+    ((0.052, -0.100, 1.522), (0.016, 0.018, 0.016), (0.6, -0.6, 0), 0.0034),    # filled-out mid cheeks
+    ((0.046, -0.104, 1.498), (0.016, 0.018, 0.014), (1, -0.25, -0.2), 0.0024),  # a rounded lower face (outward, not a muzzle)
+    ((0.052, -0.100, 1.565), (0.018, 0.016, 0.014), (0.4, -1, 0.4), 0.0012),    # soft cheekbones
+    ((0.0, -0.140, 1.470), (0.014, 0.012, 0.010), (0, 0.1, 1), 0.0026),         # a small chin: shorter, not receding
+    ((0.013, -0.136, 1.476), (0.010, 0.012, 0.012), (-1, 0, 0), 0.0016),        # ...and soft, not pointed
+    ((0.0, -0.150, 1.519), (0.017, 0.008, 0.006), (0, -0.3, 1), 0.0018),        # fuller upper lip (taller, not pushed out)
+    ((0.0, -0.148, 1.503), (0.016, 0.008, 0.006), (0, -0.5, -1), 0.0030),       # a full lower lip
+    ((0.0, -0.150, 1.512), (0.020, 0.010, 0.016), (0, 1, 0), 0.0020),           # the mouth set back: no pout/muzzle in profile
+    ((0.0, -0.152, 1.530), (0.010, 0.010, 0.006), (0, 0, 1), 0.0008),           # a shorter philtrum
+    ((0.026, -0.131, 1.511), (0.007, 0.010, 0.008), (-1, 0.3, 0), 0.0007),      # slightly smaller mouth
+    ((0.0, -0.163, 1.545), (0.012, 0.012, 0.010), (0, 1, 0), 0.0026),           # smaller nose tip (not upturned)
+    ((0.014, -0.150, 1.540), (0.006, 0.010, 0.008), (-1, 0, 0), 0.0036),        # narrow alae
+    ((0.0, -0.160, 1.552), (0.010, 0.012, 0.020), (0, 1, 0), 0.0012),           # a less prominent nose
+    ((0.0, -0.152, 1.566), (0.005, 0.010, 0.014), (0, -1, 0), 0.0006),          # a fine, low bridge
+    ((0.034, -0.126, 1.601), (0.022, 0.014, 0.009), (0, 0.4, 1), 0.0012),       # a gentle, smooth brow
+    ((0.0, -0.126, 1.628), (0.040, 0.020, 0.025), (0, -1, 0.2), 0.0012),        # a rounded forehead
 ])
 
 SEER_FACE = mirror([
-    # slender, athletic, focused: level brows, defined cheekbones, a narrower jaw, firm mouth
-    ((0.034, -0.126, 1.598), (0.022, 0.014, 0.009), (0, -0.4, -1), 0.0014),
-    ((0.052, -0.100, 1.565), (0.016, 0.014, 0.012), (0.4, -1, 0.3), 0.0020),
-    ((0.048, -0.102, 1.527), (0.016, 0.020, 0.015), (-0.4, 1, 0), 0.0022),
-    ((0.055, -0.060, 1.492), (0.020, 0.030, 0.020), (-1, 0, 0), 0.0015),
-    ((0.0, -0.150, 1.566), (0.006, 0.012, 0.016), (0, -1, 0), 0.0008),
+    # round 3: LEAN AND ANGULAR, away from Bell's soft oval (the approved portrait: dark, sharp, a
+    # little feral): defined high cheekbones over hollow cheeks, a narrow tapering jaw to a pointed
+    # chin, thinner firmer lips, a narrow straight nose, lean temples. (A V-taper of the lower face
+    # is applied on top in build(); see seer_taper.)
+    ((0.034, -0.126, 1.598), (0.022, 0.014, 0.009), (0, -0.4, -1), 0.0014),    # level brows
+    ((0.055, -0.098, 1.566), (0.015, 0.013, 0.010), (0.6, -0.8, 0.2), 0.0044),  # defined high cheekbones
+    ((0.050, -0.104, 1.524), (0.015, 0.020, 0.016), (-0.4, 1, 0), 0.0062),      # hollow cheeks below them
+    ((0.040, -0.118, 1.528), (0.010, 0.012, 0.012), (-0.2, 1, 0), 0.0016),
+    ((0.058, -0.055, 1.490), (0.020, 0.030, 0.022), (-1, 0, 0.2), 0.0085),      # narrow jaw angle
+    ((0.046, -0.095, 1.476), (0.020, 0.022, 0.012), (-0.8, 0.2, 0.4), 0.0050),  # tapering jaw line
+    ((0.030, -0.118, 1.472), (0.012, 0.014, 0.012), (-1, 0.2, 0), 0.0028),
+    ((0.064, -0.070, 1.530), (0.016, 0.030, 0.020), (-1, 0, 0), 0.0034),        # slimmer lower cheeks
+    ((0.013, -0.135, 1.477), (0.009, 0.012, 0.012), (-1, 0, 0), 0.0030),        # narrow chin
+    ((0.0, -0.141, 1.467), (0.009, 0.010, 0.009), (0, -1, -0.7), 0.0032),       # pointed chin, forward and down
+    ((0.0, -0.150, 1.519), (0.016, 0.008, 0.005), (0, 0.6, -1), 0.0016),        # thinner, firmer lips
+    ((0.0, -0.148, 1.504), (0.015, 0.008, 0.005), (0, 0.6, 1), 0.0016),
+    ((0.024, -0.133, 1.511), (0.006, 0.010, 0.008), (0.2, 0.6, 0), 0.0007),     # set corners
+    ((0.014, -0.150, 1.540), (0.006, 0.010, 0.008), (-1, 0, 0), 0.0028),        # narrow straight nose
+    ((0.0, -0.152, 1.566), (0.005, 0.010, 0.014), (0, -1, 0), 0.0012),
+    ((0.0, -0.163, 1.545), (0.012, 0.012, 0.010), (0, 1, 0.2), 0.0012),
+    ((0.062, -0.060, 1.610), (0.014, 0.030, 0.020), (-1, 0, 0), 0.0020),        # lean temples
 ])
 
 ABYSSAL_FACE = mirror([
@@ -855,7 +888,10 @@ class NB:
 
 
 def mat_skin(name, tone=(0.62, 0.43, 0.34), red=(0.62, 0.25, 0.22), pale=False, beard=0.0, scar=True,
-             scalp_col=(0.05, 0.04, 0.035)):
+             scalp_col=(0.05, 0.04, 0.035), scalp_amt=0.85, detail=1.0, mottle=0.30, red_amt=0.55,
+             lip_col=(0.55, 0.27, 0.25), lip_amt=0.5, sss=0.75):
+    """red_amt: how far the m_red mask (cheeks, nose, ears, lids, knuckles) goes toward `red`;
+    lip_col/lip_amt: the lips' tint; sss: subsurface weight (the defaults are the original look)."""
     m = bpy.data.materials.new(name)
     nb = NB(m)
     bsdf = nb.n("ShaderNodeBsdfPrincipled")
@@ -867,22 +903,22 @@ def mat_skin(name, tone=(0.62, 0.43, 0.34), red=(0.62, 0.25, 0.22), pale=False, 
     n2 = nb.n("ShaderNodeTexNoise", in_Scale=420.0, in_Detail=2.0)
     nb.link(pos, n2.inputs["Vector"])
     mott = nb.maprange(n1.outputs["Fac"], 0.35, 0.65, -1.0, 1.0)
-    base = nb.mix(nb.maprange(nb.attr("m_red"), 0.0, 1.0, 0.0, 0.55), tone, red)
+    base = nb.mix(nb.maprange(nb.attr("m_red"), 0.0, 1.0, 0.0, red_amt), tone, red)
     # darker blotches / freckle noise
     dark = tuple(c * 0.78 for c in tone)
-    base = nb.mix(nb.math("MULTIPLY", nb.math("ADD", mott, 1.0), 0.30), base, dark)
+    base = nb.mix(nb.math("MULTIPLY", nb.math("ADD", mott, 1.0), mottle), base, dark)
     if beard > 0:
         bc = nb.maprange(nb.attr("m_beard"), 0.0, 1.0, 0.0, beard)
         base = nb.mix(bc, base, (0.085, 0.07, 0.068))
-    scalp = nb.maprange(nb.attr("m_scalp"), 0.0, 1.0, 0.0, 0.85 if not pale else 0.0)
+    scalp = nb.maprange(nb.attr("m_scalp"), 0.0, 1.0, 0.0, scalp_amt if not pale else 0.0)
     base = nb.mix(scalp, base, scalp_col)
-    lips = nb.maprange(nb.attr("m_lips"), 0.0, 1.0, 0.0, 0.5)
-    base = nb.mix(lips, base, (0.55, 0.27, 0.25))
+    lips = nb.maprange(nb.attr("m_lips"), 0.0, 1.0, 0.0, lip_amt)
+    base = nb.mix(lips, base, lip_col)
     if scar:
         sc = nb.attr("m_scar")
         base = nb.mix(nb.maprange(sc, 0.1, 0.8, 0.0, 0.75), base, (0.78, 0.55, 0.50))
     nb.link(base, bsdf.inputs["Base Color"])
-    bsdf.inputs["Subsurface Weight"].default_value = 0.75
+    bsdf.inputs["Subsurface Weight"].default_value = sss
     bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.36, 0.18)
     bsdf.inputs["Subsurface Scale"].default_value = 0.0016
     try:
@@ -901,7 +937,7 @@ def mat_skin(name, tone=(0.62, 0.43, 0.34), red=(0.62, 0.25, 0.22), pale=False, 
     h = nb.math("ADD", pores, nb.math("MULTIPLY", n2.outputs["Fac"], 0.6))
     if scar:
         h = nb.math("SUBTRACT", h, nb.math("MULTIPLY", nb.attr("m_scar"), 1.6))
-    bump = nb.n("ShaderNodeBump", in_Strength=0.35, in_Distance=0.0005)
+    bump = nb.n("ShaderNodeBump", in_Strength=min(1.0, 0.35 * detail), in_Distance=0.0005)
     nb.link(h, bump.inputs["Height"])
     nb.link(bump.outputs[0], bsdf.inputs["Normal"])
     m.diffuse_color = (*tone, 1.0)
@@ -929,7 +965,8 @@ def mat_simple(name, color, rough=0.5, metal=0.0, sss=0.0, emission=None, coat=0
 
 
 def mat_suit(name, fabric=(0.018, 0.02, 0.026), armour=(0.03, 0.036, 0.046), accent=(0.05, 0.16, 0.42),
-             armour_rough=0.3, metal=0.35, rib_scale=0.0, fabric_rough=0.72, seam_emit=None):
+             armour_rough=0.3, metal=0.35, rib_scale=0.0, fabric_rough=0.72, seam_emit=None, sheen=0.08,
+             edge_col=(0.12, 0.13, 0.15), spec=0.5):
     m = bpy.data.materials.new(name)
     nb = NB(m)
     fab = nb.n("ShaderNodeBsdfPrincipled")
@@ -942,8 +979,9 @@ def mat_suit(name, fabric=(0.018, 0.02, 0.026), armour=(0.03, 0.036, 0.046), acc
     nb.link(pos, nz.inputs["Vector"])
     fab.inputs["Base Color"].default_value = (*fabric, 1)
     nb.link(nb.maprange(nz.outputs["Fac"], 0.3, 0.7, fabric_rough - 0.08, fabric_rough + 0.06), fab.inputs["Roughness"])
-    fab.inputs["Sheen Weight"].default_value = 0.08
+    fab.inputs["Sheen Weight"].default_value = sheen
     fab.inputs["Sheen Roughness"].default_value = 0.5
+    fab.inputs["Specular IOR Level"].default_value = spec
     fb = nb.n("ShaderNodeBump", in_Strength=0.25, in_Distance=0.0006)
     nb.link(wave.outputs["Fac"], fb.inputs["Height"])
     nb.link(fb.outputs[0], fab.inputs["Normal"])
@@ -951,7 +989,7 @@ def mat_suit(name, fabric=(0.018, 0.02, 0.026), armour=(0.03, 0.036, 0.046), acc
     acc = nb.attr("m_accent")
     edge = nb.maprange(nb.attr("m_groove"), 0.2, 0.9, 0.0, 1.0)
     col = nb.mix(acc, armour, accent)
-    col = nb.mix(nb.math("MULTIPLY", edge, 0.5), col, (0.12, 0.13, 0.15))
+    col = nb.mix(nb.math("MULTIPLY", edge, 0.5), col, edge_col)
     nb.link(col, arm.inputs["Base Color"])
     arm.inputs["Metallic"].default_value = metal
     nb.link(nb.maprange(nz.outputs["Fac"], 0.3, 0.7, armour_rough - 0.08, armour_rough + 0.1), arm.inputs["Roughness"])
@@ -1003,35 +1041,59 @@ def mat_cloth(name, color=(0.80, 0.78, 0.74)):
     return m
 
 
-def mat_blindfold(name):
-    """Dark cloth with a single violet eye burning through at the front. The node named "Glow"
-    (a Value node) is the 0..1 control that set_blindfold() keys."""
+def mat_blindfold(name, eyes, size=(0.011, 0.0065), glow_default=0.6):
+    """Soft dark woven cloth. Two violet eyes glow through the weave from behind: the glow is
+    strongest in the gaps between threads, with a soft halo. `eyes` are the two eye centres in the
+    blindfold objects' own coordinates (rest space). The Value node named "Glow" (0..1) is the
+    control (set_eye_glow / set_blindfold)."""
     m = bpy.data.materials.new(name)
     nb = NB(m)
     b = nb.n("ShaderNodeBsdfPrincipled")
-    b.inputs["Base Color"].default_value = (0.012, 0.011, 0.015, 1)
-    b.inputs["Roughness"].default_value = 0.9
-    b.inputs["Sheen Weight"].default_value = 0.08
+    b.inputs["Base Color"].default_value = (0.011, 0.010, 0.013, 1)
+    b.inputs["Roughness"].default_value = 0.85
+    b.inputs["Sheen Weight"].default_value = 0.2
+    b.inputs["Sheen Roughness"].default_value = 0.45
+    b.inputs["Sheen Tint"].default_value = (0.5, 0.48, 0.56, 1)
+    b.inputs["Specular IOR Level"].default_value = 0.3
+    # the weave, from the band's UVs (u around the head, v across): ~1 mm threads
     uv = nb.n("ShaderNodeUVMap")
     sep = nb.n("ShaderNodeSeparateXYZ")
     nb.link(uv.outputs[0], sep.inputs[0])
-    # eye-local coordinates: X across (u around the head, front at 0.5), Y up the band
-    X = nb.math("DIVIDE", nb.math("SUBTRACT", sep.outputs["X"], 0.5), 0.055)
-    Y = nb.math("DIVIDE", nb.math("SUBTRACT", sep.outputs["Y"], 0.5), 0.42)
-    lid = nb.math("MULTIPLY", nb.math("SUBTRACT", 1.0, nb.math("MULTIPLY", X, X)), 0.85)   # almond half-height
-    inside = nb.maprange(nb.math("SUBTRACT", lid, nb.math("ABSOLUTE", Y)), -0.06, 0.08)
-    rr = nb.math("SQRT", nb.math("ADD", nb.math("MULTIPLY", X, X), nb.math("MULTIPLY", nb.math("MULTIPLY", Y, Y), 2.2)))
-    iris = nb.maprange(nb.math("ABSOLUTE", nb.math("SUBTRACT", rr, 0.42)), 0.14, 0.02)
-    pupil = nb.maprange(rr, 0.2, 0.08)
-    shape = nb.math("ADD", nb.math("MULTIPLY", inside, 0.35), nb.math("ADD", nb.math("MULTIPLY", iris, 0.9), pupil))
-    shape = nb.math("MULTIPLY", shape, inside)
+    su = nb.math("SINE", nb.math("MULTIPLY", sep.outputs["X"], 2 * math.pi * 520.0))
+    sv = nb.math("SINE", nb.math("MULTIPLY", sep.outputs["Y"], 2 * math.pi * 44.0))
+    gap = nb.math("SUBTRACT", 1.15, nb.math("ADD", nb.math("ABSOLUTE", su), nb.math("ABSOLUTE", sv)), clamp=True)
+    thread = nb.math("MULTIPLY", su, sv)
+    nz = nb.n("ShaderNodeTexNoise", in_Scale=240.0, in_Detail=3.0)
+    tc = nb.n("ShaderNodeTexCoord")
+    nb.link(tc.outputs["Object"], nz.inputs["Vector"])
+    bump = nb.n("ShaderNodeBump", in_Strength=0.35, in_Distance=0.0004)
+    nb.link(nb.math("ADD", nb.math("MULTIPLY", thread, 0.5), nb.math("MULTIPLY", nz.outputs["Fac"], 0.6)), bump.inputs["Height"])
+    nb.link(bump.outputs[0], b.inputs["Normal"])
+    # two eye glows from behind, in object space
+    sepo = nb.n("ShaderNodeSeparateXYZ")
+    nb.link(tc.outputs["Object"], sepo.inputs[0])
+    spots, cores = [], []
+    for e in eyes:
+        dx = nb.math("DIVIDE", nb.math("SUBTRACT", sepo.outputs["X"], float(e[0])), size[0])
+        dz = nb.math("DIVIDE", nb.math("SUBTRACT", sepo.outputs["Z"], float(e[2])), size[1])
+        r2 = nb.math("ADD", nb.math("MULTIPLY", dx, dx), nb.math("MULTIPLY", dz, dz))
+        front = nb.maprange(sepo.outputs["Y"], float(e[1]) + 0.03, float(e[1]) + 0.005)
+        spots.append(nb.math("MULTIPLY", nb.math("EXPONENT", nb.math("MULTIPLY", r2, -1.0)), front))
+        cores.append(nb.math("MULTIPLY", nb.math("EXPONENT", nb.math("MULTIPLY", r2, -5.0)), front))
+    spot = nb.math("ADD", spots[0], spots[1])
+    core = nb.math("ADD", cores[0], cores[1])
     glow = nb.n("ShaderNodeValue")
     glow.name = "Glow"
     glow.label = "Glow"
-    glow.outputs[0].default_value = 0.0
+    glow.outputs[0].default_value = glow_default
+    through = nb.math("ADD", 0.25, nb.math("MULTIPLY", gap, 1.4))
+    strength = nb.math("ADD", nb.math("MULTIPLY", nb.math("MULTIPLY", spot, through), 9.0),
+                       nb.math("MULTIPLY", nb.math("MULTIPLY", core, through), 14.0))
+    strength = nb.math("ADD", strength, nb.math("MULTIPLY", nb.math("POWER", spot, 0.35), 0.5))
+    strength = nb.math("MULTIPLY", strength, glow.outputs[0])
     em = nb.n("ShaderNodeEmission")
-    em.inputs["Color"].default_value = (0.55, 0.14, 1.0, 1)
-    nb.link(nb.math("MULTIPLY", nb.math("MULTIPLY", shape, glow.outputs[0]), 18.0), em.inputs["Strength"])
+    nb.link(nb.mix(core, (0.50, 0.12, 1.0), (0.78, 0.55, 1.0)), em.inputs["Color"])
+    nb.link(strength, em.inputs["Strength"])
     add = nb.n("ShaderNodeAddShader")
     nb.link(b.outputs[0], add.inputs[0])
     nb.link(em.outputs[0], add.inputs[1])
@@ -1040,7 +1102,7 @@ def mat_blindfold(name):
     return m
 
 
-def mat_eye(name, iris=(0.10, 0.14, 0.18), iris2=(0.25, 0.22, 0.16), sclera=(0.80, 0.76, 0.72)):
+def mat_eye(name, iris=(0.10, 0.14, 0.18), iris2=(0.25, 0.22, 0.16), sclera=(0.80, 0.76, 0.72), glow=None):
     m = bpy.data.materials.new(name)
     nb = NB(m)
     b = nb.n("ShaderNodeBsdfPrincipled")
@@ -1086,6 +1148,15 @@ def mat_eye(name, iris=(0.10, 0.14, 0.18), iris2=(0.25, 0.22, 0.16), sclera=(0.8
     b.inputs["Roughness"].default_value = 0.35
     b.inputs["Subsurface Weight"].default_value = 0.25
     b.inputs["Subsurface Scale"].default_value = 0.002
+    if glow is not None:
+        # the iris burns violet with the same "Glow" control as the blindfold
+        gv = nb.n("ShaderNodeValue")
+        gv.name = "Glow"
+        gv.label = "Glow"
+        gv.outputs[0].default_value = glow[1]
+        b.inputs["Emission Color"].default_value = (*glow[0], 1)
+        ring = nb.math("SUBTRACT", iris_m, nb.math("MULTIPLY", pupil_m, 0.7))
+        nb.link(nb.math("MULTIPLY", nb.math("MULTIPLY", ring, gv.outputs[0]), 4.0), b.inputs["Emission Strength"])
     m.diffuse_color = (*sclera, 1)
     return m
 
@@ -1109,7 +1180,7 @@ def mat_cornea(name):
     return m
 
 
-def mat_hair(name, melanin=0.92, redness=0.18, rough=0.36, color=(0.018, 0.013, 0.010)):
+def mat_hair(name, melanin=0.92, redness=0.18, rough=0.36, color=(0.018, 0.013, 0.010), random_color=0.1):
     """Two outputs: Cycles gets physically based melanin hair; EEVEE gets direct colouring
     (EEVEE renders melanin as orange)."""
     m = bpy.data.materials.new(name)
@@ -1129,8 +1200,8 @@ def mat_hair(name, melanin=0.92, redness=0.18, rough=0.36, color=(0.018, 0.013, 
         h.inputs["Coat"].default_value = 0.0
     if "Random Roughness" in h.inputs:
         h.inputs["Random Roughness"].default_value = 0.25
-    if "Random Color" in h.inputs:
-        h.inputs["Random Color"].default_value = 0.1
+    if "Random Color" in h.inputs:      # varies melanin per strand; at melanin ~1 even 0.1 turns some
+        h.inputs["Random Color"].default_value = random_color   # strands auburn (0 keeps black hair black)
     nb.link(h.outputs[0], nb.out.inputs[0])
     out2 = nb.n("ShaderNodeOutputMaterial", target="EEVEE")
     h2 = nb.n("ShaderNodeBsdfHairPrincipled")

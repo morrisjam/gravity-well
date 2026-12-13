@@ -1,4 +1,5 @@
 import { createLogo } from './brand';
+import { HomeOpening } from './homeOpening';
 import type { AudioSettings } from './audio/settings';
 import { getSoundProfile, nextSoundProfile, setSoundProfile, SOUND_PROFILE_LABELS } from './audio/soundProfile';
 import { FIGHTER_PALETTE_COUNT, fighterPaletteLabel } from './fighter3d/paletteLabels';
@@ -457,6 +458,10 @@ function buildArcadeLadderView(
 }
 
 export class StartMenu {
+  private readonly opening = new HomeOpening(() => {
+    const audio = this.options.getAudioSettings?.();
+    return audio ? audio.masterVolume * audio.musicVolume : 1;
+  });
   private readonly root: HTMLDivElement;
   private readonly roundBanner: HTMLDivElement;
 
@@ -1434,8 +1439,13 @@ export class StartMenu {
   }
 
   public hideHome(): void {
+    this.opening.disable();
     this.root.hidden = true;
     this.resetControllerNavigation();
+  }
+
+  public get openingPlaying(): boolean {
+    return this.opening.playing;
   }
 
   public showRoundBanner(winner: PlayerId, subtitle: string): void {
@@ -1497,6 +1507,7 @@ export class StartMenu {
   }
 
   public dispose(): void {
+    this.opening.disable();
     if (this.rafId) {
       window.cancelAnimationFrame(this.rafId);
     }
@@ -1875,6 +1886,11 @@ export class StartMenu {
   private setScreen(screen: StartScreen): void {
     const previousScreen = this.currentScreen;
     this.currentScreen = screen;
+    if (screen === 'title' && !this.root.hidden) {
+      this.opening.enable();
+    } else {
+      this.opening.disable();
+    }
     this.refreshPanelVisibility();
     this.refreshRowHighlights();
     this.playScreenTransition(previousScreen, screen);
@@ -2734,8 +2750,9 @@ export class StartMenu {
   }
 
   private pollGamepads = (): void => {
-    if (!this.root.hidden && navigator.getGamepads) {
-      const pads = navigator.getGamepads();
+    if (!this.root.hidden) {
+      const pads = navigator.getGamepads?.() ?? [];
+      const skipOpening = this.opening.poll(pads);
       const primaryPad = this.options.getMenuGamepad?.()
         ?? pads.find((pad) => Boolean(pad))
         ?? null;
@@ -2744,7 +2761,9 @@ export class StartMenu {
           this.menuGamepadIndex = primaryPad.index;
           this.menuStartButtonDown = false;
         }
-        const actions = this.options.getMenuGamepadActions?.(primaryPad, performance.now()) ?? [];
+        // Poll even on a skip so a held confirm cannot carry through to Enter.
+        const sampled = this.options.getMenuGamepadActions?.(primaryPad, performance.now()) ?? [];
+        const actions = skipOpening ? [] : sampled;
         const startButtonDown = readButton(primaryPad, 9) || readButton(primaryPad, 16);
         if (actions.length > 0 || (startButtonDown && !this.menuStartButtonDown)) {
           this.options.onGamepadActivity?.(primaryPad);

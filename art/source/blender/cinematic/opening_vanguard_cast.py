@@ -43,7 +43,8 @@ PILOT_ID = "vanguard"
 FPS = 24
 
 # The Vanguard at cinematic scale: its 1.87 m model becomes about 18 m against his 1.80 m.
-MECH_SCALE = 9.6
+STAND_HOLD = 8.2     # v2: seconds he stands still before the tree (shots 1-3 sit in it)
+MECH_SCALE = 15.0    # v2: about 28 m, up from 18 m, so it dwarfs him and the ruin
 KNEEL_SPOT = Vector((-0.4, 0.4, 0.0))    # where he kneels, facing the tree to the east
 FACE_YAW = math.pi / 2.0                  # rig yaw facing +X (the rig faces -Y at yaw 0)
 
@@ -638,7 +639,10 @@ class Performance:
         self.ball.x = 0.0
         self.heel = Vector((0.0, 0.065, -self.ankle_h + 0.02))
         self.build_steps()
-        t = self.t_arrive
+        # v2: no walk on screen. He has already arrived; the first shots find him standing
+        # still before the tree, and he looks up into it after STAND_HOLD seconds.
+        self.t_look = self.t_arrive + STAND_HOLD
+        t = self.t_look
         self.t_kneel = t + 1.75
         self.t_knelt = self.t_kneel + 1.5
         self.t_rise = self.t_knelt + 4.4
@@ -847,13 +851,17 @@ class Performance:
         # head lifts to the Well high in the sky.
         call = M(stand, {"hips": (0.0, 14.0, 0.0), "spine": (-3.0, 12.0, 0.0), "chest": (-5.0, 20.0, 0.0), "neck": (-8.0, 28.0, 0.0), "head": (-12.0, 36.0, -5.0),
                          "upper_arm.L": (-6.0, 0.0, -14.0), "forearm.L": (14.0, 0.0, 0.0), "upper_arm.R": (10.0, 0.0, 15.0), "forearm.R": (20.0, 0.0, 0.0)})
-        call_up = G.add_pose(call, {"spine": (-3.0, 0.0, 0.0), "chest": (-6.0, 0.0, 0.0), "neck": (-12.0, 0.0, 0.0), "head": (-18.0, 0.0, 0.0)})
+        call_up = G.add_pose(call, {"spine": (-5.0, 0.0, 0.0), "chest": (-10.0, 0.0, 0.0), "neck": (-20.0, 0.0, 0.0), "head": (-28.0, 0.0, 0.0)})
         call_set = G.add_pose(call_up, {"head": (-2.0, 2.0, 0.0), "neck": (-1.0, 1.0, 0.0)})
         ta, tk, tkn, tr, ts, tt = self.t_arrive, self.t_kneel, self.t_knelt, self.t_rise, self.t_stood, self.t_turn
+        tl = self.t_look
+        still = G.add_pose(stand, {"head": (2.0, -5.0, 0.0), "neck": (1.0, -2.0, 0.0), "chest": (-1.0, 0.0, 0.0)})
         keys = (
-            K(ta - 0.9, stand),
-            K(ta - 0.1, look_up),
-            K(ta + 1.0, look_up),
+            K(ta + 0.3, stand),
+            K(ta + 3.4, still),
+            K(tl - 0.9, stand),
+            K(tl - 0.1, look_up),
+            K(tl + 1.0, look_up),
             K(tk + 0.15, settle),
             K(tk + 0.75, lean),
             K(tkn - 0.05, knelt),
@@ -864,9 +872,9 @@ class Performance:
             K(ts - 0.15, G.add_pose(tall, {"chest": (2.0, 0.0, 0.0), "head": (2.0, 0.0, 0.0)})),
             K(ts + 0.35, tall),
             K(tt, tall),
-            K(tt + 0.85, call),
-            K(tt + 1.45, call_up),
-            K(tt + 2.4, call_set),
+            K(tt + 0.45, call),
+            K(tt + 0.85, call_up),
+            K(tt + 1.5, call_set),
             K(self.t_end + 1.0, call_set),
         )
         if t > keys[0].frame:

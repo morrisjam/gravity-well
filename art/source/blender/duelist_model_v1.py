@@ -1194,17 +1194,17 @@ DUNK_APEX = body(DUNK_RISE, {
     "_loc": (0.0, 0.03, 0.16),
 })
 DUNK_FOLD = body(HUNCH_BODY, {
-    "hips": (62.0, 0.0, 0.0), "spine": (14.0, 0.0, 0.0), "chest": (6.0, 0.0, 0.0), "neck": (10.0, 0.0, 0.0), "head": (-30.0, 0.0, 0.0), "jaw": (-30.0, 0.0, 0.0),
-    **both({"upper_arm": (124.0, 0.0, 10.0), "forearm": (16.0, 0.0, 0.0), "hand": (0.0, 0.0, 0.0)}), **claws("L", 4.0, 4.0), **claws("R", 4.0, 4.0),
+    "hips": (45.0, 0.0, 0.0), "spine": (14.0, 0.0, 0.0), "chest": (6.0, 0.0, 0.0), "neck": (10.0, 0.0, 0.0), "head": (-30.0, 0.0, 0.0), "jaw": (-30.0, 0.0, 0.0),
+    **both({"upper_arm": (144.0, 0.0, 10.0), "forearm": (16.0, 0.0, 0.0), "hand": (0.0, 0.0, 0.0)}), **claws("L", 4.0, 4.0), **claws("R", 4.0, 4.0),
     "thigh.L": (-70.0, 0.0, 4.0), "thigh.R": (-76.0, 0.0, -3.0), "shin.L": (-16.0, 0.0, 0.0), "shin.R": (-12.0, 0.0, 0.0),
     "_loc": (0.0, -0.02, 0.08),
 })
 DUNK_STRIKE = body(DUNK_FOLD, {
-    "hips": (74.0, 0.0, 0.0), "spine": (16.0, 0.0, 0.0), "head": (-26.0, 0.0, 0.0), "jaw": (-22.0, 0.0, 0.0),
-    **both({"upper_arm": (60.0, 0.0, 6.0), "forearm": (2.0, 0.0, 0.0), "hand": (-4.0, 0.0, 0.0)}), **claws("L", 0.0, 3.0), **claws("R", 0.0, 3.0),
+    "hips": (37.0, 0.0, 0.0), "spine": (16.0, 0.0, 0.0), "head": (-26.0, 0.0, 0.0), "jaw": (-22.0, 0.0, 0.0),
+    **both({"upper_arm": (99.0, 0.0, 6.0), "forearm": (2.0, 0.0, 0.0), "hand": (-4.0, 0.0, 0.0)}), "upper_arm.L": (95.0, 0.0, 9.0), **claws("L", 0.0, 3.0), **claws("R", 0.0, 3.0),
     "_loc": (0.0, -0.03, -0.06),
 })
-DUNK_RECOIL = body(DUNK_STRIKE, {"hips": (66.0, 0.0, 0.0), **both({"upper_arm": (74.0, 0.0, 8.0), "forearm": (16.0, 0.0, 0.0)}), "jaw": (-8.0, 0.0, 0.0), "_loc": (0.0, -0.02, -0.02)})
+DUNK_RECOIL = body(DUNK_STRIKE, {"hips": (43.0, 0.0, 0.0), **both({"upper_arm": (92.0, 0.0, 8.0), "forearm": (16.0, 0.0, 0.0)}), "jaw": (-8.0, 0.0, 0.0), "_loc": (0.0, -0.02, -0.02)})
 DUNK_TUMBLE = body(HUNCH_BODY, {"hips": (46.0, 0.0, 6.0), "chest": (4.0, 10.0, 0.0), **both({"upper_arm": (40.0, 0.0, 40.0), "forearm": (30.0, 0.0, 0.0)}), "_loc": (0.0, 0.0, 0.02)})
 
 # Pressure Dash: head down, claws swept back, a straight dart; then the wings flare as
@@ -1442,6 +1442,31 @@ def build_clips() -> None:
         }
     )
     tumble = [wings(add_pose(TUMBLE_SPLAY if i % 2 == 0 else TUMBLE_FLAIL, {"hips": (90.0 * i, 0.0, 10.0 * math.sin(i * 1.7))}), trail) for i in range(5)]
+    # Keep the two legs readable under the cloak. Flare, drive and then
+    # gather the wing fingers instead of holding the same closed dart as boost.
+    reach = wings(add_pose(MOVE_FORWARD, {
+        "thigh.L": (34, 4, 10), "shin.L": (-29, 0, 0),
+        "upper_arm.L": (26, 0, 5), "forearm.L": (14, 0, 0),
+        "hips": (-6, 0, 0), "head": (6, 0, 0),
+    }), WING_TRAIL_AIMS)
+    push = wings(add_pose(MOVE_FORWARD, {
+        "hips": (3, 0, 0), "thigh.L": (20, 0, 8), "shin.L": (-13, 0, 0),
+        "upper_arm.L": (12, 0, 0), "_loc": (0, -.052, .02),
+    }), half)
+    withdraw = wings(add_pose(MOVE_BACK, {
+        "thigh.L": (20, 0, 6), "shin.L": (12, 0, 0),
+        "thigh.R": (-20, 0, -4), "shin.R": (-11, 0, 0),
+    }), flare)
+    recoil = wings(add_pose(MOVE_BACK, {
+        "hips": (-7, 0, 0), "head": (5, 0, 0), "thigh.R": (-18, 0, -5),
+        "upper_arm.L": (16, 0, 0), "_loc": (0, .04, .035),
+    }), WING_FLUNG_AIMS)
+    # An asymmetric knee and a faster power stroke distinguish the climb.
+    rise = wings(add_pose(MOVE_UP, {"thigh.L": (27, 0, 8), "shin.L": (-24, 0, 0)}), WING_UPSTROKE_AIMS)
+    climb = wings(add_pose(MOVE_UP, {
+        "hips": (-6, 0, 0), "thigh.L": (12, 0, 0), "upper_arm.L": (-13, 0, 0),
+        "_loc": (0, 0, .074),
+    }), WING_DOWNSTROKE_AIMS)
     S.clips = (
         Clip("idle", 36, (Key(1, HUNCH), Key(37, HUNCH)), loop=True, notes="hunched hover in the cloak fold, ribs heaving, right claw cocked"),
         Clip(
@@ -1496,7 +1521,7 @@ def build_clips() -> None:
             ),
             hover=0.2,
             snap=1.4,
-            notes="wings flare and lift it, jaw gaping, then snap shut as it dives with both claws driven down",
+            notes="wings flare and lift it, jaw gaping, then snap shut as it drives both claws forward and down",
         ),
         Clip(
             "dash",
@@ -1537,9 +1562,9 @@ def build_clips() -> None:
             notes="heat blows out of every crack, a flat spin with the wings flared, then a stagger",
         ),
         # Directional movement loops (see MOVE_FORWARD).
-        Clip("move_forward", 24, (Key(1, wings(MOVE_FORWARD, half)), Key(13, wings(add_pose(MOVE_FORWARD, {"hips": (2.0, 0.0, 0.0), "_loc": (0.0, 0.0, 0.015)}), half)), Key(25, wings(MOVE_FORWARD, half))), loop=True, hover=0.0, notes="moving toward the opponent: a low dart, wings half open behind"),
-        Clip("move_back", 24, (Key(1, wings(MOVE_BACK, flare)), Key(13, wings(add_pose(MOVE_BACK, {"_loc": (0.0, 0.0, 0.02)}), WING_FLUNG_AIMS)), Key(25, wings(MOVE_BACK, flare))), loop=True, hover=0.0, notes="pulling away: leaning back, claws raised, wings beating forward to shove it back"),
-        Clip("move_up", 24, (Key(1, wings(MOVE_UP, WING_UPSTROKE_AIMS)), Key(13, wings(add_pose(MOVE_UP, {"_loc": (0.0, 0.0, 0.03)}), WING_DOWNSTROKE_AIMS)), Key(25, wings(MOVE_UP, WING_UPSTROKE_AIMS))), loop=True, hover=0.0, notes="climbing: stretched, wings flapping down hard"),
+        Clip("move_forward", 24, (Key(1, reach), Key(10, push), Key(15, push), Key(25, reach)), loop=True, hover=0.0, notes="moving toward the opponent: a low dart, wings half open behind"),
+        Clip("move_back", 24, (Key(1, withdraw), Key(10, recoil), Key(25, withdraw)), loop=True, hover=0.0, notes="pulling away: leaning back, claws raised, wings beating forward to shove it back"),
+        Clip("move_up", 24, (Key(1, rise), Key(9, climb), Key(12, climb), Key(25, rise)), loop=True, hover=0.0, notes="climbing: stretched, wings flapping down hard"),
         Clip("move_down", 24, (Key(1, wings(MOVE_DOWN, WING_UPSTROKE_AIMS)), Key(13, wings(add_pose(MOVE_DOWN, {"_loc": (0.0, 0.0, -0.015)}), flare)), Key(25, wings(MOVE_DOWN, WING_UPSTROKE_AIMS))), loop=True, hover=0.0, notes="dropping: knees tucked, wings held high"),
         Clip("helpless", 48, tuple(Key(1 + 12 * i, pose, "linear") for i, pose in enumerate(tumble)), loop=True, hover=0.0, notes="launched and tumbling end over end, wings trailing like torn rags"),
         # The dunk plays these at their own pace: dunked over the plunge, recover over the
@@ -1661,6 +1686,9 @@ def main() -> None:
     build_rig()
     S.rig.data.pose_position = "REST"
     build_character()
+    if options["export"]:
+        from duelist_detail import build_game_armour
+        build_game_armour()
     if S.style == "toon":
         apply_outlines()
     S.rig.data.pose_position = "POSE"

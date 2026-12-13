@@ -163,19 +163,28 @@ def flow_strands(roots: np.ndarray, lengths: np.ndarray, n_pts: int, start_dir: 
 
 def children(guides: np.ndarray, groots: np.ndarray, roots: np.ndarray, rng, clump_root: float, clump_tip: float,
              k_near: int = 3, frizz: float = 0.0, length_var: float = 0.1, clump_pow: float = 0.7,
-             clump_to_nearest: bool = True) -> np.ndarray:
+             gside: Optional[np.ndarray] = None, cside: Optional[np.ndarray] = None) -> np.ndarray:
     """Render strands: each child takes the inverse-distance blend of its k nearest guides' shapes
-    from its own root, then clumps toward its nearest guide by clump(t)."""
+    from its own root, then clumps toward its nearest guide by clump(t). gside/cside (ints) keep
+    children with guides of the same group (e.g. the side of a parting)."""
     from mathutils.kdtree import KDTree
     S, N, _ = guides.shape
-    kd = KDTree(S)
-    for i, p in enumerate(groots):
-        kd.insert(p, i)
-    kd.balance()
+    if gside is None:
+        gside = np.zeros(S, dtype=int)
+        cside = np.zeros(len(roots), dtype=int)
+    trees = {}
+    for gv in np.unique(gside):
+        ids = np.nonzero(gside == gv)[0]
+        kd = KDTree(len(ids))
+        for j in ids:
+            kd.insert(groots[j], int(j))
+        kd.balance()
+        trees[gv] = kd
     u = np.linspace(0, 1, N)
     shapes = guides - guides[:, :1]
     out = np.zeros((len(roots), N, 3))
     for i, r in enumerate(roots):
+        kd = trees.get(cside[i], next(iter(trees.values())))
         nb = kd.find_n(r, k_near)
         ws = np.array([1.0 / (d + 1e-4) for (_c, _j, d) in nb])
         js = [j for (_c, j, _d) in nb]

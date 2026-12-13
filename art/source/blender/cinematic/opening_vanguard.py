@@ -1,14 +1,13 @@
 """Opening cinematic, segment 1: Vanguard, "The Vigil" (layout animatic + look frames).
 
-A roofless gothic abbey on a sea cliff on a sunny day. The pilot walks in, kneels before a
-huge gnarled tree, rises; as he stands, the Vanguard stands up in the same pose beyond the
-cliff edge, seen through the breach in the seaward wall. The camera pulls out and up as he
-turns to look over his left shoulder at the sky, the mech mirroring him, and a faint purple
-vortex opens over the sea: the call to the Rite.
+A roofless gothic abbey on a sea cliff on a sunny day. The pilot stands before a huge
+gnarled tree, kneels, rises; as he stands, the Vanguard pushes up in the same pose beyond
+the breach in the seaward wall. He turns to look over his left shoulder at the sky, the mech
+mirroring him, and a violet vortex opens over the sea: the call to the Rite.
 
-Nine shots, 494 frames (20.571 s) at 24 fps, conformed to the opening score (take 2),
-"The Vigil" (10.286-30.857 s, 12 bars at 140 BPM). The scene is rebuilt from scratch on every run and is
-deterministic (seeded randomness, no simulation caches):
+v3: six shots (v2 had nine), 494 frames (20.571 s) at 24 fps, conformed to the opening score
+(take 3 edit), "The Vigil" (10.286-30.857 s, 12 bars at 140 BPM). The scene is rebuilt from
+scratch on every run and is deterministic (seeded randomness, no simulation caches):
 
   * environment: opening_vanguard_env.py (abbey, terrain, cliff, ocean, tree, grass, sky);
   * pilot, mech, performance and retargeting: opening_vanguard_cast.py;
@@ -20,14 +19,16 @@ Run with Blender 5.2; paths resolve from this file.
   S=art/source/blender/cinematic/opening_vanguard.py
   $BL -b --factory-startup --python $S -- --layout                  # one EEVEE still per shot
   desk_render.sh vanguard_e1 <dir> $S --flat --frames 1-247         # animatic frames, on the desktop
+  desk_render.sh vanguard_c1 <dir> $S --flat --cycles-final --samples 128 --frames 1-206   # Cycles final
   $BL -b --factory-startup --python $S -- --check                   # mech hidden? clipping?
   $BL -b --factory-startup --python $S -- --cycles-stills           # look frames (desktop GPU)
   $BL -b --factory-startup --python $S -- --encode                  # sound bed + review/share MP4s
-  python3 $S --sheets                                               # contact sheet
+  python3 $S --sheets --work DIR --out DIR                          # contact and cut sheets
 
 Options: --out DIR (deliverables; default /tmp/gwrev/opening/vanguard), --work DIR (frames;
 default /home/james/gwrev-render/vanguard), --res PCT, --samples N, --stills 12,300,
---threads N, --save-blend.
+--threads N, --save-blend, --cycles-final (render --frames/--stills with the look frames' Cycles
+settings: 1920x1080, denoised, motion blur).
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ import math
 import random
 import sys
 import time
+import zlib
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -53,6 +55,7 @@ try:
     from mathutils import Euler, Matrix, Quaternion, Vector
     import opening_vanguard_env as E
     import opening_vanguard_cast as C
+    import opening_vanguard_fx as X
 except ImportError:   # plain Python: only --sheets
     bpy = None
 
@@ -62,24 +65,28 @@ except ImportError:   # plain Python: only --sheets
 # --------------------------------------------------------------------------------------
 
 SHOTS = [
-    ("ruin", 82, "Extreme wide, high, side-on", "Slow crane down and drift right with him", "The sunlit ruin on its cliff; he walks in through the west door, tiny."),
-    ("stride", 41, "Low insert, boots", "Tracking dolly with him at ankle height", "His boots on the flagstones, grass in the wind."),
-    ("approach", 42, "Wide, behind him, high-ish", "Slow push behind him", "The gnarled tree fills the nave ahead; he walks toward it."),
-    ("tree", 41, "Low angle from the roots, 20 mm", "Locked off, slight tilt up with his look", "He stops at the tree and looks up into it."),
-    ("kneel", 41, "Medium, side profile", "Slow push in", "He kneels before the tree."),
-    ("vigil", 82, "Close-up, his face, 85 mm", "Slow push in", "Head bowed, breathing, contemplative."),
-    ("mirror", 82, "Low over the ground, 30 mm", "Rises with him, tilting up", "He stands; beyond the cliff, through the breach, the Vanguard stands in the same pose."),
-    ("eyes", 21, "Long lens on the mech's helmet", "Slow push", "The machine's eyes burn amber as it straightens, framed in the broken wall."),
-    ("call", 62, "Pull out and up to a high wide", "Crane back and up", "He turns over his left shoulder and looks up at the sky; a beat later the mech, chest-up in the breach, does the same. The Well opens over the sea."),
+    ("ruin", 123, "Wide, high, from the land side, to a full shot of him", "Crane down and in", "The sunlit ruin on its cliff; the camera comes down and in and finds him standing before the tree."),
+    ("tree", 83, "Low, from his boots up to a low-angle medium", "Tilts and cranes up from his boots", "His boots planted among the roots; up to him looking up into the tree; he lowers his head to kneel."),
+    ("vigil", 123, "Medium of the kneel, pushing in to a close-up", "Slow push in, arcing to his profile", "He kneels; head bowed, eyes closed. A far thud and a ground rumble; he lifts his head."),
+    ("mirror", 82, "Low, beside him, 16 mm", "Rises and tilts up with them; at full height, tilts and pushes in to its head", "Beyond the breach the Vanguard kneels in his pose; they rise together and it settles, towering."),
+    ("eyes", 21, "Close-up of its helmet, 3/4 front, at its own eye height", "Slow push", "Its eyes flare amber on the swell."),
+    ("call", 62, "Worm's-eye behind him, out to a low wide", "Holds, then a slow pull back", "He turns over his left shoulder and looks up; the Vanguard mirrors him a beat later. The Well opens over the sea."),
 ]
 TOTAL = sum(s[1] for s in SHOTS)
 # Conformed to the opening score (take 3 edit), "The Vigil": 10.286-30.857 s, 12 bars at 140 BPM.
-# One bar is 41.14 frames; every cut sits on a bar line except the last, on bar 10.5. The
-# drums enter on bar 6 (shot 6) and the swell peaks on bar 10 (frame 412): the Vanguard is
-# fully up as shot 8 opens on its eyes.
+# One bar is 41.14 frames. v3 cuts on bars 3, 5, 8 and 10, and the eyes-to-call cut stays on
+# bar 10.5 as in v2. The drums enter on bar 6 (inside the vigil) and the swell peaks on bar
+# 10 (frame 412): the Vanguard is fully up as the eyes close-up opens and its eyes flare.
 SCORE = Path("/home/james/gwrev-render/music_opening/opening_score_take3_edit.mp3")
 SCORE_IN, SCORE_OUT = 10.286, 30.857
 F_SWELL = 412
+# v3: the reveal opens 0.3 s before he starts to rise (v2: 0.5 s), so the vigil's last
+# frames hold his head lifting (the cut lands on it) and the call opens as he turns.
+REVEAL_AT = -0.3
+
+
+def shot_index(name: str) -> int:
+    return [s[0] for s in SHOTS].index(name)
 
 
 def shot_ranges() -> List[Tuple[str, int, int]]:
@@ -91,26 +98,27 @@ def shot_ranges() -> List[Tuple[str, int, int]]:
 
 
 def story_starts(perf) -> Dict[str, float]:
-    """Story time (s) at each shot's first frame. Cuts may skip story time (an elision)
-    but never repeat it; shots 7-9 are continuous."""
-    ta, tk, tkn, tr = perf.t_arrive, perf.t_kneel, perf.t_knelt, perf.t_rise
-    return {
-        "ruin": 0.0,
-        "stride": 8.0,
-        "approach": ta - 3.4,
-        "tree": ta - 0.9,
-        "kneel": tk - 0.1,
-        "vigil": tkn + 0.3,
-        "mirror": tr - 0.5,
-        "eyes": tr - 0.5 + 82 / FPS,
-        "call": tr - 0.5 + 82 / FPS + 21 / FPS,
-    }
+    """Story time (s) at each shot's first frame. v3 is one continuous take of story time:
+    no cut skips or repeats any. Anchored on the reveal; every other shot follows on."""
+    out: Dict[str, float] = {}
+    t = perf.t_rise + REVEAL_AT
+    i = shot_index("mirror")
+    for name, n, *_ in SHOTS[i:]:
+        out[name] = t
+        t += n / FPS
+    t = out["mirror"]
+    for name, n, *_ in reversed(SHOTS[:i]):
+        t -= n / FPS
+        out[name] = t
+    # v2: the walk is cut. Shot 1 finds him already standing still before the tree.
+    assert out["ruin"] > perf.t_arrive + 1.0, "the opening must find him settled"
+    return out
 
 
 def parse_args(argv: Sequence[str]) -> Dict[str, object]:
     args = list(argv[argv.index("--") + 1:]) if "--" in argv else list(argv[1:])
     o: Dict[str, object] = {"out": DEFAULT_OUT, "work": DEFAULT_WORK, "layout": False, "frames": None, "check": False, "cycles_stills": False,
-                            "encode": False, "sheets": False, "flat": False, "res": None, "samples": None, "stills": None, "threads": 0, "save_blend": False, "engine": "eevee"}
+                            "encode": False, "sheets": False, "flat": False, "res": None, "samples": None, "stills": None, "threads": 0, "save_blend": False, "cycles_final": False}
     i = 0
     while i < len(args):
         a = args[i]
@@ -126,7 +134,7 @@ def parse_args(argv: Sequence[str]) -> Dict[str, object]:
         elif a == "--stills":
             i += 1
             o["stills"] = [int(x) for x in args[i].split(",") if x]
-        elif a in ("--check", "--encode", "--sheets", "--save-blend", "--flat"):
+        elif a in ("--check", "--encode", "--sheets", "--save-blend", "--flat", "--cycles-final"):
             o[a[2:].replace("-", "_")] = True
         elif a == "--cycles-stills":
             o["cycles_stills"] = True
@@ -322,11 +330,18 @@ class PilotSolver:
 
 MECH_LAG = 3          # frames behind the pilot
 MECH_HEAD_LAG = 2     # and the head a little more
-CALL_LAG = 9          # a beat at 140 BPM, added through the call
-MECH_RISE = 2.5       # seconds for the rise up past the cliff edge
-MECH_DEPTH = 24.0     # metres below its standing height while hidden
-MECH_SETTLE = 10.5    # v2: from the call's cut it hovers this much lower, so the call camera
-                      # sees it from the chest up over the cliff lip, framed in the breach
+CALL_LAG = 6          # with MECH_LAG and the head lag, about a beat at 140 BPM
+MECH_RISE = 2.5       # seconds over which the cape-wing lifts in the rise
+RISE_LAG = 5          # v2: extra frames late while it pushes up off the knee (its weight)
+CALL_BACK = 22.0      # how far behind him the call ends (m; v2: 32)
+# v2: the mech kneels on the promontory beyond the breach, in his pose, from an unseen
+# arrival during the vigil; it pushes up off its knee with him. Its front (left) foot is
+# pinned and its lowest contact (foot, toe or knee) rests on the turf: no sliding, no float.
+SHAKE: List[Tuple[float, float]] = []   # (story time, degrees): the mech's knee lift, foot plant, settle
+RUMBLE: List[float] = []                # story times the rise rumbles between
+# It lands in the elision at the cut from the vigil to the reveal: we hear it (a far thud
+# and a ground rumble under the end of the vigil, as he lifts his head) and the reveal
+# opens on it kneeling in his pose, its landing dust still drifting.
 
 
 class Mech:
@@ -336,13 +351,31 @@ class Mech:
         self.anchor = anchor      # world position of its hips when standing
         sf_stand = int(round((perf.t_stood + 0.8) * FPS))
         self.pilot_hips_stand = pilot.world_point(sf_stand, "hips")
-        self.t_settle = 1e9       # story time of the call's cut (set by the builder)
+        self.t_full = perf.t_stood + (MECH_LAG + RISE_LAG) / FPS + 0.15   # it reaches full height
+        self.contacts: Dict[int, Dict[str, Vector]] = {}
 
-    def offset_z(self, t: float) -> float:
-        rise = C.smooth((t - (self.perf.t_rise + 0.12)) / MECH_RISE)
-        bob = 0.18 * math.sin(math.tau * t / 4.6) * C.smooth((t - self.perf.t_stood) / 2.0)
-        settle = MECH_SETTLE if t >= self.t_settle else 0.0
-        return -MECH_DEPTH * (1.0 - rise) + bob - settle
+    def lag_at(self, t: float) -> int:
+        p = self.perf
+        rise = C.smooth((t - (p.t_rise - 0.3)) / 0.3) * (1.0 - C.smooth((t - (p.t_stood + 0.4)) / 0.8))
+        call = C.smooth((t - (p.t_turn - 0.6)) / 0.5)
+        return MECH_LAG + int(round(RISE_LAG * rise)) + int(round(CALL_LAG * call))
+
+    def settle_pose(self, t: float) -> Dict[str, Tuple[float, float, float]]:
+        """At full height: a slow overshoot back and a recoil forward through the torso."""
+        out: Dict[str, Tuple[float, float, float]] = {}
+        # v2: in the call its head and chest tip right back to the Well (more than his do),
+        # so the look-up reads on a 28 m silhouette from far off.
+        k = C.smooth((t - (self.perf.t_turn + 0.85 + self.lag_at(t) / FPS)) / 0.7)
+        if k > 0.0:
+            out = {"spine": (-4.0 * k, 0.0, 0.0), "chest": (-8.0 * k, 0.0, 0.0), "neck": (-12.0 * k, 0.0, 0.0), "head": (-16.0 * k, 0.0, 0.0)}
+        u = t - self.t_full
+        if u <= 0.0:
+            return out
+        a = math.exp(-u / 0.55) * math.sin(math.tau * u / 1.05)
+        for n, v in (("spine", -2.0 * a), ("chest", -3.5 * a), ("neck", 2.0 * a), ("head", 1.5 * a)):
+            o = out.get(n, (0.0, 0.0, 0.0))
+            out[n] = (o[0] + v, o[1], o[2])
+        return out
 
     def wing_and_lance(self, t: float) -> Dict[str, Tuple[float, float, float]]:
         cape = dict(C.V.WING_CAPE)
@@ -366,9 +399,8 @@ class Mech:
         targets = []
         for sf in story_frames:
             t = sf / FPS
-            # In the call the machine answers a beat behind him (9 frames more).
-            extra = int(round(CALL_LAG * C.smooth((t - (self.perf.t_turn - 0.6)) / 0.5)))
-            lag = MECH_LAG + extra
+            # In the call the machine answers a beat behind him (6 frames more).
+            lag = self.lag_at(t)
             src = self.pilot.rot(max(min(self.pilot.records), sf - lag))
             src_h = self.pilot.rot(max(min(self.pilot.records), sf - lag - MECH_HEAD_LAG))
             for n in ("neck", "head"):
@@ -383,8 +415,11 @@ class Mech:
                 e = m.to_euler("YZX", prev[name]) if name in prev else m.to_euler("YZX")
                 prev[name] = e
                 pose[name] = tuple(math.degrees(a) for a in e)
+            for n, v in self.settle_pose(t).items():
+                if n in pose:
+                    pose[n] = tuple(a + b for a, b in zip(pose[n], v))
             hips_p = self.pilot.world_point(max(min(self.pilot.records), sf - lag), "hips")
-            target = self.anchor + (hips_p - self.pilot_hips_stand) * C.MECH_SCALE + Vector((0.0, 0.0, self.offset_z(t)))
+            target = self.anchor + Vector((0.0, 0.0, (hips_p.z - self.pilot_hips_stand.z) * C.MECH_SCALE))
             rest_hips = self.rig.data.bones["hips"].head_local
             loc = (target - self.rig.location) / C.MECH_SCALE - rest_hips
             pose["_loc"] = tuple(loc)
@@ -394,7 +429,60 @@ class Mech:
         sprung = G.simulate_springs(targets, False, 0.8)
         for sf, p in zip(story_frames, sprung):
             out[sf] = p
+        self.plant(out, story_frames)
         return out
+
+    # --- contacts: pin the front foot, rest the lowest point on the turf ----------------
+    def _measure(self, pose) -> Dict[str, Vector]:
+        C.G.apply_pose(pose)
+        bpy.context.view_layer.update()
+        mw = self.rig.matrix_world
+        pb = self.rig.pose.bones
+        out = {"hips": mw @ pb["hips"].head}
+        for s in "LR":
+            out[f"ankle.{s}"] = mw @ pb[f"foot.{s}"].head
+            out[f"toe.{s}"] = mw @ pb[f"foot.{s}"].tail
+            out[f"knee.{s}"] = mw @ pb[f"shin.{s}"].head
+        for n in ("chest", "neck", "upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "thigh.L", "thigh.R", "shin.L", "shin.R"):
+            out[f"body.{n}"] = mw @ pb[n].tail
+        return out
+
+    def plant(self, poses: Dict[int, Dict], frames: Sequence[int]) -> None:
+        sc = C.MECH_SCALE
+        r = {"ankle": 0.105 * sc, "toe": 0.03 * sc, "knee": 0.075 * sc}
+        # How the root's location channel moves the hips in the world (probe it once).
+        base = dict(poses[frames[0]])
+        h0 = self._measure(base)["hips"]
+        J = Matrix.Identity(3)
+        for i in range(3):
+            p = dict(base)
+            l = list(base["_loc"])
+            l[i] += 0.1
+            p["_loc"] = tuple(l)
+            d = (self._measure(p)["hips"] - h0) / 0.1
+            for k in range(3):
+                J[k][i] = d[k]
+        Ji = J.inverted()
+        # The front foot: the one that moves least in his performance from kneel to stand.
+        m0, m1 = self._measure(poses[frames[0]]), self._measure(poses[frames[-1]])
+        hips_move = {s: ((m1[f"ankle.{s}"] - m1["hips"]) - (m0[f"ankle.{s}"] - m0["hips"])).length for s in "LR"}
+        front = min(hips_move, key=hips_move.get)
+        pin = None
+        for sf in frames:
+            pose = poses[sf]
+            for _ in range(3):
+                m = self._measure(pose)
+                if pin is None:
+                    pin = Vector((self.anchor.x, self.anchor.y)) + (m[f"ankle.{front}"] - m["hips"]).xy
+                err = Vector((pin.x - m[f"ankle.{front}"].x, pin.y - m[f"ankle.{front}"].y, 0.0))
+                low = min(m[f"{k}.{s}"].z - r[k] - E.ground_h(m[f"{k}.{s}"].x, m[f"{k}.{s}"].y) for k in r for s in "LR")
+                err.z = -low
+                if err.length < 0.01:
+                    break
+                d = Ji @ err
+                pose["_loc"] = tuple(a + b for a, b in zip(pose["_loc"], d))
+            self.contacts[sf] = self._measure(pose)
+        self.front = front
 
     def bake(self, screen_to_story: Dict[int, int], poses: Dict[int, Dict]) -> None:
         G = C.G
@@ -430,9 +518,11 @@ def lerpv(a, b, t) -> Vector:
 class Rig:
     """Per-frame facts the cameras frame: the pilot's head and hips, the mech's head."""
 
-    def __init__(self, pilot: PilotSolver, mech_head: Dict[int, Vector]):
+    def __init__(self, pilot: PilotSolver, mech_head: Dict[int, Vector], mech_helmet: Dict[int, Vector], mech_eyes: Dict[int, Vector]):
         self.pilot = pilot
         self.mech_head = mech_head
+        self.mech_helmet = mech_helmet   # v3: the helmet's centre and the eyes' centre per story frame
+        self.mech_eyes = mech_eyes
 
     def head(self, sf: int) -> Vector:
         return self.pilot.world_point(sf, "head") + Vector((0.0, 0.0, 0.08))
@@ -444,9 +534,8 @@ class Rig:
         return self.pilot.world_point(sf, f"foot.{side}")
 
 
-MECH_SCREEN_SHIFT = 0.0     # v2: the mech rises right behind him in the reveal
-MECH_DIST = 30.0            # from the reveal camera: about 9 m beyond the cliff edge
-MECH_HIPS_Z = 10.0          # standing hover height of its hips: head and shoulders tower
+MECH_SCREEN_SHIFT = -0.22   # v2: a little to the sea side of him, so the tree never covers it in the call
+MECH_DIST = 25.0            # from the reveal camera: about 5 m beyond the cliff edge
 # v2 geography: every camera stays on the land (south) side of the nave, looking north to
 # north-east, so the sea, the cliff and the breach are always behind him or screen-left and
 # the tree screen-right. The reveal camera is low, south-south-west of him, with the tree
@@ -462,90 +551,167 @@ def mech_anchor() -> Vector:
     to_pilot.z = 0.0
     ang = math.atan2(to_pilot.y, to_pilot.x) - MECH_SCREEN_SHIFT
     p = CAM7_END + Vector((math.cos(ang), math.sin(ang), 0.0)) * MECH_DIST
-    return Vector((p.x, p.y, MECH_HIPS_Z))
+    return Vector((p.x, p.y, 0.0))
+
+
+def shake(t: float) -> Tuple[float, float]:
+    """Camera shake (yaw, pitch in degrees) from the mech's weight: a decaying jolt at each
+    event and a low tremor while it rises."""
+    amp = 0.0
+    for t0, deg in SHAKE:
+        if t >= t0:
+            amp += deg * math.exp(-(t - t0) / 0.32)
+        else:
+            amp += deg * 0.25 * math.exp((t - t0) / 0.05)
+    if len(RUMBLE) == 2:
+        amp += 0.07 * C.smooth((t - RUMBLE[0]) / 0.3) * (1.0 - C.smooth((t - RUMBLE[1]) / 0.6))
+    yaw = amp * (0.6 * math.sin(t * 71.0) + 0.4 * math.sin(t * 113.0 + 1.3))
+    pitch = amp * (0.6 * math.sin(t * 89.0 + 0.7) + 0.4 * math.sin(t * 131.0 + 2.1))
+    return yaw, pitch
+
+
+def shaken(loc: Vector, aim: Vector, t: float) -> Vector:
+    yaw, pitch = shake(t)
+    d = aim - loc
+    dist = d.length
+    fwd = d.normalized()
+    right = fwd.cross(Vector((0.0, 0.0, 1.0))).normalized()
+    up = right.cross(fwd)
+    return aim + (right * math.tan(math.radians(yaw)) + up * math.tan(math.radians(pitch))) * dist
+
+
+# v3 framing parameters (metres from the kneeling spot K unless noted; lenses in mm).
+RUIN_CAM0, RUIN_AIM0 = (-33.0, -45.0, 21.0), (-5.0, 3.0, 5.0)     # v2's opening wide
+RUIN_CAM1, RUIN_AIM1 = (-5.0, -5.5, 1.7), (1.6, 0.6, 1.9)         # a full shot of him, the tree right
+TREE_CAM0, TREE_AIM0 = (-0.35, -1.55, 0.2), (0.05, 0.0, 0.26)     # low on his planted boots
+TREE_CAM1, TREE_HEAD, TREE_AIM1 = (0.0, -2.5, 0.5), (0.25, 0.1, 1.7), (1.6, 0.6, 2.9)   # due south: his right profile
+VIGIL_AIM0, VIGIL_OFF0, VIGIL_LENS0 = (0.9, 0.2, 0.7), (-2.5, -4.2, 0.3), 35.0   # medium of the kneel, from the SSW
+CALL_START_BACK, CALL_START_SIDE = 3.2, -1.2      # v2's worm's-eye behind him
+CALL_END_SIDE = -3.0
+EYES_FROM = (7.0, -22.0, -7.0)    # from its helmet at the flare: land side, south-east, a little below
 
 
 def camera_specs(rig: Rig, starts: Dict[str, float], perf, mech_anchor_pt: Vector, vortex_dir: Vector):
-    """Shot name -> function(u, sf) -> (location, aim, lens mm, focus point, f-stop)."""
-    sfi = lambda t: int(round(t * FPS))
+    """Shot name -> function(u, sf) -> (location, aim, lens mm, focus point, f-stop).
+
+    v3 is six shots: each camera move does work v2 split over cuts. Every camera stands on
+    the land (south) side, so east (the tree) is always screen right and the sea and the
+    breach behind him or screen left."""
     K = C.KNEEL_SPOT
-    mech_head_stand = mech_anchor_pt + Vector((0.0, 0.0, 8.0))
+    V3 = lambda v: K + Vector(v)
+    mech_head_stand = mech_anchor_pt + Vector((0.0, 0.0, 0.85 * C.MECH_SCALE))
+    sf_flare = int(round((starts["eyes"]) * FPS))
 
     def ruin(u, sf):
+        # The opening crane, continued: from v2's high wide of the ruin down and in to a
+        # full shot of him standing before the tree (it absorbs v2's "approach"). The
+        # distance to the target shrinks geometrically, so the push reads at an even rate,
+        # and the view swings a little from south-south-west to south-west as it levels off.
         k = ease(u)
-        loc = lerpv((-33.0, -45.0, 21.0), (-29.5, -43.5, 19.0), k)
-        aim = lerpv((-5.0, 3.0, 5.0), (-3.0, 3.0, 4.2), k)
-        return loc, aim, 30.0, rig.hips(sf), 11.0
-
-    def stride(u, sf):
-        p = rig.hips(sf)
-        loc = Vector((p.x - 1.2, p.y - 2.3, 0.26))
-        aim = Vector((p.x + 0.2, p.y, 0.34))
-        return loc, aim, 35.0, Vector((p.x, p.y - 0.05, 0.3)), 2.8
-
-    def approach(u, sf):
-        k = ease(u)
-        loc = lerpv((-11.0, -1.2, 2.3), (-9.6, -0.9, 2.1), k)
-        aim = lerpv((2.0, 0.3, 3.0), (2.4, 0.4, 3.3), k)
-        return loc, aim, 26.0, rig.hips(sf), 5.6
+        c0, a0, c1, a1 = Vector(RUIN_CAM0), Vector(RUIN_AIM0), V3(RUIN_CAM1), V3(RUIN_AIM1)
+        d0, d1 = c0 - a0, c1 - a1
+        aim = a0.lerp(a1, k)
+        dist = d0.length * (d1.length / d0.length) ** k
+        loc = aim + d0.normalized().slerp(d1.normalized(), k) * dist
+        return loc, aim, 30.0, rig.head(sf), 11.0 - 6.0 * k
 
     def tree(u, sf):
-        h = rig.head(sf)
-        loc = K + Vector((-1.0, -2.8, 0.28))
-        aim = lerpv(K + Vector((2.2, 0.2, 2.4)), K + Vector((2.6, 0.1, 3.6)), ease((u - 0.45) / 0.55))
-        return loc, aim, 20.0, h, 5.6
-
-    def kneel(u, sf):
-        k = ease(u)
-        loc = lerpv(K + Vector((-0.3, -4.1, 1.05)), K + Vector((-0.2, -3.55, 0.95)), k)
-        aim = lerpv(K + Vector((0.4, 0.0, 0.8)), K + Vector((0.35, 0.0, 0.72)), k)
-        return loc, aim, 42.0, rig.hips(sf) + Vector((0.0, 0.0, 0.3)), 4.0
+        # One move from his planted boots up to him looking up into the tree: it holds on
+        # the boots, tilts up his body as his head lifts, follows his look into the canopy,
+        # rising and easing back; the trunk stays screen right. He lowers his head to kneel
+        # on the cut.
+        km = ease((u - 0.04) / 0.62)
+        loc = V3(TREE_CAM0).lerp(V3(TREE_CAM1), km)
+        a = V3(TREE_AIM0).lerp(V3(TREE_HEAD), ease((u - 0.04) / 0.34))
+        aim = a.lerp(V3(TREE_AIM1), ease((u - 0.28) / 0.42))
+        lens = 30.0 + (20.0 - 30.0) * km
+        focus = V3((0.0, 0.0, 0.15)).lerp(rig.head(sf), ease((u - 0.1) / 0.3))
+        return loc, aim, lens, focus, 2.8 + 2.8 * km
 
     def vigil(u, sf):
-        # His right profile, from the land side: head bowed, eyes closed.
-        k = ease(u)
+        # The kneel in a medium from the land side (the trunk at the right edge, the breach
+        # behind him); once he is down, a slow push in, arcing round to v2's close-up of his
+        # right profile: head bowed, eyes closed, then lifting at the far thud.
         h = rig.head(sf) + Vector((0.06, 0.0, -0.12))
-        dirn = Vector((-0.1, -1.0, -0.12)).normalized()   # just west of south: the sea stays behind him
-        loc = h + dirn * (1.5 - 0.22 * k)
-        return loc, h + Vector((0.0, 0.0, 0.02)), 85.0, h, 2.2
+        a0 = V3(VIGIL_AIM0)
+        d0 = Vector(VIGIL_OFF0)
+        d1 = Vector((-0.1, -1.0, -0.12)).normalized() * (1.5 - 0.22 * ease(u))
+        a1 = h + Vector((0.0, 0.0, 0.02))
+        k = ease((u - 0.14) / 0.66)
+        aim = a0.lerp(a1, k)
+        loc = aim + d0.normalized().slerp(d1.normalized(), k) * (d0.length * (d1.length / d0.length) ** k)
+        lens = VIGIL_LENS0 * (85.0 / VIGIL_LENS0) ** k
+        focus = (rig.hips(sf) + Vector((0.0, 0.0, 0.4))).lerp(h, k)
+        return loc, aim, lens, focus, 5.6 * (2.2 / 5.6) ** k
 
     def mirror(u, sf):
-        # Low beside the tree, six metres off him: he stays small; as he stands the camera
-        # rises and tilts up and the Vanguard rises into frame right behind him, through the
-        # breach, until it fills most of the frame.
-        loc = CAM7_START.lerp(CAM7_END, ease((u - 0.1) / 0.8))
+        # v2's reveal: low beside the tree, five and a half metres off him; it rises and
+        # tilts up as they stand and arcs 2.4 m to screen left so the standing machine clears
+        # the breach's right pier and the tree. v3: the rise comes 5 frames sooner (the
+        # reveal opens later in the story), so the move's windows open 0.06 sooner; and at
+        # full height it tilts on up and pushes in to its head as it settles, into the eyes.
+        loc = CAM7_START.lerp(CAM7_END, ease((u - 0.04) / 0.8))
         h = rig.head(sf)
         d = (K - CAM7_END)
         d.z = 0.0
         d.normalize()
-        aim0 = h - Vector((0.0, 0.0, 0.5))
-        aim1 = loc + Vector((d.x * math.cos(math.radians(14.5)), d.y * math.cos(math.radians(14.5)), math.sin(math.radians(14.5)))) * 10.0
-        return loc, aim0.lerp(aim1, ease((u - 0.12) / 0.8)), 30.0, h, 8.0
+        arc = ease((u - 0.24) / 0.6)
+        side = Vector((-d.y, d.x, 0.0))
+        loc = loc + side * 2.4 * arc
+        tilt = math.radians(14.0 + 10.0 * ease((u - 0.04) / 0.75))
+        to_m = (mech_anchor_pt - loc)
+        to_m.z = 0.0
+        to_m.normalize()
+        fx = d.lerp(to_m, 0.25 + 0.3 * arc).normalized()
+        fwd = Vector((fx.x * math.cos(tilt), fx.y * math.cos(tilt), math.sin(tilt)))
+        kh = ease((u - 0.70) / 0.30)
+        lens = 16.0
+        focus = h
+        if kh > 0.0:
+            head = rig.mech_helmet.get(sf, mech_head_stand) + Vector((0.0, 0.0, -1.2))
+            fwd = fwd.slerp((head - loc).normalized(), kh)
+            lens = 16.0 * (34.0 / 16.0) ** kh
+            focus = h.lerp(head, kh)
+        aim = loc + fwd * 10.0
+        return loc, shaken(loc, aim, sf / FPS), lens, focus, 8.0
+
+    eyes_cam = [None]
 
     def eyes(u, sf):
-        k = ease(u)
-        mh = rig.mech_head.get(sf, mech_head_stand)
-        loc = K + Vector((-0.75, -0.65, 1.45))
-        return loc, mh + Vector((0.0, 0.0, -0.6)), 95.0 + 10.0 * k, mh, 4.0
+        # v3: a close-up of its helmet from its right front, at its own eye height, from the
+        # land side (south-east): clear of the lance, the eyes flare on the swell.
+        if eyes_cam[0] is None:
+            eyes_cam[0] = rig.mech_helmet.get(sf_flare, mech_head_stand) + Vector(EYES_FROM)
+        e = rig.mech_eyes.get(sf, mech_head_stand)
+        hm = rig.mech_helmet.get(sf, mech_head_stand)
+        aim = hm.lerp(e, 0.5) + Vector((0.0, 0.0, -0.9))
+        return eyes_cam[0], aim, 85.0 + 10.0 * ease(u), e, 5.6
 
     def call(u, sf):
-        # Out and up along the reveal's line, so the mech stays framed in the breach behind
-        # him; the end frame tilts up to hold them small beneath the Well.
+        # A worm's-eye behind his left shoulder holds while he turns and looks up at the
+        # Well and the machine follows; then a slow pull back, low and wide, so the mech in
+        # the breach dwarfs him and the ruin, and the Well hangs above them, sea side (left).
+        # v3: the pull back starts as he turns and eases out over the whole shot (v2 flew
+        # 29 m in 1.4 s), and ends nearer.
         h = rig.head(sf)
         back = (CAM7_END - K)
         back.z = 0.0
         back.normalize()
-        start = K + back * 3.6 + Vector((-1.4, 0.0, 1.6))
-        end = K + back * 24.0 + Vector((-1.5, 0.0, 4.6))
-        kh, kv = ease(u), ease((u - 0.1) / 0.9)
-        loc = Vector((start.x + (end.x - start.x) * kh, start.y + (end.y - start.y) * kh, start.z + (end.z - start.z) * kv))
-        aim0 = h + Vector((0.0, 0.0, 0.05))
-        to_pilot = (h - end).normalized()
-        aim1 = end + (to_pilot * 0.45 + vortex_dir * 0.55).normalized() * 30.0
-        lens = 30.0 + (18.0 - 30.0) * ease(u)
-        return loc, aim0.lerp(aim1, ease((u - 0.05) / 0.85)), lens, h, 8.0
+        side = Vector((1.0, 0.0, 0.0))
+        kh = ease((u - 0.12) / 0.83)
+        dist = CALL_START_BACK * (CALL_BACK / CALL_START_BACK) ** kh
+        loc = K + back * dist + side * (CALL_START_SIDE + (CALL_END_SIDE - CALL_START_SIDE) * kh)
+        loc.z = E.ground_h(loc.x, loc.y) + 0.45 + 2.05 * kh
+        # Worm's-eye first: his head and the machine's both against the sky as they look up.
+        to_pilot = (K - loc)
+        to_pilot.z = 0.0
+        yaw = math.atan2(to_pilot.y, to_pilot.x) + math.radians(8.0) * kh
+        el = math.radians(29.0 + (14.0 - 29.0) * ease((u - 0.25) / 0.65))
+        aim = loc + Vector((math.cos(yaw) * math.cos(el), math.sin(yaw) * math.cos(el), math.sin(el))) * 30.0
+        lens = 18.0 + (16.0 - 18.0) * kh
+        return loc, aim, lens, h, 11.0
 
-    return {"ruin": ruin, "stride": stride, "approach": approach, "tree": tree, "kneel": kneel, "vigil": vigil, "mirror": mirror, "eyes": eyes, "call": call}
+    return {"ruin": ruin, "tree": tree, "vigil": vigil, "mirror": mirror, "eyes": eyes, "call": call}
 
 
 def camera_ground_points(perf) -> List[Vector]:
@@ -576,14 +742,16 @@ def build_cameras(specs, ranges, screen_to_story):
         data.dof.use_dof = True
         cam = bpy.data.objects.new(f"CAM_{name}", data)
         coll.objects.link(cam)
-        drift = random.Random(hash(name) & 0xFFFF)
+        # crc32, not hash(): Blender's Python salts str hashes per run, so hash() gave every run
+        # (and every job of a split final) a slightly different handheld drift.
+        drift = random.Random(zlib.crc32(name.encode()) & 0xFFFF)
         ph = drift.uniform(0, 6.0)
         for f in range(f0, f1 + 1):
             u = (f - f0) / max(1, f1 - f0)
             sf = screen_to_story[f]
             loc, aim, lens, focus, fstop = specs[name](u, sf)
             # Handheld breath, barely there, so no move feels mechanical.
-            j = 0.006 if name in ("vigil", "eyes", "kneel") else 0.003
+            j = 0.006 if name in ("vigil", "eyes") else 0.003
             loc = Vector(loc) + Vector((j * math.sin(f * 0.13 + ph), j * 0.6 * math.sin(f * 0.087 + ph * 2), j * math.sin(f * 0.071 + ph * 3)))
             d = Vector(aim) - loc
             cam.location = loc
@@ -739,8 +907,8 @@ def key_expressions(rig, perf, s2s: Dict[int, int]) -> None:
     for f in range(1, TOTAL + 1, 2):
         P.set_expr(rig, "contemplative", level(s2s[f] / FPS), frame=f)
     if "expr_blink" in have:
-        vig0 = shot_ranges()[5][1]
-        for f, v in ((1, 0.0), (vig0 + 40, 0.0), (vig0 + 43, 1.0), (vig0 + 47, 0.0)):
+        vig0 = shot_ranges()[shot_index("vigil")][1] + 84   # v3: once the push reaches his face
+        for f, v in ((1, 0.0), (vig0, 0.0), (vig0 + 3, 1.0), (vig0 + 7, 0.0)):
             P.set_expr(rig, "blink", v, frame=f)
 
 
@@ -770,7 +938,10 @@ def build_scene(res=None, samples=None, light: bool = False) -> Dict[str, object
         s0 = int(round(starts[name] * FPS))
         for f in range(f0, f1 + 1):
             screen_to_story[f] = s0 + (f - f0)
-    sf_mech0 = screen_to_story[ranges[6][1]] - 72
+    f_arrive = ranges[shot_index("mirror")][1]                    # the first frame of the reveal
+    # The mech's springs and contact solve start where v2's did (story time), so its
+    # performance is v2's frame for frame; it stays hidden until the reveal.
+    sf_mech0 = min(screen_to_story[f_arrive], int(round((perf.t_rise - 0.5) * FPS))) - 2
     sf_last = screen_to_story[TOTAL]
     mech_frames = list(range(sf_mech0, sf_last + 1))
     stand_sf = int(round((perf.t_stood + 0.8) * FPS))
@@ -781,17 +952,42 @@ def build_scene(res=None, samples=None, light: bool = False) -> Dict[str, object
 
     # 2. The mech: placed from the reveal camera, retargeted from the pilot, baked.
     anchor = mech_anchor()
+    E.MECH_PAD = (anchor.x, anchor.y, 10.0)
+    anchor.z = E.ground_h(anchor.x, anchor.y) + 0.97 * C.MECH_SCALE
     mech_rig.location = anchor - mech_rig.data.bones["hips"].head_local * C.MECH_SCALE
     mech = Mech(mech_rig, solver, perf, anchor)
-    mech.t_settle = screen_to_story[ranges[8][1]] / FPS - 0.5 / FPS
     mposes = mech.poses(mech_frames)
+    # Unseen until it lands during the vigil.
+    for o in [mech_rig] + list(C.S.parts):
+        for f, hidden in ((1, True), (f_arrive, False)):
+            o.hide_render = o.hide_viewport = hidden
+            o.keyframe_insert("hide_render", frame=f)
+            o.keyframe_insert("hide_viewport", frame=f)
     mech.bake(screen_to_story, mposes)
-    mech_head = {}
+    mech_head, mech_helmet, mech_eyes = {}, {}, {}
+    helmet = [o for o in C.S.parts if o.name == "helmet"]
+    eye_parts = [o for o in C.S.parts if o.name in ("eye.L", "eye.R")]
+
+    def bbox_centre(objs):
+        pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
+        return sum(pts, Vector()) / len(pts)
+
     for sf in mech_frames:
         C.G.apply_pose(mposes[sf])
         bpy.context.view_layer.update()
         mech_head[sf] = mech_rig.matrix_world @ mech_rig.pose.bones["head"].head + Vector((0.0, 0.0, 0.9))
-    print(f"MECH anchor {tuple(round(v, 2) for v in anchor)}")
+        if helmet and eye_parts:
+            mech_helmet[sf] = bbox_centre(helmet)
+            mech_eyes[sf] = bbox_centre(eye_parts)
+    print(f"MECH anchor {tuple(round(v, 2) for v in anchor)}, front foot {mech.front}")
+    # Its weight: grit, clods and dust from the knee, the foot and the settle; camera shake.
+    s2f = {sf: f for f, sf in screen_to_story.items() if f >= f_arrive}
+    ev = X.find_events(mech, s2f, perf.t_rise)
+    print(f"FX events lift {ev['lift']} plant {ev['plant']} full {ev['full']}")
+    X.build(env, mech, s2f, ev, None)
+    SHAKE[:] = [(ev["lift_sf"] / FPS, 0.55), (ev["plant_sf"] / FPS, 0.35), (ev["full_sf"] / FPS, 0.3)]
+    RUMBLE[:] = [perf.t_rise, ev["full_sf"] / FPS]
+    info_events = ev
     eye = bpy.data.materials.get("VG_cine_eye")
     if eye is not None:
         st = eye.node_tree.nodes["Emission"].inputs["Strength"]
@@ -812,9 +1008,9 @@ def build_scene(res=None, samples=None, light: bool = False) -> Dict[str, object
     to_mech.z = 0.0
     k = (E.NAVE_Y1 - CAM7_END.y) / to_mech.y
     bx = CAM7_END.x + to_mech.x * k
-    breach = (bx - 4.2, bx + 3.6)
+    breach = (bx - 4.2, bx + 5.0)
     kb = C.KNEEL_SPOT + C.local((0.0, 0.3, 0.0))
-    keep = [(kb.x, kb.y, 1.05), (CAM7_END.x, CAM7_END.y, 0.6), (CAM7_START.x, CAM7_START.y, 0.6), (-1.2, 3.4, 0.5)]
+    keep = [(kb.x, kb.y, 1.05), (CAM7_END.x, CAM7_END.y, 0.6), (CAM7_START.x, CAM7_START.y, 0.6), (-1.2, 3.4, 0.5), (anchor.x, anchor.y, 13.0)]
     for i in range(1, 6):   # a clear sightline from the reveal camera to him
         q = CAM7_END.lerp(C.KNEEL_SPOT, i / 6)
         keep.append((q.x, q.y, 0.45))
@@ -841,20 +1037,25 @@ def build_scene(res=None, samples=None, light: bool = False) -> Dict[str, object
         return m * (14.0 + 150.0 * near)
 
     if not light:
+        # v3: the lens path of the low move up from his boots (fixed in the world).
+        E.GRASS_CLEAR[:] = []
+        for p0, p1 in (((-0.35, -1.55), (0.0, -2.5)), ((-0.5, -1.55), (-0.9, -2.5))):
+            a, b = C.KNEEL_SPOT + Vector((*p0, 0.0)), C.KNEEL_SPOT + Vector((*p1, 0.0))
+            E.GRASS_CLEAR.append((a.x, a.y, b.x, b.y, 0.45))
         E.build_grass(env, mats["grass"], density, TOTAL)
     world = E.build_world(1.0)
     sun = E.build_sun(env, 4.2)
     # The Well opens where they end up looking: high in the sky over the sea (their final
     # eyeline, kept on the sea side of north and at least 28 degrees up).
     g_az = math.atan2(gaze.y, gaze.x)
-    g_az = min(max(g_az, math.radians(95.0)), math.radians(118.0))
-    g_el = max(math.radians(28.0), min(math.radians(42.0), math.asin(max(-1.0, min(1.0, gaze.z)))))
+    g_az = min(max(g_az, math.radians(95.0)), math.radians(108.0))
+    g_el = max(math.radians(30.0), min(math.radians(40.0), math.asin(max(-1.0, min(1.0, gaze.z)))))
     vdir = Vector((math.cos(g_el) * math.cos(g_az), math.cos(g_el) * math.sin(g_az), math.sin(g_el)))
     vortex, vmat = E.build_vortex(env, vdir, distance=1400.0, size=1000.0)
     lv = vmat.node_tree.nodes["level"].outputs[0]
     sp = vmat.node_tree.nodes["spin"].outputs[0]
-    f_call = ranges[8][1]
-    for f, v in ((1, 0.12), (ranges[6][1], 0.16), (F_SWELL, 0.3), (f_call + 6, 0.35), (f_call + 30, 2.4), (TOTAL, 3.8)):
+    f_call = ranges[shot_index("call")][1]
+    for f, v in ((1, 0.12), (f_arrive, 0.16), (F_SWELL, 0.3), (f_call + 6, 0.35), (f_call + 30, 2.4), (TOTAL, 3.8)):
         lv.default_value = v
         lv.keyframe_insert("default_value", frame=f)
     for f, v in ((1, 0.0), (TOTAL, -1.6)):
@@ -863,7 +1064,7 @@ def build_scene(res=None, samples=None, light: bool = False) -> Dict[str, object
     vortex.hide_render = False
 
     # 5. Cameras, a soft bounce for the faces, render settings.
-    rigfacts = Rig(solver, mech_head)
+    rigfacts = Rig(solver, mech_head, mech_helmet, mech_eyes)
     specs = camera_specs(rigfacts, starts, perf, anchor, vdir)
     cams = build_cameras(specs, ranges, screen_to_story)
     bounce = bpy.data.lights.new("VV_bounce", "AREA")
@@ -887,7 +1088,7 @@ def build_scene(res=None, samples=None, light: bool = False) -> Dict[str, object
                     m.render_levels = 0
     print(f"BUILD {time.time() - t0:.1f}s  pilot={pilot_source}")
     return {"perf": perf, "pilot": solver, "mech": mech, "mech_head": mech_head, "cams": cams, "ranges": ranges, "s2s": screen_to_story,
-            "abbey": abbey, "anchor": anchor, "pilot_source": pilot_source, "gaze": gaze, "vortex": vortex}
+            "abbey": abbey, "anchor": anchor, "pilot_source": pilot_source, "gaze": gaze, "vortex": vortex, "events": info_events, "f_arrive": f_arrive}
 
 
 # --------------------------------------------------------------------------------------
@@ -922,10 +1123,12 @@ def check(scene_info, out: Path) -> Dict[str, object]:
     perf = scene_info["perf"]
     ranges = scene_info["ranges"]
     s2s = scene_info["s2s"]
-    t_stand = perf.t_rise + 0.9   # "as he stands": he is well up off the knee
+    # v2: it kneels in view from the first frame of the reveal (shot 7) and rises with him,
+    # so the test is now: never seen in shots 1-6 (it lands, unseen, during the vigil).
+    f_reveal = next(a for nm, a, b in ranges if nm == "mirror")
     report: Dict[str, object] = {"mech_visible_before_stand": {}}
     for f in range(1, TOTAL + 1, 3):
-        if s2s[f] / FPS >= t_stand:
+        if f >= f_reveal:
             break
         sc.frame_set(f)
         dg = bpy.context.evaluated_depsgraph_get()
@@ -937,6 +1140,8 @@ def check(scene_info, out: Path) -> Dict[str, object]:
         visible = 0
         samples = 0
         for o in mech_parts:
+            if o.hide_render:
+                continue
             ev = o.evaluated_get(dg)
             me = ev.to_mesh()
             step = max(1, len(me.vertices) // 40)
@@ -1014,53 +1219,125 @@ def check(scene_info, out: Path) -> Dict[str, object]:
     report["boot_below_floor"] = low
     out.mkdir(parents=True, exist_ok=True)
     (out / "check.json").write_text(json.dumps(report, indent=2) + "\n")
-    print("CHECK", json.dumps(report)[:2000])
+    print("CHECK", json.dumps({k: v for k, v in report.items() if k != "geography"}))
+    geo = report["geography"]
+    for name, rows in geo.items():
+        if name in ("cuts", "all_pass"):
+            continue
+        for r in rows:
+            print(f"GEO {name:7s} f{r['frame']:4d} {'ok  ' if r['pass'] else 'FAIL'} " + " ".join(f"{k}={v}" for k, v in r["screen_x"].items()) + (f"  failed={r['failed']}" if r["failed"] else ""))
+    for c in geo["cuts"]:
+        print(f"CUT {c['cut']:18s} f{c['frame']} {'ok  ' if c['pass'] else 'FAIL'} " + " ".join(f"{m}:{v['out']}->{v['in']}" for m, v in c["checks"].items()))
+    print("GEO all_pass", geo["all_pass"])
     return report
 
 
 def geography(info) -> Dict[str, object]:
-    """The 180-degree rule, checked: for every shot (first, middle and last frame), project
-    the sea, the breach, the pilot and the tree to screen x (-1 left .. 1 right, off-screen
-    values kept) and require: the tree right of him, the breach left of the tree, and the
-    sea left of him or behind him (never to his right)."""
+    """The 180-degree rule and the place's screen geography, checked. For every shot's
+    first, middle and last frame, project the sea, the breach, the tree, his head, the
+    mech's helmet (from the reveal on) and the Well to the screen (x and y from -1 to 1
+    across the frame; off-screen values kept; None behind the lens) and require:
+
+      * the camera stands on the land side (south of the nave's centre line) and east
+        reads screen right (its right vector points east);
+      * the tree right of him and the breach left of the tree (v2), the tree never left of
+        frame centre wherever it is ahead of the lens, and the breach never right of him;
+      * the sea left of him or behind him (v2), wherever he is in or near frame;
+      * the mech left of the tree (clear of it, on the sea side) wherever both are in view;
+      * the Well on the sea side: left of him or above him, and never in the right half of
+        the frame.
+
+    v3 adds the cut table: across every cut, the tree and the breach keep their sides, and
+    where the same landmark is in view on both sides of the cut its screen x moves less
+    than 0.9 (most of a half frame)."""
     sc = bpy.context.scene
     bx0, bx1 = info["abbey"].breach
-    marks = {"sea": Vector((C.KNEEL_SPOT.x, 400.0, E.SEA_Z)), "breach": Vector(((bx0 + bx1) / 2, E.NAVE_Y1 + 0.6, 3.0)), "tree": E.TREE_C + Vector((0.0, 0.0, 3.0))}
+    marks = {"sea": Vector((C.KNEEL_SPOT.x, 400.0, E.SEA_Z)), "breach": Vector(((bx0 + bx1) / 2, E.NAVE_Y1 + 0.6, 3.0)), "tree": E.TREE_C + Vector((0.0, 0.0, 3.0)),
+             "well": info["vortex"].matrix_world.translation.copy()}
+    f_reveal = info["f_arrive"]
+    helmet = [o for o in C.S.parts if o.name == "helmet"]
+    near = lambda v: v is not None and abs(v[0]) <= 1.3 and abs(v[1]) <= 1.3
+    inview = lambda v: v is not None and abs(v[0]) <= 1.0 and abs(v[1]) <= 1.0
     result: Dict[str, object] = {}
+    ends: Dict[str, Tuple[Dict, Dict]] = {}
     ok_all = True
     for name, f0, f1 in info["ranges"]:
         rows = []
         for f in (f0, (f0 + f1) // 2, f1):
             sc.frame_set(f)
             cam = sc.camera
-            inv = cam.matrix_world.inverted()
+            mw = cam.matrix_world
+            inv = mw.inverted()
             pts = dict(marks)
-            # His head: the part every shot frames (the hips leave the close-ups).
+            # His head: the part every shot of him frames (the hips leave the close-ups).
             pts["pilot"] = info["pilot"].rig.matrix_world @ info["pilot"].rig.pose.bones["head"].head
-            tan_half = (cam.data.sensor_width / 2.0) / cam.data.lens
-            xs = {}
+            if f >= f_reveal and helmet:
+                hb = [helmet[0].matrix_world @ Vector(c) for c in helmet[0].bound_box]
+                pts["mech"] = sum(hb, Vector()) / len(hb)
+            tan_x = (cam.data.sensor_width / 2.0) / cam.data.lens
+            tan_y = tan_x * sc.render.resolution_y / sc.render.resolution_x
+            xy = {}
             for k, p in pts.items():
                 q = inv @ p
-                xs[k] = None if q.z >= -0.01 else round((q.x / -q.z) / tan_half, 3)
-            rules = []
-            if xs["tree"] is not None and xs["pilot"] is not None:
-                rules.append(("tree right of pilot", xs["tree"] > xs["pilot"]))
-            if xs["breach"] is not None and xs["tree"] is not None:
-                rules.append(("breach left of tree", xs["breach"] < xs["tree"]))
-            if xs["sea"] is not None and xs["pilot"] is not None:
-                rules.append(("sea left of or behind pilot", xs["sea"] <= xs["pilot"] + 0.25))
+                xy[k] = None if q.z >= -0.01 else (round((q.x / -q.z) / tan_x, 3), round((q.y / -q.z) / tan_y, 3))
+            x = {k: (v[0] if v is not None else None) for k, v in xy.items()}
+            right = mw.to_3x3() @ Vector((1.0, 0.0, 0.0))
+            loc = mw.translation
+            rules = [("camera on the land side", loc.y < 0.0), ("east is screen right", right.x > 0.3)]
+            if x["tree"] is not None and x["pilot"] is not None:
+                rules.append(("tree right of pilot", x["tree"] > x["pilot"]))
+            if x["tree"] is not None:
+                rules.append(("tree never left of centre", x["tree"] > 0.0))
+            if x["breach"] is not None and x["tree"] is not None:
+                rules.append(("breach left of tree", x["breach"] < x["tree"]))
+            if x["breach"] is not None and near(xy["pilot"]):
+                rules.append(("breach behind or left of pilot", x["breach"] <= x["pilot"] + 0.35))
+            if x["sea"] is not None and near(xy["pilot"]):
+                rules.append(("sea left of or behind pilot", x["sea"] <= x["pilot"] + 0.25))
+            if inview(xy.get("mech")) and x["tree"] is not None and abs(x["tree"]) < 1.6:
+                rules.append(("mech left of tree", x["mech"] < x["tree"]))
+            if x["well"] is not None and abs(x["well"]) < 1.6:
+                if near(xy["pilot"]):
+                    rules.append(("the Well on the sea side (left of or above him)", x["well"] <= x["pilot"] + 0.25))
+                if inview(xy["well"]):
+                    rules.append(("the Well not in the right half", x["well"] <= 0.25))
             ok = all(r[1] for r in rules)
             ok_all = ok_all and ok
-            rows.append({"frame": f, "screen_x": xs, "pass": ok, "failed": [r[0] for r in rules if not r[1]]})
+            rows.append({"frame": f, "screen_x": x, "screen_y": {k: (v[1] if v is not None else None) for k, v in xy.items()},
+                         "in_view": sorted(k for k, v in xy.items() if inview(v)), "pass": ok, "failed": [r[0] for r in rules if not r[1]]})
         result[name] = rows
+        ends[name] = (rows[0], rows[-1])
+    # Across each cut: the outgoing shot's last frame against the incoming shot's first.
+    cuts = []
+    names = [n for n, _, _ in info["ranges"]]
+    for a, b in zip(names, names[1:]):
+        out_, in_ = ends[a][1], ends[b][0]
+        row = {"cut": f"{a} -> {b}", "frame": in_["frame"], "checks": {}}
+        for mark in ("tree", "breach", "pilot", "mech"):
+            xa, xb = out_["screen_x"].get(mark), in_["screen_x"].get(mark)
+            va, vb = mark in out_["in_view"], mark in in_["in_view"]
+            row["checks"][mark] = {"out": xa, "in": xb, "in_view": [va, vb], "dx": round(xb - xa, 3) if (va and vb) else None}
+        ok = True
+        t = row["checks"]["tree"]
+        if t["out"] is not None and t["in"] is not None:
+            ok = ok and (t["out"] > 0.0) == (t["in"] > 0.0)
+        for mark in ("tree", "breach", "mech"):
+            dx = row["checks"][mark]["dx"]
+            if dx is not None:
+                ok = ok and abs(dx) < 0.9
+        row["pass"] = ok
+        ok_all = ok_all and ok
+        cuts.append(row)
+    result["cuts"] = cuts
     result["all_pass"] = ok_all
     return result
 
 
-CYCLES_STILLS = (("ruin_wide", "ruin", 0.55), ("vigil_closeup", "vigil", 0.6), ("mirror_reveal", "mirror", 0.93))
+CYCLES_STILLS = (("ruin_wide", "ruin", 0.3), ("vigil_closeup", "vigil", 0.9), ("mirror_reveal", "mirror", 0.6))
 
 
-def render_cycles_stills(scene_info, out: Path, samples: Optional[int]) -> None:
+def setup_cycles(samples: Optional[int]) -> None:
+    """The look frames' settings, also used for the Cycles final (--cycles-final --frames)."""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     for o in bpy.data.objects:
@@ -1076,12 +1353,19 @@ def render_cycles_stills(scene_info, out: Path, samples: Optional[int]) -> None:
     cy.diffuse_bounces = 3
     cy.glossy_bounces = 3
     cy.transmission_bounces = 4
-    cy.transparent_max_bounces = 16
+    # The dust is dozens of overlapping alpha-blended puffs (two surfaces each): at 16, rays through
+    # the knee-lift and foot-plant clouds ran out of transparent bounces and went black, so the dust
+    # rendered as a dark opaque mound (v3 final, frames 345-460). 128 matches the layout's soft puffs.
+    cy.transparent_max_bounces = 128
     cy.caustics_reflective = cy.caustics_refractive = False
     sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
     sc.render.resolution_percentage = 100
     sc.render.use_motion_blur = True
     sc.render.motion_blur_shutter = 0.5
+
+
+def render_cycles_stills(scene_info, out: Path, samples: Optional[int]) -> None:
+    setup_cycles(samples)
     ranges = {n: (a, b) for n, a, b in scene_info["ranges"]}
     times = {}
     for label, shot, u in CYCLES_STILLS:
@@ -1155,7 +1439,7 @@ def sound_bed(path: Path, info: Dict[str, object]) -> Path:
         if sf in inv:
             f = inv[sf]
             shot = next(nm for nm, (a, b) in ranges.items() if a <= f <= b)
-            g = {"ruin": 0.03, "stride": 0.16, "approach": 0.08, "tree": 0.12}.get(shot, 0.0)
+            g = {"ruin": 0.03, "tree": 0.12}.get(shot, 0.0)
             if g:
                 k = int(0.09 * AUDIO_RATE)
                 thump = lowpass(rng.normal(0, 1, (k, 2)).astype(np.float32), 500.0) * np.exp(-np.arange(k) / (0.02 * AUDIO_RATE))[:, None]
@@ -1172,12 +1456,22 @@ def sound_bed(path: Path, info: Dict[str, object]) -> Path:
         thump = lowpass(rng.normal(0, 1, (k, 2)).astype(np.float32), 250.0) * np.exp(-np.arange(k) / (0.035 * AUDIO_RATE))[:, None]
         s = int(round(kn * AUDIO_RATE))
         bed[s:s + k] += 0.15 * thump[: max(0, min(k, n - s))]
-    # The machine rises: servos slowed, a low metal groan, a far thruster roar.
+    # v2: it lands unseen at the end of the vigil: a deep far thud and a long ground rumble.
+    arrive = sec(info["f_arrive"]) - 0.6   # under the end of the vigil, as he lifts his head
+    place(sfx("dunk_slam_2").lowpass(300.0, 0.7).pitch(0.45), arrive, 0.3)
+    k = int(2.4 * AUDIO_RATE)
+    rum = lowpass(rng.normal(0, 1, (k, 2)).astype(np.float32), 90.0) * (np.exp(-np.arange(k) / (0.7 * AUDIO_RATE)) * (1 - np.exp(-np.arange(k) / (0.03 * AUDIO_RATE))))[:, None]
+    s0 = int(round(arrive * AUDIO_RATE))
+    bed[s0:s0 + k] += 0.5 * rum[: max(0, min(k, n - s0))]
+    # The machine rises with him, heavy: servos slowed, the knee tearing out of the turf,
+    # the foot coming down, a metal groan as it settles at full height.
+    ev = info["events"]
     rise = at_story(perf.t_rise + 0.12) or sec(ranges["mirror"][0])
-    place(sfx("vanguard_servo_2").lowpass(6000.0, 0.7).pitch(0.55), rise + 0.1, 0.14)
-    place(sfx("vanguard_servo_1").lowpass(6000.0, 0.7).pitch(0.5), rise + 0.9, 0.11)
-    place(sfx("thruster_loop_1").lowpass(900.0, 0.7).pitch(0.6).fadein(0.0, 0.8).fadeout(1.6, 0.9), rise, 0.12)
-    place(sfx("vanguard_metal_2").lowpass(3000.0, 0.7).pitch(0.6), rise + MECH_RISE - 0.2, 0.2)
+    place(sfx("vanguard_servo_2").lowpass(5000.0, 0.7).pitch(0.5), rise + 0.1, 0.16)
+    place(sfx("vanguard_servo_1").lowpass(5000.0, 0.7).pitch(0.45), rise + 0.8, 0.12)
+    for key, name, cut, pitch, gain in (("lift", "break_1", 1800.0, 0.55, 0.32), ("plant", "dunk_slam_1", 600.0, 0.5, 0.34), ("full", "vanguard_metal_2", 2500.0, 0.55, 0.26)):
+        if ev.get(key):
+            place(sfx(name).lowpass(cut, 0.7).pitch(pitch), sec(ev[key]), gain)
     # The eyes on the swell: a soft engage hum.
     place(sfx("engage_1").lowpass(4000.0, 0.7).pitch(0.75), sec(F_SWELL), 0.14)
     # The call: the Well's ambience rises under the score.
@@ -1203,6 +1497,10 @@ def encode(frames_dir: Path, audio: Path, target: Path, share: bool) -> None:
     sc.render.resolution_percentage = 100
     sc.view_settings.view_transform = "Standard"
     se = sc.sequence_editor_create()
+    # 1080p frames: without this the sequencer's cache of the first encode is still held during the
+    # second, and the pair outgrew hb_blender's 6 GB cap (v3 Cycles final).
+    se.use_cache_raw = se.use_cache_final = False
+    bpy.context.preferences.system.memory_cache_limit = 1024
     files = sorted(frames_dir.glob("*.png"))
     if len(files) < TOTAL:
         raise SystemExit(f"{frames_dir} has {len(files)} frames, expected {TOTAL}")
@@ -1210,7 +1508,9 @@ def encode(frames_dir: Path, audio: Path, target: Path, share: bool) -> None:
     for f in files[1:TOTAL]:
         img.elements.append(f.name)
     img.transform.filter = "BILINEAR"
-    src_w = 1280
+    probe = bpy.data.images.load(str(files[0]))   # 1280 (animatic) or 1920 (Cycles final)
+    src_w = probe.size[0]
+    bpy.data.images.remove(probe)
     img.transform.scale_x = img.transform.scale_y = w / src_w
     se.strips.new_sound("bed", str(audio), 2, 1)
     r = sc.render
@@ -1239,6 +1539,7 @@ def encode(frames_dir: Path, audio: Path, target: Path, share: bool) -> None:
     for cand in sorted(target.parent.glob(target.stem + "*")):
         if cand != target and cand.suffix == ".mp4":
             cand.rename(target)
+    bpy.data.scenes.remove(sc)
     print(f"ENCODED {target} {time.time() - t:.0f}s")
 
 
@@ -1248,6 +1549,10 @@ def encode(frames_dir: Path, audio: Path, target: Path, share: bool) -> None:
 
 
 def make_sheet(work: Path, out: Path) -> None:
+    """The contact sheet (v3: each shot's first, middle and last frame, since the camera
+    moves now carry what cuts used to) and the cut sheet (the frames either side of every
+    cut)."""
+    import textwrap
     from PIL import Image, ImageDraw, ImageFont
 
     def font(size):
@@ -1257,22 +1562,46 @@ def make_sheet(work: Path, out: Path) -> None:
         return ImageFont.load_default()
 
     frames = work / "frames"
-    w, h = 480, 270
-    sheet = Image.new("RGB", (3 * w + 4 * 8, 3 * (h + 30) + 8 + 44), (14, 16, 20))
-    draw = ImageDraw.Draw(sheet)
-    draw.text((10, 10), f"Vanguard: The Vigil (layout animatic, {len(SHOTS)} shots, {TOTAL / FPS:.2f} s, on the score's 12 bars)", fill=(235, 225, 200), font=font(22))
-    f0 = 1
-    for i, (name, n, framing, move, action) in enumerate(SHOTS):
-        f = f0 + int(n * 0.6)
+
+    def tile(f, w, h):
         src = frames / f"{f:04d}.png"
-        x, y = 8 + (i % 3) * (w + 8), 44 + (i // 3) * (h + 30)
-        if src.exists():
-            sheet.paste(Image.open(src).convert("RGB").resize((w, h), Image.LANCZOS), (x, y))
-        draw.text((x + 4, y + h + 4), f"{i + 1}. {name}  {n / FPS:.2f}s  f{f0}-{f0 + n - 1}", fill=(255, 220, 140), font=font(16))
-        f0 += n
+        return Image.open(src).convert("RGB").resize((w, h), Image.LANCZOS) if src.exists() else Image.new("RGB", (w, h), (40, 40, 40))
+
+    ranges = shot_ranges()
     out.mkdir(parents=True, exist_ok=True)
+    # Contact sheet: one row per shot.
+    w, h, pad, lab = 400, 225, 8, 24
+    sheet = Image.new("RGB", (3 * w + 4 * pad + 330, len(ranges) * (h + pad) + pad + 44), (14, 16, 20))
+    draw = ImageDraw.Draw(sheet)
+    first = frames / "0001.png"
+    kind = "Cycles final" if first.exists() and Image.open(first).size[0] >= 1920 else "layout animatic"
+    draw.text((10, 10), f"Vanguard: The Vigil v3 ({kind}, {len(SHOTS)} shots, {TOTAL / FPS:.2f} s, on the score's 12 bars)", fill=(235, 225, 200), font=font(22))
+    for i, ((name, f0, f1), (_, n, framing, move, action)) in enumerate(zip(ranges, SHOTS)):
+        y = 44 + i * (h + pad)
+        for j, f in enumerate((f0, (f0 + f1) // 2, f1)):
+            x = pad + j * (w + pad)
+            sheet.paste(tile(f, w, h), (x, y))
+            draw.text((x + 6, y + 4), f"f{f}", fill=(255, 230, 120), font=font(14))
+        tx = pad + 3 * (w + pad) + 4
+        draw.text((tx, y + 4), f"{i + 1}. {name}", fill=(255, 220, 140), font=font(20))
+        draw.text((tx, y + 32), f"f{f0}-{f1}  {n / FPS:.2f} s  bars {(f0 - 1) / (FPS * 60 / 140 * 4):.1f}-{f1 / (FPS * 60 / 140 * 4):.1f}", fill=(220, 220, 220), font=font(15))
+        for k, line in enumerate(textwrap.wrap(framing + ". " + move + ".", 38)[:7]):
+            draw.text((tx, y + 58 + k * 19), line, fill=(190, 190, 190), font=font(14))
     sheet.save(out / "vanguard_vigil_contact.png")
     print("SHEET", out / "vanguard_vigil_contact.png")
+    # Cut sheet: the frames either side of every cut, two cuts to a row.
+    w, h = 480, 270
+    cuts = [(a, b) for a, b in zip(ranges, ranges[1:])]
+    rows = (len(cuts) + 1) // 2
+    cs = Image.new("RGB", (4 * w, rows * h), (0, 0, 0))
+    draw = ImageDraw.Draw(cs)
+    for i, ((na, _, a1), (nb, b0, _)) in enumerate(cuts):
+        for j, f in enumerate((a1, b0)):
+            x, y = ((i % 2) * 2 + j) * w, (i // 2) * h
+            cs.paste(tile(f, w, h), (x, y))
+            draw.text((x + 6, y + 4), f"cut {i + 1}->{i + 2} ({na} -> {nb}) f{f}", fill=(255, 255, 0), font=font(15))
+    cs.save(out / "vanguard_vigil_cuts.jpg", quality=90)
+    print("SHEET", out / "vanguard_vigil_cuts.jpg")
 
 
 def main() -> None:
@@ -1287,6 +1616,8 @@ def main() -> None:
     if o["threads"]:
         bpy.context.scene.render.threads_mode = "FIXED"
         bpy.context.scene.render.threads = int(o["threads"])
+    if o["cycles_final"]:
+        setup_cycles(o["samples"])
     if o["check"]:
         check(info, work)
     if o["layout"]:
@@ -1302,7 +1633,7 @@ def main() -> None:
         times = []
         for f in range(lo, hi + 1):
             times.append(render_frame(work / "frames" / f"{f:04d}.png", f))
-            if f % 24 == 0:
+            if o["cycles_final"] or f % 24 == 0:
                 print(f"FRAME {f} {times[-1]:.2f}s", flush=True)
         print(f"FRAMES {lo}-{hi} mean {sum(times) / len(times):.2f}s/frame total {sum(times):.0f}s")
     if o["cycles_stills"]:

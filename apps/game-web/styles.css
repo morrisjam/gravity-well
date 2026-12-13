@@ -539,6 +539,30 @@ html, body {
   pointer-events: none;
 }
 
+.home-opening {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  z-index: 80;
+  cursor: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.home-opening.playing {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-opening.playing {
+    transition: opacity 350ms ease-in;
+  }
+}
+
 .start-menu {
   position: fixed;
   inset: 0;
@@ -4509,6 +4533,8 @@ html, body {
   gap: 34px;
 }
 .gw-round[hidden] { display: none; }
+/* The special status message takes the round strip's place until it clears. */
+#status:not([hidden]) ~ .gw-round { display: none; }
 .gw-round-dots { display: flex; gap: 13px; }
 .gw-round-dots.p1 { --gw-side: var(--p1); }
 .gw-round-dots.p2 { --gw-side: var(--p2); }
@@ -4516,13 +4542,27 @@ html, body {
 .gw-round-dots b.won { background: var(--gw-side); box-shadow: 0 0 14px var(--gw-side); }
 .gw-round-label { font: 400 18px / 1 var(--gw-display); letter-spacing: 0.4em; text-transform: uppercase; color: #eedcff; text-shadow: 0 1px 4px #000; }
 
+/* Keep the score dots in place as the cue takes the round label's slot.
+   Upward launches can now pass just below this row. */
+.gw-round-label { min-width: clamp(150px, 12vw, 200px); text-align: center; }
+@media (max-width: 460px) {
+  .gw-round { gap: 15px; }
+  .gw-round-dots { gap: 6px; }
+  .gw-round-dots b { width: 13px; height: 13px; border-width: 2px; }
+}
+.gw-round:has(+ .gw-callout.show) .gw-round-label { animation: gw-round-return 1.1s ease-out both; }
+@keyframes gw-round-return {
+  0%, 88% { opacity: 0; }
+  100% { opacity: 1; }
+}
+#status:not([hidden]) ~ .gw-callout { display: none; }
 .gw-callout {
   position: absolute;
-  top: 20%;
+  top: calc(max(20px, var(--gw-safe-area-top)) + 10px - 0.5em);
   left: 50%;
   transform: translateX(-50%);
-  font: 700 clamp(26px, 2.8vw, 54px) / 1 var(--gw-display);
-  letter-spacing: 0.35em;
+  font: 700 clamp(18px, 1.8vw, 27px) / 1 var(--gw-display);
+  letter-spacing: 0.23em;
   text-transform: uppercase;
   color: #fff;
   white-space: nowrap;
@@ -4534,10 +4574,9 @@ html, body {
 .gw-callout[data-side='p2'] { --gw-side: var(--p2); }
 .gw-callout.show { animation: gw-callout 1.1s ease-out forwards; }
 @keyframes gw-callout {
-  0% { opacity: 0; transform: translateX(-50%) scale(1.35); letter-spacing: 0.6em; }
-  12% { opacity: 1; transform: translateX(-50%) scale(1); letter-spacing: 0.35em; }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+  0% { opacity: 0; transform: translateX(-50%) scale(1.12); letter-spacing: 0.27em; }
+  12%, 70% { opacity: 1; transform: translateX(-50%) scale(1); letter-spacing: 0.23em; }
+  90%, 100% { opacity: 0; transform: translateX(-50%) scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
   .gw-face-grain, .gw-face-scan, .gw-pilot.glitch .gw-face-img { animation: none; }
@@ -4580,10 +4619,13 @@ html, body {
   -webkit-text-stroke: 2px rgba(40, 10, 70, 0.55);
   text-shadow: 0 4px 0 rgba(7, 2, 15, 0.45), 0 0 22px rgba(217, 140, 255, 0.95), 0 0 60px rgba(255, 154, 213, 0.6);
 }
+.gw-round-call[data-kind='round'] { top: 25%; }
 .gw-round-call[data-kind='round'],
 .gw-round-call[data-kind='engage'] { -webkit-text-stroke: 1px rgba(40, 10, 70, 0.45); }
 .gw-round-call[data-kind='engage'] {
-  font-size: clamp(40px, 5vw, 92px);
+  /* Control is already live here. Leave the first approach clear. */
+  top: max(22%, calc(var(--gw-safe-area-top) + 56px));
+  font-size: min(9vw, 8vh, clamp(32px, 4.5vw, 82px));
   letter-spacing: 0.4em;
   text-indent: 0.4em;
   text-shadow: 0 0 20px #ffb8ec, 0 0 60px rgba(255, 120, 200, 0.75);
@@ -5308,4 +5350,119 @@ html, body {
   background: none;
   border: none;
   color: #fff;
+}
+
+/* The pilots' private channel before round one and after a decisive fall. */
+#hud[data-cinematic] { display: none; }
+.gw-cinema {
+  --call-sign: 'Syncopate', 'Segoe UI', sans-serif;
+  --rail: min(18vh, 12vw);
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  color: #f6f7ff;
+  pointer-events: none;
+  background: linear-gradient(#040412d9, transparent 19%, transparent 66%, #03030d99 79%, #030511f7 94%),
+    radial-gradient(ellipse, transparent 44%, #05031666 98%);
+}
+.gw-cinema::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #04030b;
+  opacity: var(--curtain, 1);
+}
+.gw-cinema-title, .gw-cinema-caption {
+  position: absolute;
+  left: 50%;
+  text-align: center;
+  text-shadow: 0 2px 10px #030512, 0 0 20px #9b8bffa6;
+}
+.gw-cinema-title {
+  top: max(4.5vh, var(--gw-safe-area-top, 0px));
+  transform: translateX(-50%);
+  font: 700 clamp(10px, 1.5vmin, 25px) var(--call-sign);
+  text-transform: uppercase;
+  letter-spacing: .4em;
+  white-space: nowrap;
+  opacity: .85;
+}
+.gw-cinema[data-shot='victory'] .gw-cinema-title { font-size: clamp(12px, 2.75vmin, 42px); letter-spacing: .22em; opacity: 1; }
+.gw-cinema-pilot {
+  --side: #8ad7ff;
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  bottom: max(4vh, var(--gw-safe-area-bottom, 0px));
+  gap: 1.3vw;
+  left: 4vw;
+  opacity: .56;
+  transition: opacity .18s;
+  font: 700 clamp(9px, 2vmin, 28px) var(--call-sign);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.gw-cinema-pilot[data-seat='P2'] { --side: #ff9cc2; flex-direction: row-reverse; right: 4vw; left: auto; }
+.gw-cinema-pilot span { margin-bottom: .4vh; }
+.gw-cinema-pilot span::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 2px;
+  margin-bottom: 1.15vh;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .18s ease-out;
+}
+.gw-cinema-pilot[data-seat='P2'] span::before { transform-origin: right; }
+.gw-cinema[data-speaker='P1'] [data-seat='P1'] span::before,
+.gw-cinema[data-speaker='P2'] [data-seat='P2'] span::before { transform: scaleX(1); }
+.gw-cinema-pilot img {
+  width: var(--rail);
+  height: var(--rail);
+  object-fit: cover;
+  border-block: 2px solid var(--side);
+  clip-path: polygon(13% 0,100% 0,100% 87%,87% 100%,0 100%,0 13%);
+  filter: saturate(.55);
+}
+.gw-cinema-pilot[data-seat='P2'] img { transform: scaleX(-1); }
+.gw-cinema[data-speaker='P1'] [data-seat='P1'],
+.gw-cinema[data-speaker='P2'] [data-seat='P2'] {
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--side) 35%, transparent));
+  color: var(--side);
+  opacity: 1;
+}
+.gw-cinema[data-speaker='P1'] [data-seat='P1'] img,
+.gw-cinema[data-speaker='P2'] [data-seat='P2'] img { filter: none; }
+.gw-cinema-caption {
+  bottom: 13%;
+  width: 61%;
+  transform: translate(-50%,50%);
+  font: 500 clamp(17px, 4.35vmin, 65px)/1.1 'Barlow Condensed', sans-serif;
+  letter-spacing: .018em;
+  text-wrap: balance;
+}
+.gw-cinema-skip {
+  position: absolute;
+  right: max(4vw, var(--gw-safe-area-right, 0px));
+  top: max(2.8vh, var(--gw-safe-area-top, 0px));
+  padding: 1.1vh .4vw;
+  background: transparent;
+  border: 0;
+  color: #d9d7eb;
+  cursor: pointer;
+  pointer-events: auto;
+  font: 500 clamp(13px, 2.25vmin, 28px) 'Barlow Condensed', sans-serif;
+  white-space: pre;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.gw-cinema.portraits-only { --rail: min(36vh, 32vw); }
+.gw-cinema.portraits-only .gw-cinema-pilot { bottom: 37%; flex-direction: column; align-items: center; }
+@media (max-aspect-ratio: 6/5) {
+  .gw-cinema .gw-cinema-pilot[data-seat] { flex-direction: column; align-items: center; }
+  .gw-cinema-caption { bottom: 19%; width: 85%; }
+  .gw-cinema { --rail: min(10vh, 22vw); }
+  .gw-cinema-title { top: 10%; }
 }

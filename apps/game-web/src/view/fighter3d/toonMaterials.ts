@@ -17,13 +17,11 @@ const TOON_ROLES: ReadonlySet<Role> = new Set(['armor', 'armor_dark', 'undersuit
 const UNOUTLINED_ROLES: ReadonlySet<Role> = new Set(['glow', 'energy', 'energy_halo']);
 // Flat emissive strengths, capped where the Blender emission would clip.
 const FLAT_STRENGTH: Partial<Record<Role, number>> = { trim: 1.0, glow: 2.2, eye: 1.8, energy: 2.2, energy_halo: 2.0 };
-// Shadow, mid and lit bands as N.L multipliers; shadows lean cool like the painted sheets.
-const BANDS: ReadonlyArray<readonly [number, number, number]> = [[0.56, 0.62, 0.86], [0.80, 0.84, 0.96], [1, 1, 1]];
-const BAND_EDGES = [0.125, 0.5];
-const BASE_BRIGHTEN = 1.3;
-// Hard key-light glints, so metal reads as metal at match zoom.
-const SPECULAR: Partial<Record<Role, number>> = { armor: 0.3, armor_dark: 0.22, steel: 0.6, steel_dark: 0.3 };
-export const DEFAULT_OUTLINE_THICKNESS = 0.0035;
+// Keep recessed joints dark. Lift mid-tone plate colours while retaining
+// separation between the lit and shaded planes of pale colourways.
+const DIFFUSE: Partial<Record<Role, number>> = { armor_dark: 1.55, undersuit: 1.08, steel: 1.40, steel_dark: 1.54 };
+const SPECULAR: Partial<Record<Role, number>> = { armor: 0.16, armor_dark: 0.1, steel: 0.43, steel_dark: 0.22, trim: 0.24 };
+export const DEFAULT_OUTLINE_THICKNESS = 0.00225;
 const OUTLINE_COLOR = new THREE.Color('#0a0e1c');
 const EXPOSED_RIM = new THREE.Color().setRGB(0.16, 0.16, 0.18, THREE.LinearSRGBColorSpace);
 
@@ -52,25 +50,6 @@ export function isOutlined(materialName: string): boolean {
   return role !== null && !UNOUTLINED_ROLES.has(role);
 }
 
-let bandTexture: THREE.DataTexture | null = null;
-function bands(): THREE.DataTexture {
-  if (bandTexture) return bandTexture;
-  const size = 64;
-  const data = new Uint8Array(size * 4);
-  for (let i = 0; i < size; i += 1) {
-    const nDotL = ((i + 0.5) / size) * 2 - 1;
-    const band = nDotL < BAND_EDGES[0] ? BANDS[0] : nDotL < BAND_EDGES[1] ? BANDS[1] : BANDS[2];
-    band.forEach((value, channel) => { data[i * 4 + channel] = Math.round(value * 255); });
-    data[i * 4 + 3] = 255;
-  }
-  bandTexture = new THREE.DataTexture(data, size, 1, THREE.RGBAFormat);
-  bandTexture.minFilter = THREE.NearestFilter;
-  bandTexture.magFilter = THREE.NearestFilter;
-  bandTexture.generateMipmaps = false;
-  bandTexture.needsUpdate = true;
-  return bandTexture;
-}
-
 // Linear blend skinning: `transformed` and `objectNormal` in the mesh's space.
 const SKINNING = /* glsl */ `
   attribute vec4 aJoints;
@@ -95,7 +74,9 @@ const TOON_VERTEX = /* glsl */ `
     ${SKINNED}
     vec4 world = modelMatrix * vec4(transformed, 1.0);
     vWorldPosition = world.xyz;
-    vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+    // The fighter's off-axis projection can skew its basis. Transform
+    // normals by the inverse transpose and return them to world space.
+    vWorldNormal = normalize((vec4(normalMatrix * objectNormal, 0.0) * viewMatrix).xyz);
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
@@ -121,7 +102,6 @@ const FLAT_FRAGMENT = /* glsl */ `
 
 const TOON_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
-  uniform sampler2D uBands;
   uniform vec3 uKeyDirection;
   uniform vec3 uKeyColor;
   uniform vec3 uRimColor;
@@ -136,15 +116,31 @@ const TOON_FRAGMENT = /* glsl */ `
   varying vec3 vWorldPosition;
   void main() {
     vec3 n = normalize(vWorldNormal);
-    vec3 v = normalize(cameraPosition - vWorldPosition);
+    vec3 v = isOrthographic ? vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z)
+                            : normalize(cameraPosition - vWorldPosition);
     float nDotL = dot(n, uKeyDirection);
-    vec3 colour = uColor * uKeyColor * texture2D(uBands, vec2(nDotL * 0.5 + 0.5, 0.5)).rgb;
-    colour += uKeyColor * uSpecular * step(0.95, dot(n, normalize(uKeyDirection + v)));
+    // Three cel bands with a pixel of coverage at the terminators. A hard
+    // texture step flickers as the small facets roll across the light.
+    float aa = clamp(fwidth(nDotL) * 0.5, 0.012, 0.13);
+    float mid = smoothstep(0.125 - aa, 0.125 + aa, nDotL);
+    float lit = smoothstep(0.50 - aa, 0.50 + aa, nDotL);
+    vec3 shade = mix(vec3(0.32, 0.37, 0.52), vec3(0.77, 0.82, 0.95), mid);
+    vec3 colour = uColor * uKeyColor * mix(shade, vec3(1.16), lit);
+    // Broad, coloured skylight catches upwards-facing surfaces. Preserve
+    // the dark underside, and let the armour colour show through.
+    float sky = smoothstep(-0.35, 0.90, n.y);
+    colour += uRimColor * (0.15 + uColor * 0.42) * sky * (1.0 - 0.6 * lit);
+    // A broad reflection under a narrow glint. Filter the edge over a
+    // fragment so the curved plates stay stable as they turn at match zoom.
+    float nh = max(0.0, dot(n, normalize(uKeyDirection + v)));
+    float width = clamp(0.5 * fwidth(nh), 0.006, 0.06);
+    colour += uKeyColor * uSpecular * (0.38 * smoothstep(0.76, 0.94, nh)
+        + 0.62 * smoothstep(0.95 - width, 0.95 + width, nh));
     // A hard warm band from the energy blade on surfaces facing it.
     vec3 toGlow = uGlowPosition - vWorldPosition;
     float distanceToGlow = length(toGlow);
     float reach = clamp(1.0 - distanceToGlow / uGlowRange, 0.0, 1.0);
-    colour += uColor * uGlowColor * step(0.35, dot(n, toGlow / max(distanceToGlow, 1e-4))) * reach * reach;
+    colour += uColor * uGlowColor * smoothstep(0.25, 0.45, dot(n, toGlow / max(distanceToGlow, 1e-4))) * reach * reach;
     // Exposed (punishable): the body drains toward a cold grey that reads at any distance.
     float luma = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = mix(colour, vec3(luma) * vec3(0.72, 0.76, 0.86), uExposure * 0.7);
@@ -155,8 +151,21 @@ const TOON_FRAGMENT = /* glsl */ `
     vec3 across = toWell - dot(toWell, v) * v;
     float lean = length(across);
     float facing = mix(1.0, dot(n, across / max(lean, 1e-4)), smoothstep(0.04, 0.25, lean));
-    colour += uWellColor * (1.0 - uExposure * 0.5) * step(0.35, grazing) * step(0.3, facing);
-    colour += uRimColor * step(0.7, grazing);
+    // A little of the core colour reaches the inner planes as well as the silhouette.
+    // Tint the existing material and leave the dark joints and exposed state intact.
+    float bounce = smoothstep(-0.12, 0.75, facing) * (1.0 - smoothstep(0.38, 0.78, grazing));
+    colour += uWellColor * (uColor * 0.40 + vec3(0.055)) * bounce * (1.0 - uExposure);
+    float edge = smoothstep(0.24, 0.67, grazing) * smoothstep(0.1, 0.62, facing);
+    colour += uWellColor * edge * (1.0 - 0.6 * uExposure);
+    // Put a reflected colour on the dark planes opposite the core, and
+    // a narrow rim on the very edge. Keep the crease between plates.
+    float reflected = 1.0 - smoothstep(0.05, 0.32, luma);
+    colour += uRimColor * reflected * smoothstep(0.09, 0.49, grazing)
+        * (0.22 + 0.28 * sky) * (1.0 - uExposure);
+    colour += uRimColor * smoothstep(0.54, 0.78, grazing);
+    // Ease bright metals towards white without clipping their facets.
+    vec3 highlight = max(colour - 0.76, vec3(0.0));
+    colour = min(colour, vec3(0.76)) + highlight / (1.0 + highlight / 0.24);
     gl_FragColor = vec4(colour, 1.0);
     #include <colorspace_fragment>
   }
@@ -201,6 +210,12 @@ export function createAfterimageMaterial(boneMatrices: THREE.Matrix4[], colour: 
   });
 }
 
+/** A separate camera pass may supply its own surface shading and reprojected light. */
+export interface FighterShading {
+  fragmentShader: string;
+  wellPosition: THREE.Vector3;
+}
+
 /** One fighter's materials. Uniforms are shared so a single update reaches every part. */
 export class FighterMaterials {
   readonly outline: THREE.ShaderMaterial;
@@ -208,7 +223,6 @@ export class FighterMaterials {
   private readonly defines: Record<string, number>;
   private readonly bones: { value: THREE.Matrix4[] };
   private readonly shared = {
-    uBands: { value: bands() as THREE.Texture },
     uKeyDirection: { value: fighterLighting.keyDirection.clone() },
     uKeyColor: { value: fighterLighting.keyColor.clone() },
     uRimColor: { value: fighterLighting.rimColor.clone() },
@@ -221,7 +235,7 @@ export class FighterMaterials {
   };
 
   /** `boneMatrices` is the fighter's skinning palette, updated in place every pose. */
-  constructor(private palette: FighterPalette, boneMatrices: THREE.Matrix4[]) {
+  constructor(private palette: FighterPalette, boneMatrices: THREE.Matrix4[], private readonly shading?: FighterShading) {
     this.defines = { BONE_COUNT: boneMatrices.length };
     this.bones = { value: boneMatrices };
     this.outline = new THREE.ShaderMaterial({
@@ -241,13 +255,13 @@ export class FighterMaterials {
     const role = roleOf(materialName);
     if (!role) return null;
     let material: THREE.ShaderMaterial;
-    if (TOON_ROLES.has(role)) {
+    if (TOON_ROLES.has(role) || (this.shading && role === 'trim')) {
       material = new THREE.ShaderMaterial({
         name: materialName,
         defines: this.defines,
         uniforms: { ...this.shared, uBones: this.bones, uColor: { value: new THREE.Color() }, uSpecular: { value: SPECULAR[role] ?? 0 } },
         vertexShader: TOON_VERTEX,
-        fragmentShader: TOON_FRAGMENT,
+        fragmentShader: this.shading?.fragmentShader ?? TOON_FRAGMENT,
       });
     } else {
       const halo = role === 'energy_halo';
@@ -269,7 +283,13 @@ export class FighterMaterials {
   private applyColour(name: string, material: THREE.ShaderMaterial): void {
     const role = roleOf(name)!;
     const colour = (material.uniforms.uColor.value as THREE.Color).set(paletteColour(this.palette, role));
-    colour.multiplyScalar(TOON_ROLES.has(role) ? BASE_BRIGHTEN : FLAT_STRENGTH[role] ?? 1);
+    const gain = role === 'armor'
+      ? THREE.MathUtils.lerp(2.72, 1.30, THREE.MathUtils.smoothstep(Math.max(colour.r, colour.g, colour.b), 0.10, 0.72))
+      : DIFFUSE[role] ?? FLAT_STRENGTH[role] ?? 1;
+    // Keep the Duelist's dark wings readable on ice. Taper off for pale skins.
+    const liftWings = name.startsWith('DU_') && (role === 'undersuit' || role === 'armor_dark' || role === 'steel_dark');
+    const lift = liftWings ? 1.05 * (1 - THREE.MathUtils.smoothstep(Math.max(colour.r, colour.g, colour.b), 0.05, 0.40)) : 0;
+    colour.multiplyScalar(gain * (1 + lift));
   }
 
   setPalette(palette: FighterPalette): void {
@@ -285,7 +305,7 @@ export class FighterMaterials {
     this.shared.uKeyDirection.value.copy(fighterLighting.keyDirection);
     this.shared.uKeyColor.value.copy(fighterLighting.keyColor);
     this.shared.uRimColor.value.copy(fighterLighting.rimColor).lerp(EXPOSED_RIM, exposure * 0.8).lerp(flashColour, rimFlash * 0.55);
-    this.shared.uWellPosition.value.copy(fighterLighting.wellPosition);
+    this.shared.uWellPosition.value.copy(this.shading?.wellPosition ?? fighterLighting.wellPosition);
     this.shared.uWellColor.value.copy(fighterLighting.wellColor);
     this.shared.uGlowPosition.value.copy(glowPosition);
     this.shared.uGlowColor.value.copy(glowColour).multiplyScalar(glowIntensity);

@@ -235,3 +235,8 @@ In all, about 8–9 days of agent work.
 - **Entrance:** the lids stay shut through the countdown and open on "Engage".
 - **Still open:** the display name, the pilot's name and her house.
 - **Order:** the Void Seer's integration lands first. The Bell's model starts now, and its runtime integration follows the Seer's to avoid conflicting edits.
+
+- **Display name: "Carillon"** (James, 2026-12-10). Internal id stays `bell`. Pilot name and house still open.
+- Vanguard v Carillon: a hard matchup for the tank is intended (James: "he will naturally have a hard match v a zoner"). Fix only bad AI play; target about 60-70% for Carillon.
+- Carillon gets its own theme with church bells (James said yes, 2026-12-10).
+- Vigil v Carillon at veteran: Carillon wins 41% after the Vanguard AI fix; James: fine to leave for now (2026-12-10).

@@ -22,6 +22,28 @@ function harness(profile: SoundProfile = 'impact') {
 const start = (): RenderSnapshot => getRenderSnapshot(createInitialState({ seed: 1, loadout: { P1: 'vanguard', P2: 'duelist' } }));
 
 describe('sound director', () => {
+  test('holds pilot speech through the winner and optional Perfect calls', () => {
+    const { director, lines } = harness();
+    director.announceMatchWinner('P2', 'void_seer');
+    const frame = { snapshot: null, roundCall: null, paused: false };
+    director.update({ ...frame, now: 0 });
+    expect(director.announcerIdle(2)).toBe(false);
+    director.update({ ...frame, now: 2.12 });
+    expect(lines()).toEqual(['void_seer_wins', 'perfect']);
+    expect(director.announcerIdle(2.8)).toBe(false);
+    expect(director.announcerIdle(3.4)).toBe(true);
+  });
+
+  test('skipping a win clears the pending calls before the next arcade opponent', () => {
+    const { director, lines } = harness();
+    director.announceMatchWinner('P2', 'bell');
+    director.update({ now: 0, snapshot: null, roundCall: null, paused: false });
+    director.cancelAnnouncements();
+    director.update({ now: 3, snapshot: null, roundCall: null, paused: false });
+    expect(lines()).toEqual(['bell_wins']);
+    expect(director.announcerIdle(3)).toBe(true);
+  });
+
   test('calls the round, ticks up the count and engages', () => {
     const { director, events, lines } = harness();
     const snapshot = start();

@@ -137,6 +137,7 @@ export class WebAudioEventSink {
     unlockAttempts: 0,
     unlockSuccesses: 0,
   };
+  private speech: { id: string; source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private context: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private busGains: Partial<Record<AudioBusId, GainNode>> = {};
@@ -301,6 +302,37 @@ export class WebAudioEventSink {
     this.loops.set(key, { sampleId: definition.id, trim: variant.gain ?? 1, source, gain, panner, fadeSeconds });
   }
 
+  stopSample(id: string): void {
+    for (const voice of [...this.activeVoices]) {
+      if (voice.sampleId === id) this.stopVoice(voice);
+    }
+  }
+
+  /** Follow the presentation clock. A pause or skip releases the source immediately.
+   * A late decode can join only the current line, at the current playhead. */
+  syncSpeech(id: string | null, offset: number): void {
+    if (this.speech?.id === id) return;
+    if (this.speech) {
+      this.speech.source.stop();
+      this.speech.source.disconnect();
+      this.speech.gain.disconnect();
+      this.speech = null;
+    }
+    const context = this.context;
+    if (!id || !context || context.state !== 'running' || this.disposed) return;
+    const variant = this.definitions.get(id)?.variants[0];
+    const buffer = variant && this.decodedVariants.get(this.toVariantKey(id, variant.id));
+    if (!buffer || offset >= buffer.duration) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(variant.gain ?? 1, context.currentTime);
+    source.connect(gain);
+    gain.connect(this.getBusTarget(context, 'voice'));
+    this.speech = { id, source, gain };
+    source.start(context.currentTime, Math.max(0, offset));
+  }
+
   async preload(sampleIds?: readonly string[]): Promise<AudioSamplePreloadResult> {
     const requestedSampleIds = sampleIds
       ? [...new Set(sampleIds)]
@@ -412,6 +444,7 @@ export class WebAudioEventSink {
     if (this.disposed) {
       return;
     }
+    this.syncSpeech(null, 0);
     this.disposed = true;
     this.removeUnlockListeners();
     for (const voice of [...this.activeVoices]) {

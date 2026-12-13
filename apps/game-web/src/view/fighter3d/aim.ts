@@ -1,7 +1,7 @@
 // Aiming for rigged fighters. Bodies roll about the camera's view axis so fighters face
 // each other wherever they are in the arena, and attacks roll further so the lance's
 // thrust, measured from the clip, points at the opponent. Angles are radians in the
-// arena plane; `facing` is +1 (model faces +x) or -1 (mirrored to face -x).
+// arena plane; `facing` is +1 (model faces +x) or -1 (model faces -x).
 
 /** Wrap an angle into (-PI, PI]. */
 export function wrapAngle(angle: number): number {
@@ -47,6 +47,8 @@ const AIM_MIN_DISTANCE = 1.2;
 const HEAD_TURN_RATE = 22;
 const BODY_TURN_RATE = 8;
 const ATTACK_TURN_RATE = 16;
+/** Limit a sudden change of target during a close pass or arena wrap. */
+const ORBIT_MAX_RATE = Math.PI * 3;
 /**
  * Outside attacks the body only leans this far toward the opponent; the head turns the
  * rest of the way. Fully rolled bodies read as lying down in neutral, but an opponent
@@ -94,6 +96,9 @@ export interface OrbitView {
   pitch: number;
   /** The model's turn from facing the camera when side-on: its three-quarter view. */
   sideTurn: number;
+  /** A forward-leaning pose can need a more side-on view to stay legible. */
+  frontLimit?: number;
+  backLimit?: number;
 }
 
 /** A direction in the fighter's unmirrored frame: x along the facing, y up, z toward the viewer. */
@@ -104,13 +109,15 @@ export interface BodyDirection {
 }
 
 /**
- * Screen angle (counterclockwise from screen right) of a direction in the body once the
- * fighter turns `yaw` into the screen, is mirrored to `facing` and tipped up `elevation`.
+ * Screen angle of a thrust measured in the right-facing three-quarter pose.
+ * Undo that pose before turning to the left. Reflecting the measurement
+ * would put a single wing or an off-centre weapon on the wrong side.
  */
-export function orbitScreenAngle(direction: BodyDirection, facing: number, yaw: number, elevation: number): number {
-  const x = direction.x * Math.cos(yaw) + direction.z * Math.sin(yaw);
-  const z = direction.z * Math.cos(yaw) - direction.x * Math.sin(yaw);
-  return Math.atan2(direction.y * Math.cos(elevation) - z * Math.sin(elevation), facing < 0 ? -x : x);
+export function orbitScreenAngle(direction: BodyDirection, facing: number, yaw: number, view: OrbitView): number {
+  const turn = facing < 0 ? -2 * view.sideTurn - yaw : yaw;
+  const x = direction.x * Math.cos(turn) + direction.z * Math.sin(turn);
+  const z = direction.z * Math.cos(turn) - direction.x * Math.sin(turn);
+  return Math.atan2(direction.y * Math.cos(view.elevation) - z * Math.sin(view.elevation), x);
 }
 
 /** Screen angle, from side-on toward screen up, of a facing turned `yaw` into the screen. */
@@ -119,15 +126,15 @@ export function orbitFacingAngle(yaw: number, elevation: number): number {
 }
 
 /** The turn into the screen that points the facing at screen angle `angle` (from side-on), within the limits. */
-export function orbitYaw(angle: number, elevation: number): number {
+export function orbitYaw(angle: number, elevation: number, frontLimit = ORBIT_FRONT_LIMIT, backLimit = ORBIT_BACK_LIMIT): number {
   const yaw = Math.atan2(Math.sin(angle), Math.cos(angle) * Math.sin(elevation));
-  return Math.max(-ORBIT_FRONT_LIMIT, Math.min(ORBIT_BACK_LIMIT, yaw));
+  return Math.max(-frontLimit, Math.min(backLimit, yaw));
 }
 
 /**
  * The model's turn from facing the camera, as drawn: its three-quarter `sideTurn` plus the
  * facing's `yaw`, scaled by `scale` toward `through` (0, facing the camera, or PI, facing
- * away), where a turn mirrors it unseen (see FighterAim.shown).
+ * away), where the two facings meet (see FighterAim.shown).
  */
 export function orbitModelTurn(sideTurn: number, yaw: number, scale: number, through: number): number {
   return through + (sideTurn + yaw - through) * scale;
@@ -156,6 +163,7 @@ export class FighterAim {
   private turnTime = Infinity;
   /** Orbit only: 0 or PI, whether the current turn swings round through the front or the back. */
   private turnThrough = 0;
+  private orbitAtTurn: { yaw: number; roll: number; head: number } | null = null;
 
   constructor(private readonly defaultFacing: number) {
     this.facing = defaultFacing;
@@ -184,22 +192,22 @@ export class FighterAim {
     const progress = this.turnProgress;
     if (progress >= 1) return { facing: this.facing, roll: this.roll, headTurn: this.headTurn, yaw: 1, steady: 1, orbit: this.orbit, through: 0 };
     const before = progress < 0.5 ? -1 : 1;
-    const steady = 1 - Math.sin(Math.PI * progress);
+    const outgoing = progress < 0.5 ? this.orbitAtTurn : null;
+    const steady = this.orbitAtTurn ? Math.abs(1 - 2 * progress) : 1 - Math.sin(Math.PI * progress);
     return {
       facing: progress < 0.5 ? this.turnFrom : this.facing,
-      roll: before * this.roll * steady,
-      headTurn: before * this.headTurn * steady,
-      yaw: Math.abs(Math.cos(Math.PI * progress)),
+      roll: (outgoing?.roll ?? before * this.roll) * steady,
+      headTurn: (outgoing?.head ?? before * this.headTurn) * steady,
+      yaw: this.orbitAtTurn ? steady : Math.abs(Math.cos(Math.PI * progress)),
       steady,
-      orbit: this.orbit,
+      orbit: outgoing?.yaw ?? this.orbit,
       through: this.turnThrough,
     };
   }
 
   /**
-   * Turn round once the opponent is clearly behind, returning true on a flip. Facing only
-   * flips between attacks and turns. The aim mirrors into the new facing; the turn hides
-   * the mirror (see `shown`).
+   * Turn once the opponent is clearly behind. Only Classic locks the
+   * facing during a strike. A turn in progress always finishes first.
    */
   private turnToward(dx: number, dy: number, attacking: boolean, snap: boolean, dt: number): boolean {
     if (snap) {
@@ -229,6 +237,7 @@ export class FighterAim {
   update(dx: number, dy: number, thrust: number | undefined, snap: boolean, dt: number, ix = 0, iy = 0): void {
     // The classic aim is by roll alone.
     this.orbit = 0;
+    this.orbitAtTurn = null;
     this.facingOffset = 0;
     this.turnToward(dx, dy, thrust !== undefined, snap, dt);
     if (Math.hypot(dx, dy) > AIM_MIN_DISTANCE) {
@@ -253,24 +262,33 @@ export class FighterAim {
    * Orbit's `update`: the body turns in depth toward the opponent and leans in the screen
    * (rolls about the camera's view axis) for the rest, up to a limit outside attacks. In an
    * attack `thrust` is the lance's direction at impact in the body (fighterRig.ts
-   * thrustDirection), and the lean puts it on the opponent exactly, as seen on screen.
+   * thrustDirection). Aim along it up to the body's roll limit.
    */
   updateOrbit(dx: number, dy: number, thrust: BodyDirection | undefined, snap: boolean, dt: number, view: OrbitView, ix = 0, iy = 0): void {
-    // Already turned past side-on, a turn swings round through the back instead of the front.
-    if (this.turnToward(dx, dy, thrust !== undefined, snap, dt)) {
-      this.turnThrough = view.sideTurn + this.orbit > Math.PI / 2 ? Math.PI : 0;
-    }
+    const head = this.headTurn;
+    const turning = this.turnToward(dx, dy, false, snap, dt);
+    // turnToward has reflected the internal roll into the new facing.
+    // Keep the actual outgoing pose until the chest reaches mid-turn.
+    if (turning) this.orbitAtTurn = { yaw: this.orbit, roll: -this.roll, head };
     const { elevation } = view;
     // The camera's pitch foreshortens the arena's y on screen.
     const sy = dy * Math.cos(view.pitch);
     if (Math.hypot(dx, dy) > AIM_MIN_DISTANCE) {
       // From side-on toward screen up; an opponent just behind reads as straight above or below.
       const angle = Math.atan2(sy, Math.max(0, this.facing * dx));
-      this.orbitTarget = orbitYaw(angle, elevation);
+      this.orbitTarget = orbitYaw(angle, elevation, view.frontLimit, view.backLimit);
+      // A wrap can change both sides and height. Choose the shorter arc
+      // using both ends of the turn and keep it for the entire crossover.
+      if (turning) this.turnThrough = 2 * view.sideTurn + this.orbit + this.orbitTarget > Math.PI ? Math.PI : 0;
       const turned = orbitFacingAngle(this.orbitTarget, elevation);
-      this.aimTarget = thrust === undefined
-        ? this.facing * Math.max(-ORBIT_LEAN_LIMIT, Math.min(ORBIT_LEAN_LIMIT, angle - turned))
-        : wrapAngle(Math.atan2(sy, dx) - orbitScreenAngle(thrust, this.facing, this.orbitTarget, elevation));
+      if (!thrust) {
+        this.aimTarget = this.facing * Math.max(-ORBIT_LEAN_LIMIT, Math.min(ORBIT_LEAN_LIMIT, angle - turned));
+      } else {
+        const correction = wrapAngle(Math.atan2(sy, dx) - orbitScreenAngle(thrust, this.facing, this.orbitTarget, view));
+        // The line of an off-axis weapon can point nearly into the lens.
+        // Keep the pelvis below the shoulders even then.
+        this.aimTarget = Math.max(-NEUTRAL_ROLL_LIMIT, Math.min(NEUTRAL_ROLL_LIMIT, correction));
+      }
       // Outside attacks the head looks straight at the opponent; in them, along the body.
       this.lookTarget = thrust === undefined
         ? wrapAngle(Math.atan2(this.facing * sy, this.facing * dx))
@@ -284,8 +302,10 @@ export class FighterAim {
       this.look = this.lookTarget;
     } else {
       const rate = thrust === undefined ? BODY_TURN_RATE : ATTACK_TURN_RATE;
-      this.orbit += (this.orbitTarget - this.orbit) * (1 - Math.exp(-rate * dt));
-      this.roll = approachAngle(this.roll, rollTarget, rate, dt);
+      const step = ORBIT_MAX_RATE * dt;
+      const ease = 1 - Math.exp(-rate * dt);
+      this.orbit += Math.max(-step, Math.min(step, (this.orbitTarget - this.orbit) * ease));
+      this.roll += Math.max(-step, Math.min(step, (rollTarget - this.roll) * ease));
       this.look = approachAngle(this.look, this.lookTarget, HEAD_TURN_RATE, dt);
     }
     this.facingOffset = this.facing * orbitFacingAngle(this.orbit, elevation);

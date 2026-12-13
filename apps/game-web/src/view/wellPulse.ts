@@ -37,7 +37,7 @@ export interface WellPulse {
    * Pose the pulse `seconds` after the loss (undefined hides it) for `camera`; returns the
    * camera shake to add, 0..1.
    */
-  update(seconds: number | undefined, camera: THREE.PerspectiveCamera): number;
+  update(seconds: number | undefined, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera): number;
 }
 
 export function createWellPulse(scene: THREE.Scene): WellPulse {
@@ -74,7 +74,9 @@ export function createWellPulse(scene: THREE.Scene): WellPulse {
       const throat = fighterLighting.wellPosition;
       // World size of the full screen height at the throat's depth.
       const distance = toThroat.copy(throat).sub(camera.position).length();
-      const screen = 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const screen = camera instanceof THREE.OrthographicCamera
+        ? (camera.top - camera.bottom) / camera.zoom
+        : 2 * distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       const flash = Math.min(1, seconds / FLASH_SECONDS);
       core.position.copy(throat);
       core.scale.setScalar(screen * (0.12 + 0.5 * Math.sqrt(flash)));

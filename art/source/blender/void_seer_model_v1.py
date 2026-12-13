@@ -1145,7 +1145,7 @@ def build_model(style: str = "toon") -> bpy.types.Object:
     return S.rig
 
 
-def build_scene(style: str) -> bpy.types.Object:
+def build_scene(style: str, *, game_detail: bool = False) -> bpy.types.Object:
     """A fresh review scene (clears everything) with the Seer in it; returns the camera."""
     S.style = style
     clear_scene()
@@ -1154,6 +1154,9 @@ def build_scene(style: str) -> bpy.types.Object:
     build_rig()
     S.rig.data.pose_position = "REST"
     build_character()
+    if game_detail:
+        from void_seer_detail import build_game_armour
+        build_game_armour()
     if S.style == "toon":
         apply_outlines()
     S.rig.data.pose_position = "POSE"
@@ -1475,18 +1478,18 @@ EXEC_APEX_BODY: Pose = merged(EXEC_RISE_BODY, {
 # The strike: pitched over the target, the talon driven straight down in front of it,
 # legs drawn up to land on it.
 EXEC_STRIKE_BODY: Pose = {
-    "hips": (64.0, 0.0, 0.0), "spine": (14.0, 0.0, 0.0), "chest": (8.0, 0.0, 0.0),
-    "neck": (6.0, 0.0, 0.0), "head": (-40.0, 0.0, 0.0),
-    "shoulder.R": (0.0, 0.0, -6.0), "upper_arm.R": (66.0, 0.0, -6.0), "forearm.R": (8.0, 0.0, 0.0), **claws("R", 80.0),
+    "hips": (40.0, 0.0, 0.0), "spine": (14.0, 0.0, 0.0), "chest": (8.0, 0.0, 0.0),
+    "neck": (6.0, 0.0, 0.0), "head": (-26.0, 0.0, 0.0),
+    "shoulder.R": (0.0, 0.0, -6.0), "upper_arm.R": (91.0, 0.0, -6.0), "forearm.R": (8.0, 0.0, 0.0), **claws("R", 80.0),
     "upper_arm.L": (70.0, 0.0, 20.0), "forearm.L": (30.0, 0.0, 0.0), **claws("L", 30.0, 10.0),
     "thigh.L": (70.0, 0.0, 10.0), "shin.L": (-90.0, 0.0, 0.0), "foot.L": (40.0, 0.0, 0.0),
-    "thigh.R": (60.0, 0.0, -8.0), "shin.R": (-80.0, 0.0, 0.0), "foot.R": (36.0, 0.0, 0.0),
+    "thigh.R": (26.0, 0.0, -8.0), "shin.R": (-54.0, 0.0, 0.0), "foot.R": (36.0, 0.0, 0.0),
     "_loc": (0.0, -0.08, -0.06),
 }
 EXEC_DRIVE_BODY: Pose = merged(EXEC_STRIKE_BODY, {
-    "hips": (72.0, 0.0, 0.0), "spine": (16.0, 0.0, 0.0), "head": (-46.0, 0.0, 0.0),
-    "upper_arm.R": (62.0, 0.0, -4.0), "forearm.R": (2.0, 0.0, 0.0),
-    "thigh.L": (78.0, 0.0, 10.0), "thigh.R": (68.0, 0.0, -8.0),
+    "hips": (45.0, 0.0, 0.0), "spine": (16.0, 0.0, 0.0), "head": (-31.0, 0.0, 0.0),
+    "upper_arm.R": (94.0, 0.0, -4.0), "forearm.R": (8.0, 0.0, 0.0),
+    "thigh.L": (78.0, 0.0, 10.0), "thigh.R": (32.0, 0.0, -8.0),
     "_loc": (0.0, -0.08, -0.14),
 })
 
@@ -1996,6 +1999,22 @@ def build_clips() -> None:
     down_a = poses["move_down"]
     down_b = compose(add_pose(MOVE_DOWN_BODY, {"_loc": (0.0, 0.0, -0.015)}), FIN_RAISED, TAIL_HIGH)
 
+    # Turn into the flight path with a leading knee. Leave the long tail
+    # behind the hip, with the talon pointed out of the leg silhouette.
+    fwd_a = add_pose(fwd_a, {
+        "hips": (-11, 5, 0), "head": (9, -5, 0),
+        "upper_arm.R": (24, 0, -5), "forearm.R": (17, 0, 0),
+        "thigh.L": (22, 0, 7), "shin.L": (-27, 0, 0),
+    })
+    fwd_b = add_pose(fwd_b, {
+        "hips": (-5, 4, 0), "upper_arm.R": (28, 0, 0), "forearm.R": (11, 0, 0),
+        "thigh.L": (10, 0, 5), "shin.L": (-16, 0, 0),
+    })
+    up_a = add_pose(up_a, {"thigh.L": (27, 0, 6), "shin.L": (-33, 0, 0), "upper_arm.L": (18, 0, 3)})
+    up_b = add_pose(up_b, {"hips": (-6, 0, 0), "_loc": (0, 0, .05), "thigh.L": (12, 0, 7)})
+    down_a = add_pose(down_a, {"thigh.R": (-33, 0, -6), "shin.R": (23, 0, 0), "upper_arm.L": (21, 0, 0)})
+    down_b = add_pose(down_b, {"thigh.R": (-15, 0, -4), "spine": (5, 0, 0), "head": (-6, 0, 0)})
+
     # Talon Lunge.
     coil = poses["lunge_coil"]
     coil_tense = shudder(compose(add_pose(COIL_BODY, {"hips": (3.0, 0.0, 0.0), "upper_arm.R": (-4.0, 0.0, 0.0), "_loc": (0.0, 0.02, -0.01)}), mix_aims(FIN_TIGHT, FIN_REST_IDLE, 0.3), TAIL_COIL), 1.5, 3)
@@ -2108,13 +2127,13 @@ def build_clips() -> None:
             "dunk",
             48,
             (
-                Key(1, idle), Key(4, dip, "out"), Key(9, rise), Key(14, apex, "out"), Key(16.5, apex_tense),
-                Key(19.4, strike, "in"), Key(22, press, "out"), Key(28, drive), Key(32, drive_b),
+                Key(1, idle), Key(4, dip, "out"), Key(9, rise), Key(14, apex, "out"), Key(15.5, apex_tense),
+                Key(19.5, strike, "in"), Key(22, press, "out"), Key(28, drive), Key(32, drive_b),
                 Key(37, release, "out"), Key(42, exec_settle), Key(48, idle),
             ),
             hover=0.2,
             snap=1.6,
-            notes="Execution: dips, rises over the target with vanes flared and the talon raised point up, then drops on it, pins it with the talon and drives it down",
+            notes="Execution: dips, rises over the target with vanes flared and the talon raised point up, then arcs forward, pins the target and drives it down",
         ),
         Clip(
             "void_step",
@@ -2772,7 +2791,7 @@ def main() -> None:
         return
     if (OWN["lineup"] or OWN["check_only"]) and not OWN["shared_explicit"]:
         options.update({"stills": False, "poses": False, "clips": None, "check": False})
-    camera = build_scene(options["style"])
+    camera = build_scene(options["style"], game_detail=options["export"])
     build_clips()
     for clip in S.clips:
         common.bake_clip(clip)

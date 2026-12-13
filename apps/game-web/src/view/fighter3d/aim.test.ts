@@ -129,7 +129,7 @@ describe('Orbit aiming', () => {
   }
   /**
    * The model's chest as drawn, in the camera's frame, built the way FighterRig builds it:
-   * roll about the view axis, tip toward the viewer, mirror, then the model's turn.
+   * roll about the view axis, tip toward the viewer, then the model's signed turn.
    */
   function chest(aim: FighterAim): THREE.Vector3 {
     const { facing, roll, yaw, orbit, through } = aim.shown;
@@ -147,8 +147,19 @@ describe('Orbit aiming', () => {
     expect(orbitYaw(rad(90), view.elevation)).toBeCloseTo(ORBIT_BACK_LIMIT);
     expect(orbitYaw(rad(-90), view.elevation)).toBeCloseTo(-ORBIT_FRONT_LIMIT);
     // The facing as a body direction agrees, mirrored or not.
-    expect(orbitScreenAngle({ x: 1, y: 0, z: 0 }, 1, 0.7, view.elevation)).toBeCloseTo(orbitFacingAngle(0.7, view.elevation));
-    expect(orbitScreenAngle({ x: 1, y: 0, z: 0 }, -1, 0.7, view.elevation)).toBeCloseTo(Math.PI - orbitFacingAngle(0.7, view.elevation));
+    expect(orbitScreenAngle({ x: 1, y: 0, z: 0 }, 1, 0.7, view)).toBeCloseTo(orbitFacingAngle(0.7, view.elevation));
+  });
+
+  test('a glide can limit front-on foreshortening without changing attack aim', () => {
+    for (const facing of [1, -1]) {
+      const aim = new FighterAim(facing);
+      const glide = { ...view, frontLimit: rad(6) };
+      aim.updateOrbit(8 * facing, -14, undefined, true, 0, glide);
+      expect(aim.orbit).toBeCloseTo(-glide.frontLimit);
+      expect(aim.facing).toBe(facing);
+      aim.updateOrbit(8 * facing, -14, { x: 1, y: 0, z: 0 }, true, 0, view);
+      expect(aim.orbit).toBeCloseTo(-ORBIT_FRONT_LIMIT);
+    }
   });
 
   test('side by side, neither turns in depth nor leans', () => {
@@ -206,31 +217,40 @@ describe('Orbit aiming', () => {
     expect(Math.sign(aim.roll)).toBe(-Math.sign(leanBefore));
   });
 
-  test('an attack lands its thrust on the opponent as drawn, whatever the turn in depth', () => {
-    // A thrust 70 degrees below the facing, angled toward the camera as the model's is.
-    const thrust = new THREE.Vector3(Math.cos(rad(-70)), Math.sin(rad(-70)), 0.3).normalize();
-    for (const [dx, dy, facing] of [[12, 0, 1], [8, 9, 1], [1, 16, 1], [2, -16, 1], [-12, 4, -1], [-1, -16, -1]]) {
+  test('a crossing during a strike turns the rig without rolling over or snapping to the other side', () => {
+    const thrust = { x: 0.68, y: -0.28, z: 0.68 };
+    const aim = settled(10, 18, 1, thrust);
+    for (let i = 0; i < 30; i += 1) {
+      const previous = chest(aim);
+      aim.updateOrbit(-12, -4, thrust, false, 1 / 60, view);
+      expect(deg(previous.angleTo(chest(aim)))).toBeLessThan(30);
+      expect(Math.abs(deg(aim.shown.roll))).toBeLessThanOrEqual(60);
+    }
+    expect(aim.shown.facing).toBe(-1);
+    expect(aim.turnProgress).toBe(1);
+    expect(Math.abs(deg(settled(1, 16, 1, thrust).roll))).toBeCloseTo(60);
+  });
+
+  test('an off-centre thrust tracks reachable opponents on either side of the rig', () => {
+    const thrust = new THREE.Vector3(0.66, -0.02, 0.75).normalize();
+    for (const [dx, dy, facing] of [[12, 0, 1], [8, 9, 1], [2, -16, 1], [-12, 4, -1], [-12, 0, -1]]) {
       const aim = settled(dx, dy, facing, thrust);
-      // Build the fighter as FighterRig does: camera pitch, roll about its view axis, the
-      // tip toward the viewer, the mirror and the model's turn in depth. The thrust was
-      // measured side-on, so the model turns by the depth turn on top.
+      // Build the same hierarchy as FighterRig. Undo the right-facing
+      // reference rotation before applying the actual turn in depth.
       const aimGroup = new THREE.Object3D();
       aimGroup.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), view.pitch)
         .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), aim.roll))
         .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), view.elevation));
-      const facingGroup = new THREE.Object3D();
-      facingGroup.scale.x = aim.facing;
       const model = new THREE.Object3D();
-      model.rotation.y = aim.orbit;
-      aimGroup.add(facingGroup);
-      facingGroup.add(model);
+      model.rotation.y = aim.facing * (view.sideTurn + aim.orbit);
+      aimGroup.add(model);
       aimGroup.updateMatrixWorld(true);
-      const world = thrust.clone().transformDirection(model.matrixWorld);
+      const world = thrust.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -view.sideTurn).transformDirection(model.matrixWorld);
       // As the camera sees it: screen up is the arena's +y tipped toward the viewer.
       const screenUp = new THREE.Vector3(0, Math.cos(view.pitch), Math.sin(view.pitch));
       const drawn = Math.atan2(world.dot(screenUp), world.x);
       expect(deg(wrapAngle(drawn - Math.atan2(dy * Math.cos(view.pitch), dx)))).toBeCloseTo(0, 0);
-      expect(deg(wrapAngle(orbitScreenAngle(thrust, aim.facing, aim.orbit, view.elevation) + aim.roll - drawn))).toBeCloseTo(0, 1);
+      expect(deg(wrapAngle(orbitScreenAngle(thrust, aim.facing, aim.orbit, view) + aim.roll - drawn))).toBeCloseTo(0, 1);
     }
   });
 });

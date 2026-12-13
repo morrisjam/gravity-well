@@ -57,11 +57,17 @@ def sun_direction() -> Vector:
     return Vector((math.cos(SUN_ELEV) * math.cos(SUN_AZ), math.cos(SUN_ELEV) * math.sin(SUN_AZ), math.sin(SUN_ELEV)))
 
 
+PROMONTORY = (3.5, 11.0, 16.0)   # centre x, half-width, how far it reaches out (m)
+MECH_PAD = None                  # (x, y, r): level turf where the mech kneels (set by the shot script)
+
+
 def edge_y(x: float) -> float:
     """The cliff edge: wiggles, a headland curving out to sea on the right (+X) and a gentle
     bay on the left."""
+    # v2: a broad turf promontory runs out beyond the breach, where the Vanguard kneels.
     return (13.5 + 1.4 * math.sin(0.11 * x + 0.5) + 0.8 * math.sin(0.29 * x + 1.9)
-            + 0.0035 * max(0.0, x - 28.0) ** 2 + 0.0016 * max(0.0, -x - 34.0) ** 2)
+            + 0.0035 * max(0.0, x - 28.0) ** 2 + 0.0016 * max(0.0, -x - 34.0) ** 2
+            + PROMONTORY[2] * math.exp(-((x - PROMONTORY[0]) / PROMONTORY[1]) ** 2))
 
 
 def smooth(x: float) -> float:
@@ -87,7 +93,8 @@ def flat_zone(x: float, y: float) -> float:
     where he walks in."""
     dn = math.hypot(max(0.0, abs(x) - 22.7), max(0.0, y - 8.0, -y - 8.2))
     dd = math.hypot(max(0.0, -21.0 - x - 6.0, x + 21.0), max(0.0, abs(y) - 2.0)) if x < -20.0 else 99.0
-    return min(dn, dd)
+    dp = max(0.0, math.hypot(x - MECH_PAD[0], y - MECH_PAD[1]) - MECH_PAD[2]) if MECH_PAD else 99.0
+    return min(dn, dd, dp)
 
 
 def ground_h(x: float, y: float) -> float:
@@ -484,6 +491,18 @@ def grass_material():
     return mat
 
 
+def ramp(nb, fac, stops, interp: str = "EASE"):
+    node = nb.node("ShaderNodeValToRGB")
+    cr = node.color_ramp
+    cr.interpolation = interp
+    cr.elements[0].position, cr.elements[0].color = stops[0][0], (*stops[0][1], 1.0)
+    cr.elements[-1].position, cr.elements[-1].color = stops[-1][0], (*stops[-1][1], 1.0)
+    for pos, rgb in stops[1:-1]:
+        cr.elements.new(pos).color = (*rgb, 1.0)
+    nb.put(node.inputs["Fac"], fac)
+    return node.outputs["Color"]
+
+
 def vortex_material():
     """The call: a faint violet spiral in the sky, additive over the daylight. Its 'level'
     value node is keyed by the shot script; 'spin' turns it."""
@@ -505,12 +524,16 @@ def vortex_material():
     falloff = nb.math("MULTIPLY", nb.maprange(r, 0.08, 0.5, 1.0, 0.0, smooth_step=True), nb.maprange(r, 0.0, 0.06, 0.25, 1.0))
     eye = nb.maprange(r, 0.0, 0.05, 1.0, 0.0, smooth_step=True)
     amount = nb.math("MULTIPLY", nb.math("ADD", nb.math("MULTIPLY", body, falloff), nb.math("MULTIPLY", eye, 0.6)), level.outputs[0])
-    col = nb.mix(nb.maprange(r, 0.0, 0.4, 1.0, 0.0), srgb("#6a3fd8"), srgb("#c9a2ff"))
+    # v2: the violet of the Well in the Rite, the cold open and the logo (the look test's
+    # band ramp): deep violet arms, mid violet, a pale lavender core.
+    col = ramp(nb, nb.math("ADD", nb.math("MULTIPLY", body, 0.55), nb.maprange(r, 0.0, 0.3, 0.45, 0.0)),
+                  [(0.0, (0.12, 0.06, 0.34)), (0.35, (0.33, 0.22, 0.76)), (0.7, (0.56, 0.45, 0.98)), (1.0, (0.85, 0.8, 1.0))], "EASE")
     em = nb.node("ShaderNodeEmission")
     nb.link(col, em.inputs["Color"])
     nb.link(amount, em.inputs["Strength"])
     tr = nb.node("ShaderNodeBsdfTransparent")
-    nb.put(tr.inputs["Color"], nb.mix(nb.math("MINIMUM", nb.math("MULTIPLY", amount, 0.5), 0.85), (1.0, 1.0, 1.0, 1.0), (0.55, 0.45, 0.75, 1.0)))
+    # The arms also filter the blue sky toward violet, so they read as purple, not white.
+    nb.put(tr.inputs["Color"], nb.mix(nb.math("MINIMUM", nb.math("MULTIPLY", amount, 0.6), 0.9), (1.0, 1.0, 1.0, 1.0), (0.42, 0.22, 0.72, 1.0)))
     add = nb.node("ShaderNodeAddShader")
     nb.link(tr.outputs[0], add.inputs[0])
     nb.link(em.outputs[0], add.inputs[1])
@@ -647,15 +670,16 @@ def build_abbey(coll, stone, breach_x: Tuple[float, float], keepout: Sequence[Tu
     bays = [-17.5, -12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5]
     holes = []
     for cx in bays:
-        if bx0 - 1.6 < cx < bx1 + 1.6 or cx0 - 1.2 < cx < cx1 + 1.2:
+        if bx0 - 1.6 < cx < bx1 + 8.5 or cx0 - 1.2 < cx < cx1 + 1.2:
             continue
         broken = cx in (-7.5, 12.5)
         sill = 2.2 if broken else 3.4
         w = 2.3 if not broken else 2.7
         ab.windows.append((cx, w, sill, 12.2))
         holes.append(pointed_arch(cx, w, sill, 12.2, jag=0.18 if broken else 0.0, rng=rng))
-    # The breach: the old window's pointed head survives; below it the wall has fallen in
-    # to a ragged sill of rubble a knee high.
+    # v2: the breach is open to the sky (the old window and the wall above it fell), so the
+    # mech's head shows above it from inside the nave. The outline steps down into it to a
+    # ragged sill of rubble a knee high (ceil_fn below); no hole is cut.
     bw_ = bx1 - bx0
     arch = pointed_arch(bc, min(3.6, bw_ * 0.55), 0.0, 11.6)[2:-1]   # the arch head only
     br = [(bx0 + 0.1, 0.65)]
@@ -666,7 +690,6 @@ def build_abbey(coll, stone, breach_x: Tuple[float, float], keepout: Sequence[Tu
     right = [(bx1 - 0.05 - 0.25 * i / 6 + rng.uniform(-0.25, 0.25), 0.8 + (10.6 * i / 6)) for i in range(1, 7)]
     left = [(bx0 + 0.05 + 0.25 * i / 6 + rng.uniform(-0.25, 0.25), 0.8 + (10.6 * i / 6)) for i in range(6, 0, -1)]
     breach = br + right + arch + left
-    holes.append(breach)
     ab.breach_poly = breach
 
     def floor_fn(x: float) -> float:
@@ -674,8 +697,6 @@ def build_abbey(coll, stone, breach_x: Tuple[float, float], keepout: Sequence[Tu
         for cx, w, sill, spring in ab.windows:
             if abs(x - cx) < w * 0.5 + 0.6:
                 lo = max(lo, spring + w * 0.87 + 1.0)
-        if bx0 - 0.4 < x < bx1 + 0.4:
-            lo = max(lo, 15.2)
         if x > 17.5:
             lo = max(lo, 20.5)
         if x < -18.0:
@@ -685,7 +706,15 @@ def build_abbey(coll, stone, breach_x: Tuple[float, float], keepout: Sequence[Tu
     def ceil_fn(x: float) -> float:
         # Stepped masonry down into the collapse and back up.
         k = min(smooth((x - (cx0 - 1.5)) / 2.5), smooth(((cx1 + 1.5) - x) / 2.5))
-        return 99.0 if k <= 0.0 else 17.5 - k * (17.5 - (4.6 + 1.2 * abs(n2(x * 0.5, 4.0))))
+        c = 99.0 if k <= 0.0 else 17.5 - k * (17.5 - (4.6 + 1.2 * abs(n2(x * 0.5, 4.0))))
+        kb = min(smooth((x - (bx0 - 1.4)) / 1.4), smooth(((bx1 + 1.4) - x) / 1.4))
+        if kb > 0.0:
+            c = min(c, 17.5 - kb * (17.5 - (0.7 + 0.35 * abs(n2(x * 0.7, 3.0)))))
+        # v2: the bays east of the breach are broken down to about 10 m, so the machine
+        # stands well clear above them from the far wide.
+        if x > bx1:
+            c = min(c, 17.5 - 7.5 * (1.0 - smooth((x - (bx1 + 4.5)) / 3.5)) + 0.8 * n2(x * 0.6, 9.0))
+        return c
 
     x0, x1 = NAVE_X0 - WALL_T, NAVE_X1 + WALL_T
     outer = [(x0, -0.8), (x1, -0.8)] + wall_top(x0, x1, 16.8, rng, floor_fn, ceil_fn=ceil_fn)
@@ -735,6 +764,8 @@ def build_abbey(coll, stone, breach_x: Tuple[float, float], keepout: Sequence[Tu
         if bx0 - 0.9 < x < bx1 + 0.9:
             continue
         h = 11.0 + rng.uniform(-1.5, 1.5)
+        if bx1 < x < bx1 + 8.0:
+            h = min(h, 8.0)
         add_box(bm, (x, NAVE_Y1 + WALL_T + 0.75, h * 0.32 - 0.6), (1.4, 1.5, h * 0.64 + 1.2))
         add_box(bm, (x, NAVE_Y1 + WALL_T + 0.5, h * 0.78 - 0.3), (1.15, 1.0, h * 0.44))
     # Engaged shafts with capitals on the inner face; broken off at varied heights.
@@ -744,6 +775,8 @@ def build_abbey(coll, stone, breach_x: Tuple[float, float], keepout: Sequence[Tu
         h = 12.0 if rng.random() > 0.3 else rng.uniform(3.5, 8.0)
         if cx0 - 1.0 < x < cx1 + 1.0:
             h = min(h, 3.8)
+        if bx1 < x < bx1 + 8.0:
+            h = min(h, 7.5)
         bmesh.ops.create_cone(bm, cap_ends=True, segments=14, radius1=0.3, radius2=0.3, depth=h, matrix=Matrix.Translation((x, NAVE_Y1 - 0.05, h / 2)))
         bmesh.ops.create_cone(bm, cap_ends=True, segments=14, radius1=0.42, radius2=0.42, depth=0.35, matrix=Matrix.Translation((x, NAVE_Y1 - 0.05, 0.17)))
         if h > 11.0:
@@ -765,7 +798,6 @@ def build_abbey(coll, stone, breach_x: Tuple[float, float], keepout: Sequence[Tu
     # Hood moulds over the windows (inner face).
     for cx, w, sill, spring in ab.windows:
         hood_mould(coll, stone, cx, w, spring, NAVE_Y1 - 0.06)
-    hood_mould(coll, stone, bc, min(3.6, bw_ * 0.55), 11.6, NAVE_Y1 - 0.06, broken=True)
 
     # Rubble: fallen blocks, heaped under the breach and along the walls.
     bm = bmesh.new()
@@ -1059,6 +1091,9 @@ def wind_displace(obj, group: str, strength: float, size: float, speed: float, f
         mod.vertex_group = group
 
 
+GRASS_CLEAR: List[Tuple[float, float, float, float, float]] = []   # segments (x0, y0, x1, y1, r) kept free of blades
+
+
 def build_grass(coll, mat, density_fn, frames: int, seed: int = 3):
     """Python-generated blades (no particle cache): 3 segments each, bent, scattered by a
     density function, coloured per blade."""
@@ -1086,6 +1121,17 @@ def build_grass(coll, mat, density_fn, frames: int, seed: int = 3):
     lean_dir = yaw + rng.uniform(-0.6, 0.6, n)
     w = rng.uniform(0.006, 0.011, n)
     var = rng.random(n).astype(np.float32)
+    # v2: no blade right at a lens (a blurred blade popping out as the boots insert creeps
+    # in). Filtered after every random draw, so the rest of the grass is unchanged.
+    if GRASS_CLEAR:
+        keep = np.ones(n, dtype=bool)
+        for ax, ay, bx_, by_, r in GRASS_CLEAR:
+            a = np.array([ax, ay])
+            ab = np.array([bx_ - ax, by_ - ay])
+            t = np.clip(((pts - a) @ ab) / max(float(ab @ ab), 1e-9), 0.0, 1.0)
+            keep &= np.linalg.norm(pts - (a + t[:, None] * ab), axis=1) > r
+        pts, h, yaw, lean, lean_dir, w, var = pts[keep], h[keep], yaw[keep], lean[keep], lean_dir[keep], w[keep], var[keep]
+        n = len(pts)
     z0 = np.array([ground_h(float(x), float(y)) for x, y in pts]) - 0.01
     # 7 verts per blade: 3 pairs + tip.
     ts = np.array([0.0, 0.38, 0.72, 1.0])

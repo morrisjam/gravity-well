@@ -99,6 +99,20 @@ The first command writes `art/source/blender/vanguard_model_v2.blend`, runs the 
 
 `--export-glb` writes `apps/game-web/src/view/fighter3d/generated/vanguard-v2.glb`: a skinned glTF with every action baked, including the IK, plus the effect anchors. It always exports the plain materials. Alongside it, `vanguard-v2.fx.json` lists each clip's effect cues in clip frames (`FX_EVENTS` in the script).
 
+All five game exports add two armour meshes in the rest pose. Both share the existing skin and material palette. Combat uses the original body and `field_armour`. The introduction, victory and 3D workshop also draw `close_armour`. The loader separates mesh nodes prefixed `close_` before merging by material. Keeping both sets in one GLB avoids a second request when the camera cuts.
+
+| Fighter | Blender source for the additional geometry | Attachment |
+| --- | --- | --- |
+| Vigil | `vanguard_detail.py` | The fingers hold a closed grip and follow the hand bones. Each quill moves with its wing plate. |
+| Void Seer | `void_seer_detail.py` | The crest and cheek plates follow the head. Each claw retains its own joint. |
+| The Hollow | `duelist_detail.py` | The mandible follows the jaw separately from the skull. Only the right shoulder carries the iron plate. |
+| The Abyssal | `abyssal_detail.py` | Lens surrounds turn with the eyes. Strakes break at each mantle joint. |
+| Carillon | `bell_detail.py` | The socket frame and tracery stay on the bell body, clear of the moving lids. |
+
+For an armour check, run the fighter's model script with `-- --export-glb --check --no-save`. The model builds the extra parts before any scale correction. `gw_armour.py` marks their layers and keeps the pieces separate through the clipping check so their body regions remain available. The GLB export joins each layer just before writing. Check the resulting report in `art/review/<asset-id>/` and inspect the close-ups from both sides in the game. The region tests do not cover details attached to the same bone.
+
+To inspect the detailed model in Blender, run the export command without `--no-save` in a scratch checkout. It writes the detailed version to the same blend path as the base model. The opening scenes call the base character builders with the game detail disabled. Regenerating the game GLBs leaves the opening movie intact.
+
 The game loads these through `src/view/fighter3d/`:
 
 - `fighterGlb.ts`: a constrained skinned-GLB parser, so no general-purpose loader enters the bundle.

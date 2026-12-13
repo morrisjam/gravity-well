@@ -4,7 +4,10 @@
     modes:
       checks      workbench pose checks: rest front/side with bones, kneel, hand gestures, look back
       turnaround  front, three-quarter, side, back (Cycles unless --eevee)
-      closeup     head-and-shoulders close-up (paired with the reference portrait by sheets)
+      closeup     head-and-shoulders close-up (paired with the reference portrait by sheets); for Bell
+                  and the Seer also the bare head (hair hidden: front, three-quarter, profile) and
+                  the back of the head
+      girls       just those close-ups (no float or blindfold-off shots): quick looks
       expr        expression strip: neutral + each expr_* key
       turntable   360-degree turntable frames (--frames A-B, 24 fps, 96 frames a turn)
     --samples N, --res PCT, --eevee
@@ -199,7 +202,39 @@ def look_setup(engine):
         sc.render.use_persistent_data = True
 
 
-def closeup(rig):
+def bare_views(rig, hc):
+    """Bell and the Seer: the bare head (scalp hair and blindfold hidden; brows and lashes stay,
+    the Seer's eyes glowing faintly) from the close-up's front camera, three-quarter and profile,
+    so the two faces can be compared without their hair (girls_compare.jpg)."""
+    hidden = [o for o in rig.children_recursive if o.name.startswith((f"PILOT_{PID}_hair", f"PILOT_{PID}_blindfold"))]
+    state = [(o, o.hide_render) for o in hidden]
+    for o in hidden:
+        o.hide_render = True
+    if PID == "seer":
+        GP.set_blindfold(rig, on=False, glow=0.35)
+    cam = camera(hc + Vector((0.12, -0.95, -0.02)), hc + Vector((0, 0, -0.07)), lens=85)
+    cam.data.dof.focus_distance = (cam.location - (hc + Vector((0, -0.1, 0)))).length
+    render("closeup_bare.png")
+    cam = camera(hc + Vector((0.55, -0.80, 0.0)), hc + Vector((0, 0, -0.05)), lens=85)
+    cam.data.dof.focus_distance = (cam.location - hc).length
+    render("closeup_bare_34.png")
+    cam = camera(hc + Vector((0.97, -0.02, -0.02)), hc + Vector((0, -0.03, -0.06)), lens=85)
+    cam.data.dof.focus_distance = (cam.location - hc).length
+    render("closeup_bare_side.png")
+    if PID == "seer":
+        GP.set_blindfold(rig, on=True, glow=0.6)
+    for o, h in state:
+        o.hide_render = h
+
+
+def back_view(rig, hc):
+    """The back of the head (the Seer's knot and tails, the hair's back and its ends)."""
+    cam = camera(hc + Vector((-0.45, 0.85, 0.06)), hc + Vector((0, 0, -0.08)), lens=85)
+    cam.data.dof.focus_distance = (cam.location - hc).length
+    render("closeup_back.png")
+
+
+def closeup(rig, extras=True):
     look_setup("BLENDER_EEVEE" if EEVEE else "CYCLES")
     for k, v in EXPR_POSE.get(PID, {}).items():
         GP.set_expr(rig, k, v)
@@ -214,11 +249,17 @@ def closeup(rig):
     cam = camera(hc + Vector((0.55, -0.80, 0.0)), hc + Vector((0, 0, -0.05)), lens=85)
     cam.data.dof.focus_distance = (cam.location - hc).length
     render("closeup_34.png")
+    if PID in ("bell", "seer"):
+        bare_views(rig, hc)
+        back_view(rig, hc)
+    if not extras:
+        return
     if PID == "seer":
-        GP.set_blindfold(rig, on=True, glow=0.8)
-        camera(hc + Vector((0.35, -0.85, 0.0)), hc + Vector((0, 0, -0.04)), lens=85)
-        render("closeup_blindfold.png")
-        GP.set_blindfold(rig, on=False, glow=0.0)
+        # the blindfold is on by default (closeup / closeup_34); here: off, eyes glowing faintly
+        GP.set_blindfold(rig, on=False, glow=0.35)
+        camera(hc + Vector((0.12, -0.95, -0.02)), hc + Vector((0, 0, -0.07)), lens=85)
+        render("closeup_noblindfold.png")
+        GP.set_blindfold(rig, on=True, glow=0.6)
     if PID == "bell":
         import bmesh as _bm
         GP.float_supine(rig, water_z=0.0)
@@ -235,17 +276,36 @@ def closeup(rig):
         wm = bpy.data.materials.new("water")
         wm.use_nodes = True
         bsdf = wm.node_tree.nodes["Principled BSDF"]
-        bsdf.inputs["Base Color"].default_value = (0.01, 0.015, 0.02, 1)
-        bsdf.inputs["Roughness"].default_value = 0.05
+        bsdf.inputs["Base Color"].default_value = (0.04, 0.09, 0.10, 1)
+        bsdf.inputs["Roughness"].default_value = 0.04
+        bsdf.inputs["Transmission Weight"].default_value = 0.9
+        bsdf.inputs["IOR"].default_value = 1.333
+        # dark water below the surface, so submerged parts read faintly through it
+        me2 = bpy.data.meshes.new("waterbed")
+        bm2 = _bm.new()
+        _bm.ops.create_grid(bm2, x_segments=1, y_segments=1, size=4)
+        bm2.to_mesh(me2)
+        bm2.free()
+        wb = bpy.data.objects.new("waterbed", me2)
+        bpy.context.scene.collection.objects.link(wb)
+        bm_ = bpy.data.materials.new("waterbed")
+        bm_.use_nodes = True
+        bm_.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.004, 0.012, 0.016, 1)
+        me2.materials.append(bm_)
+        wb.location = (0, 1.0, -0.35)
         me.materials.append(wm)
         wo.location = (0, 1.0, -0.004)
         camera((0.0, 0.95, 3.4), (0, 1.0, 0.0), lens=35)
         render("float_top.png")
+        hb = GP.bone_world(rig, "head")
+        camera(hb + Vector((0.9, 0.9, 0.75)), hb + Vector((0, -0.25, -0.05)), lens=40)
+        render("float_head.png")
         GP.reset_pose(rig)
         GP.set_hair_mode(rig, "normal")
         GP.set_drape(rig, 0.0)
         GP.set_expr(rig, "eyes_closed", 0.0)
         bpy.data.objects.remove(wo)
+        bpy.data.objects.remove(wb)
 
 
 def turnaround(rig):
@@ -271,6 +331,8 @@ def expr_strip(rig):
     hc = head_centre(rig)
     camera(hc + Vector((0.18, -0.9, 0.0)), hc + Vector((0, 0, -0.04)), lens=85)
     keys = ["neutral"] + [k.replace("expr_", "") for k in GP.list_exprs(rig)]
+    if PID == "seer":
+        GP.set_blindfold(rig, on=False, glow=0.0)       # expressions need the eyes visible
     for k in keys:
         for e in GP.list_exprs(rig):
             GP.set_expr(rig, e, 0.0)
@@ -358,6 +420,8 @@ def main():
         checks(rig)
     elif MODE == "closeup":
         closeup(rig)
+    elif MODE == "girls":
+        closeup(rig, extras=False)      # front, three-quarter, bare head, back (no float / no blindfold-off)
     elif MODE == "turnaround":
         turnaround(rig)
     elif MODE == "expr":
