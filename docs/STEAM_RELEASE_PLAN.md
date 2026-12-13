@@ -1,13 +1,14 @@
 # Gravity Well on Steam
 
-13 December 2026 · Source review of `52be9ad` · Windows x64 first
+13 December 2026 · Public baseline `52be9ad` · Private Windows x64 candidate `7cc461e`
 
-**First, complete an Arcade run on a private Windows installation and verify the player's settings after restart.** Start with the five existing fighters. James can continue balancing in parallel. Hold external invitations until the installation, account and recovery checks below pass. No Steamworks account, native launch or partner configuration was verified in this review.
+**Next, complete an Arcade run on the private Windows build with a controller.** Reopen the game and check the result, last replay and remap. The portable build already started twice from a clean directory with spaces in its path, entered Arcade stage one, decoded samples from all five endings and retained the music setting after restart. Both launches used a hidden, muted window and software rendering. Steamworks access, client launch, entitlement and partner configuration remain unverified.
 
 ## What can ship through each path
 
 | Path | Evidence in this checkout | Intended use |
 | --- | --- | --- |
+| `playtest:win` in `apps/steam-shell` | [Build and restart check](../apps/steam-shell/README.md#private-windows-x64-playtest) for a sandboxed local guest. | Private offline evaluation. Unsigned, with no Steam API or public services. |
 | `npm run steam:web-artifact:ci` | [Development profile](../.env.steam) and a static HTTP smoke test. Online features are off. | Inspect assets. It has no native Steam ticket provider. |
 | `npm run steam:native:ci` | [Windows CI](../.github/workflows/ci.yml) builds Electron, runs bridge tests and checks the packaged files and release manifest. [Earlier evidence](ONLINE_ALPHA_READINESS.md) records a local package check. | Controlled online alpha only. [Build validation](../apps/game-web/src/build/steamAlphaReleaseAttestation.ts) requires authentication, online play, ranked and the live match runtime. |
 | Retail | The [shell configuration](../apps/steam-shell/package.json) and [smoke test](../apps/steam-shell/scripts/smoke-win.cjs) both expect the alpha profile. | Define and test a separate retail profile before review. |
