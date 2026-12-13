@@ -1,0 +1,79 @@
+/* Leave the arena visible until the player asks for analysis. */
+.replay-viewer.replay-compact {
+  left: max(10px, var(--gw-safe-area-left, 0px));
+  right: max(10px, var(--gw-safe-area-right, 0px));
+  bottom: max(8px, var(--gw-safe-area-bottom, 0px));
+  margin: 0 auto;
+  max-width: 1020px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 14px;
+  padding: 9px 15px 5px;
+  background: linear-gradient(110deg, #1a0e30f2, #0d0a22f2);
+  border: 1px solid #c09cff52;
+  box-shadow: 0 3px 14px #0004;
+  border-radius: 14px;
+}
+.replay-compact .replay-viewer-timeline-wrap,
+.replay-compact .replay-decision-panel,
+.replay-compact .replay-viewer-body,
+.replay-compact .replay-viewer-jump-row label:first-child { display: none; }
+.replay-compact .replay-viewer-title {
+  font: 700 10px/1.2 Syncopate, sans-serif;
+  letter-spacing: .14em;
+  color: #d9b6ff;
+}
+.replay-compact .replay-viewer-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  color: #fff;
+}
+.replay-viewer .replay-viewer-btn {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-color: #ceb9f047;
+  background: #a381df14;
+  font: 600 14px/1 'Barlow Condensed', sans-serif;
+}
+.replay-viewer .replay-viewer-btn:first-child {
+  color: #180d27;
+  background: #ddc6ff;
+  min-width: 86px;
+}
+.replay-viewer .replay-viewer-btn:is(:hover,:focus-visible) {
+  background: #edd6ff;
+  color: #1c092e;
+  outline: 2px solid #c58dff;
+}
+.replay-compact .replay-viewer-meta { font-size: 14px; font-variant-numeric: tabular-nums; }
+.replay-compact .replay-viewer-meta:last-child { min-width: 108px; }
+.replay-compact .replay-viewer-jump-row { display: block; grid-column: 1 / -1; }
+.replay-compact .replay-viewer-jump-row label:last-child { font-size: 0; gap: 0; }
+.replay-compact .replay-viewer-jump-row input {
+  cursor: pointer;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  height: 22px;
+  accent-color: #d598ff;
+}
+@media (max-width: 1020px) {
+  .replay-compact .replay-fine-control { display: none; }
+}
+@media (max-width: 730px) {
+  .replay-viewer.replay-compact { grid-template-columns: minmax(0,1fr); padding-inline: 9px; }
+  .replay-compact .replay-viewer-header { flex-direction: row; align-items: center; gap: 9px; }
+  .replay-compact .replay-viewer-title { flex: none; font-size: 9px; }
+  .replay-compact .replay-viewer-controls { justify-content: space-between; gap: 4px; }
+  .replay-compact .replay-viewer-btn { min-width: 0; padding-inline: 8px; }
+  .replay-compact .replay-viewer-meta:last-child { min-width: 0; }
+}
+@media (max-width: 480px) {
+  .replay-compact .replay-viewer-meta:not(:last-child) { display: none; }
+  .replay-compact .replay-viewer-btn:first-child { min-width: 0; }
+  .replay-compact .replay-viewer-meta:last-child { font-size: 12px; }
+}

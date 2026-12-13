@@ -1457,7 +1457,12 @@ pauseMenu.setCanRestartTraining(selectedMode === 'training');
 pauseMenu.setBalanceLabAvailable(isLocalBalanceLabMode(selectedMode));
 hud.setVoiceSubtitlesEnabled(audioSettings.subtitlesEnabled);
 const replayViewer = createLazyReplayViewer({
+  getGamepad: getPilotGamepad,
+  readActions: (pad, now) => controllerRuntime?.getMenuGamepadActions(pad, now) ?? [],
   onTogglePause: () => {
+    if (replayPaused && replayReviewData && replayFrameIndex === replayReviewData.totalFrames - 1) {
+      setReplayFrameIndex(0);
+    }
     replayPaused = !replayPaused;
     replayAccumulator = 0;
   },

@@ -958,6 +958,7 @@ async function verifyBalanceSparring(
   await reviewButton.waitFor({ state: 'visible', timeout: timeoutMs });
   await reviewButton.click();
   await waitForReplayViewer(page, timeoutMs);
+  await page.getByRole('button', { name: 'Details [D]', exact: true }).click();
   const replaySourceLabel = (await page.locator('.replay-viewer-subtitle').innerText()).trim();
   if (!replaySourceLabel.includes('Live Balance Sparring round')) {
     throw new Error(`Balance Sparring replay has unexpected source label: ${replaySourceLabel}`);
@@ -1022,6 +1023,7 @@ async function verifyLazyPauseMenu(
   await reviewButton.waitFor({ state: 'visible', timeout: timeoutMs });
   await reviewButton.click();
   const totalFrames = await waitForReplayViewer(page, timeoutMs);
+  await page.getByRole('button', { name: 'Details [D]', exact: true }).click();
   const sourceLabel = (await page.locator('.replay-viewer-subtitle').innerText()).trim();
   if (!sourceLabel.includes('Live AI sparring round')) {
     throw new Error(`Local round review has unexpected source label: ${sourceLabel}`);
@@ -1499,6 +1501,14 @@ async function run(): Promise<void> {
     if (sampleFrames !== sample.frames || sampleFrames !== 3151) {
       throw new Error(`Expected the full 3,151-frame sample match. Got ${sampleFrames} frames.`);
     }
+    const coverage = await page.locator('.replay-viewer').evaluate(el => el.getBoundingClientRect().height / innerHeight);
+    if (coverage > 0.2 || await page.locator('.replay-viewer-body').isVisible()) {
+      throw new Error('Playback controls obscure too much of the arena.');
+    }
+    await page.keyboard.press('d');
+    await page.locator('.replay-viewer-body').waitFor({ state: 'visible', timeout: timeoutMs });
+    await page.keyboard.press('d');
+    await page.locator('.replay-viewer-body').waitFor({ state: 'hidden', timeout: timeoutMs });
     await page.getByRole('button', { name: 'Exit [Esc]', exact: true }).click();
     await openReplayMenu(page, timeoutMs);
     // The short diagnostic fixture stays in QA. Exercise it through the file importer.
@@ -1544,6 +1554,7 @@ async function run(): Promise<void> {
         `Local alpha replay rendered ${alphaFrames} frames but its emitted JSON contains ${emittedAlpha?.frames ?? 0}.`,
       );
     }
+    await page.getByRole('button', { name: 'Details [D]', exact: true }).click();
     await verifyReplayReentryReview(
       page,
       report.screenshots,

@@ -18,8 +18,13 @@ import {
   formatReplayInput,
   type ReplayDecisionPlayerReview,
 } from './replayDecisionReview';
+import type { ControllerNavigationAction } from './controllerUi/navigation';
+import { confirmButtonIndex, detectGamepadFamily, formatGamepadButtonLabel } from '../input/controllerGlyphs';
+import './replayPlayback.css';
 
 export interface ReplayViewerOptions {
+  getGamepad?(): Gamepad | null;
+  readActions?(pad: Gamepad, now: number): readonly ControllerNavigationAction[];
   onTogglePause(): void;
   onStep(direction: -1 | 1): void;
   onAdjustSpeed(direction: -1 | 1): void;
@@ -57,6 +62,12 @@ export class ReplayViewer implements ReplayViewerController {
   private readonly candidateVariantButton: HTMLButtonElement;
   private readonly comparisonRuleLabel: HTMLDivElement;
   private readonly playPauseButton: HTMLButtonElement;
+  private readonly detailsButton: HTMLButtonElement;
+  private readonly exitButton: HTMLButtonElement;
+  private expanded = false;
+  private controllerFrame = 0;
+  private padId = '';
+  private playKey = 'Space';
   private readonly speedLabel: HTMLSpanElement;
   private readonly frameLabel: HTMLSpanElement;
   private readonly roundSelect: HTMLSelectElement;
@@ -110,7 +121,9 @@ export class ReplayViewer implements ReplayViewerController {
     const stepForward = this.createControlButton('Step +1 [.]', () => this.options.onStep(1));
     const speedDown = this.createControlButton('Speed [-]', () => this.options.onAdjustSpeed(-1));
     const speedUp = this.createControlButton('Speed [+]', () => this.options.onAdjustSpeed(1));
-    const exit = this.createControlButton('Exit [Esc]', () => this.options.onExit());
+    this.detailsButton = this.createControlButton('Details [D]', () => this.setExpanded(!this.expanded));
+    this.exitButton = this.createControlButton('Exit [Esc]', () => this.options.onExit());
+    for (const button of [stepBack, stepForward, speedDown, speedUp]) button.classList.add('replay-fine-control');
     this.speedLabel = document.createElement('span');
     this.speedLabel.className = 'replay-viewer-meta';
     this.frameLabel = document.createElement('span');
@@ -121,7 +134,8 @@ export class ReplayViewer implements ReplayViewerController {
       stepForward,
       speedDown,
       speedUp,
-      exit,
+      this.detailsButton,
+      this.exitButton,
       this.speedLabel,
       this.frameLabel,
     );
@@ -225,6 +239,11 @@ export class ReplayViewer implements ReplayViewerController {
         this.options.onExit();
         return;
       }
+      if (key === 'd' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        if (!event.repeat) this.setExpanded(!this.expanded);
+        return;
+      }
       if (key === ' ') {
         event.preventDefault();
         this.options.onTogglePause();
@@ -289,19 +308,25 @@ export class ReplayViewer implements ReplayViewerController {
     this.visible = true;
     this.root.hidden = false;
     this.renderComparisonContext(sourceLabel);
+    cancelAnimationFrame(this.controllerFrame);
+    this.padId = '';
+    this.playKey = 'Space';
+    this.exitButton.textContent = 'Exit [Esc]';
+    if (this.options.getGamepad) this.controllerFrame = requestAnimationFrame(this.pollController);
     this.roundSelect.innerHTML = '';
     for (const round of data.rounds) {
       const option = document.createElement('option');
       option.value = String(round.index);
-      option.textContent = `${round.label} (${round.startFrame}-${round.endFrame})`;
+      option.textContent = `${round.label} (${round.startFrame + 1}–${round.endFrame + 1})`;
       this.roundSelect.appendChild(option);
     }
     this.seekInput.max = String(Math.max(0, data.totalFrames - 1));
     this.seekInput.value = String(initialFrame);
-    this.updatePlayback(initialFrame, true, 1);
+    this.setExpanded(Boolean(comparison));
   }
 
   hide(): void {
+    cancelAnimationFrame(this.controllerFrame);
     this.visible = false;
     this.root.hidden = true;
     this.review = null;
@@ -333,7 +358,7 @@ export class ReplayViewer implements ReplayViewerController {
     this.currentPaused = paused;
     this.currentSpeed = speed;
     this.playbackRendered = true;
-    this.playPauseButton.textContent = paused ? 'Resume [Space]' : 'Pause [Space]';
+    this.playPauseButton.textContent = `${paused ? 'Play' : 'Pause'} [${this.playKey}]`;
     this.speedLabel.textContent = `Speed: ${speed.toFixed(2)}x`;
     this.frameLabel.textContent = `Frame: ${clampedFrame + 1} / ${this.review.totalFrames}`;
     this.seekInput.value = String(clampedFrame);
@@ -343,6 +368,7 @@ export class ReplayViewer implements ReplayViewerController {
       this.roundSelect.value = String(roundIndex);
     }
 
+    if (!this.expanded) return;
     this.timelineP1.innerHTML = renderTimelineCells(this.review.frames, clampedFrame, 'P1');
     this.timelineP2.innerHTML = renderTimelineCells(this.review.frames, clampedFrame, 'P2');
     this.decisionContent.innerHTML = renderDecisionReview(this.review, clampedFrame);
@@ -355,9 +381,46 @@ export class ReplayViewer implements ReplayViewerController {
   }
 
   dispose(): void {
+    cancelAnimationFrame(this.controllerFrame);
     window.removeEventListener('keydown', this.keydownHandler);
     this.root.remove();
   }
+
+  private setExpanded(open: boolean): void {
+    this.expanded = open;
+    this.root.classList.toggle('replay-compact', !open);
+    this.root.scrollTop = 0;
+    this.detailsButton.setAttribute('aria-expanded', String(open));
+    this.detailsButton.textContent = open ? 'Hide details [D]' : 'Details [D]';
+    this.playbackRendered = false;
+    this.updatePlayback(this.currentFrameIndex, this.currentPaused, this.currentSpeed);
+  }
+
+  private pollController = (now: number): void => {
+    if (!this.visible) return;
+    const pad = this.options.getGamepad?.();
+    const id = pad ? pad.index + ':' + pad.id : '';
+    const actions = pad ? this.options.readActions?.(pad, now) ?? [] : [];
+    if (id !== this.padId) {
+      // Sample the first frame without accepting a held confirm on entry or reconnect.
+      this.padId = id;
+      const family = detectGamepadFamily(pad?.id ?? '');
+      const confirm = confirmButtonIndex(family);
+      this.playKey = pad ? formatGamepadButtonLabel(confirm, family) : 'Space';
+      this.exitButton.textContent = 'Exit [' + (pad ? formatGamepadButtonLabel(1 - confirm, family) : 'Esc') + ']';
+      this.playbackRendered = false;
+    } else if (!document.hidden) {
+      for (const action of actions) {
+        if (action === 'back') { this.options.onExit(); break; }
+        if (action === 'confirm') this.options.onTogglePause();
+        if (action === 'left' || action === 'right') this.options.onStep(action === 'left' ? -1 : 1);
+        if (action === 'page_previous' || action === 'page_next') this.options.onAdjustSpeed(action === 'page_previous' ? -1 : 1);
+        if (action === 'up' && !this.expanded) this.setExpanded(true);
+        if (action === 'down' && this.expanded) this.setExpanded(false);
+      }
+    }
+    if (this.visible) this.controllerFrame = requestAnimationFrame(this.pollController);
+  };
 
   private findRoundIndex(frameIndex: number): number {
     if (!this.review) {
@@ -396,7 +459,8 @@ export class ReplayViewer implements ReplayViewerController {
     const comparison = this.comparisonContext;
     if (!comparison) {
       this.title.textContent = 'Replay Review';
-      this.subtitle.textContent = `${sourceLabel} | Space pause, ,/. step, [-]/[+] speed, 1-9 jump round`;
+      this.subtitle.textContent = sourceLabel;
+      this.subtitle.title = sourceLabel;
       this.comparisonBar.hidden = true;
       delete this.root.dataset.comparisonVariant;
       return;
