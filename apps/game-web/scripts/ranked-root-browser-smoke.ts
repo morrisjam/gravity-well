@@ -153,7 +153,7 @@ function resolveBrowserExecutable(): string {
 function recordConsoleMessage(messages: string[], message: ConsoleMessage): void {
   const location = message.location();
   const source = location.url ? ` (${location.url}:${location.lineNumber + 1})` : '';
-  messages.push(`[${message.type()}] ${message.text()}${source}`);
+  messages.push(`[${message.type()}] ${new Date().toISOString()} ${message.text()}${source}`);
 }
 
 function writeJsonReport(path: string, value: unknown): void {
@@ -189,9 +189,22 @@ async function createBrowserClient(
       headless: true,
       args: ['--disable-dev-shm-usage'],
     });
-    context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    // Two software-rendered clients share the CI runner. Preserve the layout and
+    // WebGL loop, but leave CPU time for ICE, heartbeats and the second peer.
+    context = await browser.newContext({
+      viewport: { width: 1280, height: 720 },
+      deviceScaleFactor: 0.25,
+    });
     const page = await context.newPage();
     page.on('console', (message) => recordConsoleMessage(consoleMessages, message));
+    page.on('response', async (response) => {
+      if (response.status() !== 409 || !new URL(response.url()).pathname.endsWith('/signals')) return;
+      const time = new Date().toISOString();
+      const body = await response.json().catch(() => null);
+      // Retain only the reason, never the signaling payload or session token.
+      const code = typeof body?.code === 'string' && /^[a-z_]{1,64}$/.test(body.code) ? body.code : 'unknown';
+      consoleMessages.push(`[signals] ${time} ${response.request().method()} 409 ${code}`);
+    });
     page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message));
     await page.goto(rootUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
     await page.waitForFunction(
@@ -734,6 +747,7 @@ async function captureFailureScreenshots(
     client.page.screenshot({
       path: paths[index],
       fullPage: true,
+      scale: 'css',
       timeout: BROWSER_INSPECTION_TIMEOUT_MS,
     }).catch(() => undefined)
   )));
@@ -897,6 +911,8 @@ async function run(): Promise<void> {
     writeJsonReport(outputPath, report);
     console.log(JSON.stringify({ ...report, reportPath: outputPath }, null, 2));
   } catch (error) {
+    // Capturing a WebGL screenshot can itself produce GPU stall warnings.
+    const consoleMessages = clients.map((client) => client.consoleMessages.slice());
     const failureScreenshots = await captureFailureScreenshots(clients, screenshotPath);
     const snapshots = await Promise.all(clients.map((client) => (
       readSnapshot(client.page).catch(() => null)
@@ -911,7 +927,7 @@ async function run(): Promise<void> {
       isolatedBrowserProcesses: clients.length === 2,
       browserProcessCount: clients.length,
       clients: snapshots.filter((entry): entry is LocalRankedRootSmokeSnapshot => entry !== null),
-      consoleMessages: clients.map((client) => client.consoleMessages),
+      consoleMessages,
       pageErrors: clients.map((client) => client.pageErrors),
       browserExecutable: executablePath,
       error: error instanceof Error ? error.stack ?? error.message : String(error),

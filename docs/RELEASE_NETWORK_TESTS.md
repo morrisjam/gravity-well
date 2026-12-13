@@ -1,6 +1,18 @@
 # Gravity Well network checks · 13 December 2026
 
-These are local diagnostics for gameplay and API sources at `52be9ade9653012205677ba5c3a01677422f7e95` plus the recovery test changes here. The desktop runner used that base SHA for both tickets. It built only the smoke pages, so the result does not attest a release bundle.
+## Ranked matches through the game at `753dc0e`
+
+The [previous CI run](https://github.com/morrisjam/gravity-well/actions/runs/49131871306/job/151136597765) failed while replacing a direct WebRTC connection. Both clients reached transport generation 2. The API received the first replacement signal 7.75 seconds after the first disconnect and the other client's first signal after 17.86 seconds. The first HTTP 409 followed at 21.53 seconds, past the 20-second reconnect window. This sequence is consistent with a slow setup. The logs do not establish the cause of the delay.
+
+The [ranked browser test](../apps/game-web/scripts/ranked-root-browser-smoke.ts) keeps two separate Chromium processes and a 1280 × 720 CSS viewport. It renders at quarter scale to reduce the work on software graphics. The [visual test](../apps/game-web/scripts/visual-alpha-smoke.ts) still runs at full scale. Neither the production renderer nor the deadlines, simulation rate, recovery checks or settlement assertions changed.
+
+On Homebox we ran an instrumented web build against an isolated loopback API and an empty PostgreSQL 16 database. With the browsers sharing a four-core CPU quota, the API received both reconnects within 10.92 seconds on the direct path and 13.00 seconds through a forced local coturn relay. Both timings start at the first disconnect. The relay match settled after 4,756 frames. Both participants read back the result and the persisted replay. These are individual runs with different match seeds. Real networks and suspend recovery still need testing.
+
+To investigate another failure, compare the API timestamps for both disconnects, transport attempts, ICE requests, signals and reconnects. The browser log timestamps messages and records the reason code on a signaling conflict. It takes a copy of the console log before capturing failure screenshots, so screenshot-related WebGL warnings cannot be mistaken for earlier stalls.
+
+## Earlier transport checks at `52be9ad`
+
+The desktop runner used `52be9ade9653012205677ba5c3a01677422f7e95` for both tickets, plus the recovery test changes below. It built only the smoke pages, so the result does not attest a release bundle.
 
 ## What changed
 

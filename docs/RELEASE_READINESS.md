@@ -1,10 +1,12 @@
 # Gravity Well release preparation
 
-13 December 2026 · Public baseline `52be9ad` · Local web candidate
+13 December 2026 · [Public web playtest](https://play.gravitywell.space/) · [Current release identity](https://play.gravitywell.space/release.json)
 
-**Keep the five-fighter web build as the first playtest.** The release work leaves the combat simulation, tuning and camera unchanged. The public configuration still disables matchmaking and ranked play. This pass makes no hosting, account-service or platform changes outside the checkout.
+**Use guest play for this build.** The public game includes all five ink portrait sets, voiced Arcade endings and the updated replay menu. The live browser check at `753dc0e` went through Enter, Continue as Guest and Local into Vigil versus the Hollow. Both Pages hostnames served the same commit. All 43 SVGs and 15 Arcade voice files matched the release.
 
-**Approved for the next playtest.** Keep all five voiced Arcade endings and the private offline Windows build at `7cc461e`. [Lacuna and Tripline](../production/SIXTH_FIGHTER_CANDIDATES.md) are the approved direction for fighter six. Her prototype stays separate while the team tests the timing and develops her own rig.
+**Hosted online play remains unverified.** The public menu offers Online, but the API health endpoint returned HTTP 403 with Cloudflare error 1000 before and after deployment. Check the API route with the hosting owner before testing sign-in, matchmaking or cloud saves. The local network tests use a separate database and API.
+
+**Separate builds.** The private offline Windows playtest remains at `7cc461e`. [Lacuna and Tripline](../production/SIXTH_FIGHTER_CANDIDATES.md) remain a separate gameplay prototype. Her visual design is on hold.
 
 ## What to play
 
@@ -35,18 +37,18 @@ Before publishing, capture The Hollow fighting at 1080p60 to replace one of the 
 
 ## What the checks establish
 
-The second pass includes 1,440 game tests across 171 files and 17 shell tests. In the first pass, Chrome captured 38 production screenshots with no page errors or failed same-origin requests. An AI simulation test hit its existing 15-second timeout when the test suite, video encoding and build ran together. Two full reruns passed without a timeout change. Run media encoding separately from timing-sensitive tests.
+The [web release CI run](https://github.com/morrisjam/gravity-well/actions/runs/49153309626) timed out twice while checking mirrored AI matches. The follow-up gives each of the 12 games its own 15-second limit. The same five rounds per game run in both seat orders, comparing frame counts and winners across all 120 simulations. All 1,456 web tests in 171 files and 366 API tests passed locally under Node 22. The earlier private Windows check passed 17 shell tests.
 
 Chrome also logged WebGL context loss during the multi-page checks. One run logged resource deletion warnings on restoration. Reproduce this on a sustained single-page session and test device sleep before treating GPU recovery as verified.
 
 | Area | Evidence | Remaining check |
 | --- | --- | --- |
-| Web | Production build, type check, asset checks and bundle budget. Initial JavaScript is 338,656 bytes gzip against 340,000. | Keep heavy screens lazy. Recheck the packaged build on lower-end devices. |
+| Web | Production build, type check, asset checks and bundle budget. The release preflight measured 338,456 bytes of compressed initial JavaScript against 340,000. | Keep heavy screens lazy. Recheck the packaged build on lower-end devices. |
 | UI | Desktop Chrome exercised selection, mirror and ladder states, held button handling, compact playback and expanded analysis. Layout checks cover portrait and landscape. | Physical controllers, safe areas and play at TV distance. |
 | Arcade | All five endings rehearsed in isolation. Scripted final-stage victories with Vigil exercised pause review, skipping, normal finish and results. | A complete uninterrupted human run with each pilot, losses, continues, retries and audio mix. |
 | Accounts | Chrome with a simulated API retained settings, a cleared run and its replay through offline boot, renewal, expiry and upgrade. The next guest was empty. Signing back in recovered the saves. | Live session invalidation, older unmarked guest IDs, installed Steam restart and account switch. |
 | Replay | Node and Chrome agreed on all 3,151 checksums and raw states at four key transitions. Failed or abandoned sample loads left the player in control. | Independent runtime, old recordings and long-session memory use. |
-| Network | [Local recovery tests](RELEASE_NETWORK_TESTS.md) covered an interrupted input acknowledgement, two real browser peers and a separate 3,600-frame adverse simulation. | Two real networks, forced relay, suspend and recovery, long soak, single settlement and replay agreement before opening online play. |
+| Network | [Local recovery tests](RELEASE_NETWORK_TESTS.md) covered an interrupted input acknowledgement and two Chromium clients recovering, settling and reading back the same replay on direct and forced TURN connections. | Repeat on two devices and networks. Check suspend, recovery and a long soak before opening online play. |
 
 ## Release order
 
