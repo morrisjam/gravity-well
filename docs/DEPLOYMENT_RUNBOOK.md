@@ -67,8 +67,11 @@ VITE_FEATURE_ONLINE_MATCH_RUNTIME=true
 VITE_FEATURE_DEBUG_TOOLS=false
 VITE_FEATURE_ONLINE_DIAGNOSTICS=false
 VITE_FEATURE_TRAINING_MODE=true
-VITE_FEATURE_ARCADE_MODE=false
 ```
+
+The production web client includes Arcade Ladder in Local. An existing
+`VITE_FEATURE_ARCADE_MODE` setting can stay in Pages. It only controls development,
+staging and Steam builds.
 
 Do not define `VITE_APP_BUILD` in the Cloudflare Pages dashboard. During a Pages build,
 `vite.config.ts` derives the public game build ID from Cloudflare's injected

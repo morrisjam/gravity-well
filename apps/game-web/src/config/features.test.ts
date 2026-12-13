@@ -47,6 +47,21 @@ describe('loadRuntimeConfig', () => {
     vi.unstubAllEnvs();
   });
 
+  it('ships the local ladder on production web with the legacy preview flag off', () => {
+    vi.stubEnv('VITE_APP_ENV', 'production');
+    vi.stubEnv('VITE_PLATFORM', 'web');
+    vi.stubEnv('VITE_FEATURE_ARCADE_MODE', 'false');
+    vi.stubEnv('VITE_FEATURE_ONLINE', 'false');
+    expect(loadRuntimeConfig().features).toMatchObject({
+      arcadeModeEnabled: true, onlineEnabled: false, onlineMatchRuntimeEnabled: false,
+    });
+    vi.stubEnv('VITE_APP_ENV', 'staging');
+    expect(loadRuntimeConfig().features.arcadeModeEnabled).toBe(false);
+    vi.stubEnv('VITE_APP_ENV', 'production');
+    vi.stubEnv('VITE_PLATFORM', 'steam');
+    expect(loadRuntimeConfig().features.arcadeModeEnabled).toBe(false);
+  });
+
   it('keeps online match runtime disabled by default in development', () => {
     vi.stubEnv('MODE', 'development');
     vi.stubEnv('VITE_APP_ENV', 'development');

@@ -63,7 +63,7 @@ const ENVIRONMENT_PRESETS: Record<RuntimeEnvironment, FeatureFlags> = {
     debugToolsEnabled: false,
     onlineDiagnosticsEnabled: false,
     trainingModeEnabled: true,
-    arcadeModeEnabled: false,
+    arcadeModeEnabled: true,
     onlineDevMenuEnabled: false,
   },
 };
@@ -100,7 +100,10 @@ export function loadRuntimeConfig(): RuntimeConfig {
   const debugOverride = parseBooleanEnv(import.meta.env.VITE_FEATURE_DEBUG_TOOLS);
   const diagnosticsOverride = parseBooleanEnv(import.meta.env.VITE_FEATURE_ONLINE_DIAGNOSTICS);
   const trainingOverride = parseBooleanEnv(import.meta.env.VITE_FEATURE_TRAINING_MODE);
-  const arcadeOverride = parseBooleanEnv(import.meta.env.VITE_FEATURE_ARCADE_MODE);
+  // Arcade ships as a standard local mode on the public web client. The
+  // preview switch remains available to development, staging and Steam builds.
+  const arcadeOverride = environment === 'production' && import.meta.env.VITE_PLATFORM !== 'steam'
+    ? undefined : parseBooleanEnv(import.meta.env.VITE_FEATURE_ARCADE_MODE);
   const onlineDevMenuOverride = parseBooleanEnv(import.meta.env.VITE_FEATURE_ONLINE_DEV_MENU);
 
   const features: FeatureFlags = {
