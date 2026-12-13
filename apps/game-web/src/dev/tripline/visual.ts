@@ -44,7 +44,10 @@ export function createLineView(scene: THREE.Scene, owner: PlayerId) {
   const ctx = canvas.getContext('2d')!;
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false });
+  // The white core communicates a rule even at full zoom. Keep stage fog on the rigs.
+  const material = new THREE.MeshBasicMaterial({
+    map, transparent: true, toneMapped: false, fog: false, depthTest: false, depthWrite: false,
+  });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(24, 6), material);
   plane.renderOrder = 15;
   scene.add(plane);
@@ -74,21 +77,22 @@ export function createLineView(scene: THREE.Scene, owner: PlayerId) {
     const closing = Math.max(0, (line.deploy - tick) / WINDUP);
     const bar = [-half, 0, half, 0];
     if (!burst) {
-      stroke(bar, 0.88, ink);
+      const flash = live ? Math.max(0, 1 - (tick - line.arm) / 9) : 0;
+      stroke(bar, live ? 1.35 + flash : .88, ink);
       ctx.setLineDash(live ? [] : [0.7, 0.5]);
-      stroke(bar, live ? 0.55 : 0.24, color);
+      stroke(bar, live ? 1 + flash : 0.32, color);
       ctx.setLineDash([]);
-      if (live) stroke(bar, 0.32, 'white');
+      if (live) stroke(bar, 0.54 + flash * .7, 'white');
     }
     for (const sign of [-1, 1]) {
       ctx.save();
       ctx.scale(sign, 1);
       if (burst && snap?.caught) {
-        stroke([half, 0, half * burst, burst * 2], 0.44, 'white');
-        stroke([half, 0, half * burst, -burst * 2], 0.38, color);
+        stroke([half + burst * 2, 0, half * burst, burst * 2.4], .86, 'white');
+        stroke([half + burst * 2, 0, half * burst, -burst * 2.4], .74, color);
       }
       ctx.translate(half + gap + burst * 2, 0);
-      const height = 1.28 + closing * 0.65;
+      const height = 1.28 + closing * .65 + (burst && snap?.caught ? burst : 0);
       const bracket = [-0.8, -height, 0.4, -height, 0.4, height, -0.8, height];
       stroke(bracket, 1.1, ink);
       stroke(bracket, 0.46, color);
@@ -112,7 +116,7 @@ export function createLineView(scene: THREE.Scene, owner: PlayerId) {
       plane.visible = !!(line || snap);
       if (line || snap) {
         const burst = snap ? (lab.tick - snap.tick + 1) / 12 : 0;
-        material.opacity = 1 - burst;
+        material.opacity = 1 - (snap?.caught ? burst ** 2 : burst);
         draw(line ?? snap!.line, lab.tick, burst);
       }
     },

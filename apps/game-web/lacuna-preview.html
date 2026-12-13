@@ -21,6 +21,7 @@
     .track i { display: block; background: currentColor; height: 6px; transform-origin: left }
     #P2 i { transform-origin: right }
     .readout { display: flex; justify-content: space-between; gap: .25em; color: white }
+    .trap { font-weight: bold; letter-spacing: .05em }
     #P2 .readout { flex-direction: row-reverse }
     output { display: block; color: #ffe6a8; margin-top: .4rem }
     footer { bottom: 0; background: linear-gradient(transparent, #030615d9 30%, #030615fc); padding-top: 2rem }
@@ -35,15 +36,16 @@
       small { display: none }
       nav { gap: .35em; margin: .3em 0 }
       body { font-size: 14px }
+      .readout { flex-wrap: wrap }
     }
   </style>
 </head>
 <body>
   <canvas></canvas>
   <header>
-    <section id="P1"><strong></strong><div class="track"><i></i></div><div class="readout"><span></span><div></div></div></section>
+    <section id="P1"><strong></strong><div class="track"><i></i></div><div class="readout"><span></span><div></div></div><div class="trap"></div></section>
     <div><small>GRAVITY WELL &nbsp; / &nbsp; DEV 06</small><h1>Tripline</h1><output>Loading arena…</output></div>
-    <section id="P2"><strong></strong><div class="track"><i></i></div><div class="readout"><span></span><div></div></div></section>
+    <section id="P2"><strong></strong><div class="track"><i></i></div><div class="readout"><span></span><div></div></div><div class="trap"></div></section>
   </header>
   <footer>
     <div id="hint"></div>

@@ -2,31 +2,41 @@
 
 **13 December 2026 · Proposal for James.** Names, story beats and test values are provisional. Keep the five-fighter release intact.
 
-**Try the Surveyor first.** She can make the Hollow cut boost just before contact. If she predicts the brake, she can meet it with a launch. Mistime that launch and the Hollow can coast through and parry.
+**Play Lacuna first.** She can make the Hollow cut boost just before contact. If she predicts the brake, she can meet it with a launch. Mistime that launch and the Hollow can coast through and parry. [Playtest instructions](../apps/game-web/src/dev/tripline/README.md)
 
 | Candidate | What the player does | What the opponent reads | Main risk |
 |---|---|---|---|
-| **The Surveyor** · trap specialist | Set a short tripline, drift off its axis and bait pursuit. | Keep boosting, coast through or take a different route. | Both players wait for the line to expire. |
+| **Lacuna** · trap specialist | Set a short tripline, drift off its axis and bait pursuit. | Keep boosting, coast through or take a different route. | Both players wait for the line to expire. |
 | **The Envoy** · teleporter | Tap Special to mark your position. Release and tap again within two seconds to return after a visible windup. Taking a hit cancels the mark. | Chase the pilot or cover the marked return point. | A safe retreat after every miss rewards running away. Require normal recovery before recall. |
 
-[Void Seer](../apps/game-web/content/characters/void_seer/void_seer.character.package.json) already vanishes for eight frames and reappears behind a nearby target. The Envoy’s fixed return point gives a second teleporter a distinct weakness. The Surveyor fills the [Warden control role](FIRST_CHARACTER_KIT_TARGETS.md) and changes how every fighter approaches.
+[Void Seer](../apps/game-web/content/characters/void_seer/void_seer.character.package.json) already vanishes for eight frames and reappears behind a nearby target. The Envoy’s fixed return point gives a second teleporter a distinct weakness. Lacuna fills the [Warden control role](FIRST_CHARACTER_KIT_TARGETS.md) and changes how every fighter approaches.
 
-## The Surveyor
+## Lacuna
 
-She certifies each descent for the Houses. One instrument has recorded a crossing in the wrong direction. She enters the Rite to find out whether her instruments lied.
+*luh-KOO-nuh*
+
+Every House keeps a copy of the Rite. She signs the last page before the victors can go home.
+
+The night the Hollow returned, nineteen seconds went missing from all four copies. She knows the signature at the bottom is hers. She remembers refusing to sign.
+
+She enters the Rite to see the record made from inside the Well. When she speaks, let her be very precise about the one detail her opponent got wrong.
 
 Two blunt measuring arms rise from the mech’s shoulders like an open pair of calipers. They snap shut on deployment. Keep the torso dark under broad ivory plates that catch the arena light. The open silhouette should survive at match distance.
 
-> **Surveyor** — “I recorded your fall.”
+> **Carillon** — “I rang for every one of them.”
 >
-> **The Hollow** — “…your fall.”
+> **Lacuna** — “Once more than I wrote down.”
+
+> **Lacuna** — “There’s a gap where you should be.”
+>
+> **The Hollow** — “…where you should be.”
 
 ### Tripline · first playable test
 
 1. **Plant.** Tap Special (P1 R, Xbox X, PlayStation Square). Spend 8 fuel. Fix a 16-unit line across the approach, centred 12 units toward the opponent. A hit during the 10-frame windup cancels it.
 2. **Arm.** Two dark brackets appear immediately. After deployment they close for 18 frames, then a white bar lights with a double click. At 60 Hz this gives almost half a second’s warning. Allow 90 live frames, 16 recovery frames and a 150-frame cooldown from deployment. One line per pilot.
 3. **Catch.** When the opponent’s centre crosses the armed line under ordinary boost, the line snaps. Cut velocity to a quarter, end that boost and lock ordinary boost for 12 frames. Keep steering, attacks and defence available. No stun or fuel damage.
-4. **Beat it.** Release boost before crossing. Coasting, walking and super boosting through consume the line harmlessly. Carillon can fire over it. The Abyssal can Reel the Surveyor across it. Seer can step past it. Vigil can parry the follow-up. The guard diamond always draws above the line.
+4. **Beat it.** Release boost before crossing. Coasting, walking and super boosting through consume the line harmlessly. Carillon can fire over it. The Abyssal can Reel Lacuna across it. Seer can step past it. Vigil can parry the follow-up. The guard diamond always draws above the line.
 
 **On empty.** An existing line survives fuel depletion. Planting a new one still costs 8. Even an empty opponent can coast through. Clear both lines and pending placements on a landed launch or dunk, before checking crossings. Disable planting during either fighter’s helplessness, dunk recovery or launch break. Normal dunk rules decide the round.
 
