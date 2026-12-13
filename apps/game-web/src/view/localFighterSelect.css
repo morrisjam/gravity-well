@@ -1,0 +1,210 @@
+/* Keep the existing fixed actions and scroll just the setup on short displays. */
+.start-menu .start-local-panel {
+  --seat-one: #96ceff;
+  --seat-two: #ff9ad5;
+  width: min(1120px, 100%);
+  max-height: 94dvh;
+}
+
+.start-local-panel .start-panel-header {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.start-local-panel .start-local-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.start-local-panel .start-panel-kicker { grid-column: 1; }
+.start-local-panel .start-panel-title { grid-column: 1; }
+.start-local-panel .start-local-layout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--eh-gap) 2vw;
+  padding: 4px;
+  scrollbar-color: var(--eh-violet) transparent;
+}
+
+.start-local-panel .start-local-column,
+.start-local-panel .start-status-panel { min-width: 0; }
+.start-local-panel .start-status-detail { overflow-wrap: anywhere; }
+.start-local-panel [data-seat="P1"] { --seat: var(--seat-one); }
+.start-local-panel [data-seat="P2"] { --seat: var(--seat-two); }
+
+.local-pick {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 18px/1.1 var(--ui-font-family);
+  color: var(--ui-muted-text);
+}
+
+.local-pick button,
+.local-faces b {
+  font: 700 12px/1 'Syncopate', sans-serif;
+  letter-spacing: .06em;
+}
+
+.local-pick button {
+  min-width: 58px;
+  min-height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--seat);
+  background: #110925;
+  color: var(--seat);
+  cursor: pointer;
+}
+
+.local-pick button[aria-pressed="true"],
+.local-faces b {
+  color: #100820;
+  background: var(--seat);
+}
+
+.local-pick button:disabled { opacity: .4; cursor: default; }
+.local-pick button:hover:enabled,
+.local-pick button:focus-visible,
+.local-faces button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+
+.local-faces {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(4px, .9vw, 12px);
+  background: radial-gradient(ellipse, #702fb44d, transparent 72%);
+}
+
+.local-faces button {
+  --edge: var(--eh-line);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0 0 9px;
+  border: 2px solid var(--edge);
+  border-radius: 16px 4px;
+  background: linear-gradient(160deg, #451e6d, #100821 92%);
+  color: #fff;
+  font-family: var(--ui-font-family);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.local-faces img {
+  width: 100%;
+  aspect-ratio: 1.16;
+  max-height: 25vh;
+  object-fit: cover;
+  object-position: center 42%;
+  opacity: .76;
+  mask-image: linear-gradient(#000 80%, transparent);
+}
+
+.local-faces strong {
+  font-size: clamp(16px, 1.7vw, 23px);
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+
+.local-faces span {
+  color: var(--ui-muted-text);
+  font-size: clamp(14px, 1.25vw, 17px);
+  line-height: 1.1;
+}
+
+.local-faces b {
+  position: absolute;
+  top: 0;
+  padding: 7px 9px;
+  box-shadow: 0 2px 8px #05011066;
+}
+
+.local-faces [data-seat="P1"] { left: 0; border-bottom-right-radius: 10px; }
+.local-faces [data-seat="P2"] { right: 0; border-bottom-left-radius: 10px; }
+.local-faces button:has([data-seat="P1"]:not([hidden])) { --edge: var(--seat-one); }
+.local-faces button:has([data-seat="P2"]:not([hidden])) { --edge: var(--seat-two); }
+.local-faces button:has(b:not([hidden]) + b:not([hidden])) { --edge: white; }
+.local-faces button:has(b:not([hidden])) img,
+.local-faces button:hover img,
+.local-faces button:focus-visible img { opacity: 1; }
+.local-faces button[aria-pressed="true"] {
+  box-shadow: inset 0 -4px var(--edge), inset 0 -28px 32px #7438ba55;
+}
+.local-faces button:hover { border-color: white; }
+
+.local-style {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: #f3e8ff;
+  font-size: clamp(15px, 1.45vw, 19px);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.local-colours {
+  color: var(--ui-muted-text);
+  font-size: 16px;
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.start-local-roster [data-seat] button { color: var(--seat); }
+.start-local-roster .start-action:disabled { opacity: .8; }
+.start-local-roster .start-action:disabled::before,
+.start-local-roster .start-action:disabled::after { visibility: hidden; }
+
+/* Leave room for the encounter order beside the controls at 720p.
+   Long run histories continue below in the setup scroller. */
+@media (min-width: 1024px) {
+  .start-local-panel .start-local-layout:has(.start-status-panel:not([hidden])) {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) minmax(0, 1.15fr);
+    column-gap: 12px;
+  }
+  .start-local-layout:has(.start-status-panel:not([hidden])) .local-faces img { max-height: 21vh; }
+  .start-local-layout .start-status-panel { padding: 8px 10px; }
+  .start-local-layout .start-status-detail { line-height: 1.2; }
+  .start-local-layout .start-status-panel:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 760px) {
+  .start-local-panel .start-selector-row .start-action {
+    padding-inline: .6em;
+    gap: .35em;
+    font-size: 16px;
+  }
+  .local-faces strong { font-size: 14px; letter-spacing: .01em; }
+  .local-faces b { font-size: 10px; padding: 5px; }
+  .local-colours { font-size: 14px; }
+}
+
+@media (max-width: 620px) {
+  .start-menu .start-local-panel { padding: 10px 8px; }
+  .start-local-panel .start-local-layout { grid-template-columns: minmax(0, 1fr); }
+  .start-local-panel .start-local-actions { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 6px; }
+  .start-local-panel .start-local-actions button { font-size: 10px; letter-spacing: .08em; padding-inline: .4em; }
+  .start-local-panel .start-panel-kicker { display: none; }
+  .start-local-panel .start-panel-title { font-size: 16px; letter-spacing: .08em; }
+  .local-pick { font-size: 14px; gap: 4px; }
+  .local-pick button { min-width: 38px; font-size: 11px; }
+  .local-faces button { border-radius: 8px 2px; padding-bottom: 7px; }
+  .local-faces img { aspect-ratio: .9; }
+  .local-faces strong { font-size: clamp(11px, 3vw, 14px); margin-block: auto; }
+  .local-faces span { font-size: 12px; text-wrap: balance; }
+  .local-faces b { font-size: 9px; padding: 3px; }
+  .local-style { min-height: 3.6em; font-size: 14px; }
+  .start-local-panel .start-pad-hint { gap: 3px 8px; font-size: 13px; }
+}
+
+@media (max-width: 370px) {
+  .local-faces span { display: none; }
+  .local-faces strong { overflow-wrap: anywhere; }
+}
+
+@media (max-height: 520px) {
+  .start-menu .start-local-panel { padding-block: 6px; gap: 4px; }
+  .start-local-panel .start-panel-kicker { display: none; }
+  .start-local-panel .start-pad-hint { display: none; }
+  .local-faces img { max-height: 22vh; }
+}

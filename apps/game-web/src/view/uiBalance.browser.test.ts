@@ -17,6 +17,7 @@ declare global {
       returns: number;
       overrides: CharacterBalanceOverrides;
       gamepad?: Gamepad;
+      localStarts?: { mode: string; loadout: { P1: string; P2: string } }[];
       advanceSample?(): void;
       reviewed?: BalanceReplayComparison;
     };
@@ -287,6 +288,67 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
     expect(await page.getByText(/Common interval: F0/).textContent()).toContain('Finish delta (candidate - baseline): -');
   }, 20000);
 
+  test('Local portrait picks share the menu cursor and preserve sparring picks across Arcade', async () => {
+    await page.evaluate(async () => {
+      const { StartMenu } = await window.uiBalanceImport('/src/view/startMenu.ts');
+      const harness = window.uiBalanceTest;
+      harness.localStarts = [];
+      harness.gamepad = {
+        id: 'Local pad', connected: true, index: 0, axes: [0, 0], mapping: 'standard', timestamp: 0, vibrationActuator: null,
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false })),
+      } as Gamepad;
+      let held = false;
+      const menu = new StartMenu({
+        initialMode: 'endless', enabledModes: ['endless', 'arcade'],
+        initialLoadout: { P1: 'vanguard', P2: 'duelist' },
+        getMenuGamepad: () => harness.gamepad,
+        getMenuGamepadActions: (pad: Gamepad) => {
+          const pressed = pad.buttons[5].pressed;
+          const actions = pressed && !held ? ['page_next'] : [];
+          held = pressed;
+          return actions;
+        },
+        onStartMode: (mode: string, loadout: { P1: string; P2: string }) => harness.localStarts!.push({ mode, loadout }),
+        onReturnHome: () => {}, onPlayAgain: () => {},
+      });
+      menu.setFighterPreferences('3d', 5);
+      menu.showHome();
+    });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button('Enter').click();
+    await button('Continue as Guest').click();
+    await button('Local').click();
+    const bell = page.locator('.local-faces [data-fighter="bell"]');
+    await bell.click();
+    await button('Choose fighter for P2').click();
+    await bell.focus();
+    await page.keyboard.press('Enter');
+    expect(await bell.locator('b:visible').allTextContents()).toEqual(['P1', 'P2']);
+    expect(await page.locator('.local-colours').textContent()).toMatch(/Mirror match.*P1 · Alt 6.*P2 · Carillon/);
+    expect(await page.locator('.start-local-panel :focus').textContent()).toContain('P2: Carillon');
+    await pulse(5);
+    expect(await page.locator('.start-local-panel :focus').textContent()).toContain('P2: Vigil');
+    await page.keyboard.press('ArrowLeft');
+    expect(await bell.locator('b:visible').count()).toBe(2);
+
+    const mode = page.getByRole('button', { name: /^Mode:/ });
+    await mode.click();
+    expect(await button('Choose fighter for P2').isDisabled()).toBe(true);
+    expect(await button('P2: Ladder-controlled opponents').isDisabled()).toBe(true);
+    expect(await bell.locator('b:visible').allTextContents()).toEqual(['P1']);
+    await page.locator('.local-faces [data-fighter="void_seer"]').click();
+    await page.keyboard.press('ArrowDown');
+    expect(await page.locator('.start-local-panel :focus').textContent()).toBe('Start Local Match');
+    await mode.click();
+    expect(await bell.locator('b:visible').allTextContents()).toEqual(['P2']);
+    await pulse(9);
+    expect(await page.evaluate(() => window.uiBalanceTest.localStarts)).toEqual([
+      { mode: 'endless', loadout: { P1: 'void_seer', P2: 'bell' } },
+    ]);
+    await page.keyboard.press('Escape');
+    expect(await button('Local').isVisible()).toBe(true);
+  }, 20000);
+
   test.each(['endless', 'best_of_3', 'training', 'balance_sparring', 'cpu_vs_cpu', 'arcade']) (
     'shows only relevant arcade controls in %s and keeps Start/Back on screen', async (mode) => {
       await page.evaluate(async (mode) => {
@@ -310,8 +372,19 @@ describe.skipIf(!executablePath)('UI balance browser regressions', () => {
       await page.keyboard.press('ArrowDown');
       const selected = await page.locator('.start-local-panel .start-menu-row.active').textContent();
       expect(selected).toContain(mode === 'arcade' ? 'Continues' : 'P1');
-      for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 700 }]) {
+      const faces = page.locator('.local-faces img');
+      await faces.first().waitFor();
+      expect(await faces.count()).toBe(5);
+      await faces.evaluateAll((images) => Promise.all(images.map((image) => (image as HTMLImageElement).decode())));
+      for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }, { width: 390, height: 700 }]) {
         await page.setViewportSize(viewport);
+        const strip = page.locator('.local-faces');
+        expect(await strip.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        for (const face of await faces.all()) {
+          const box = await face.boundingBox();
+          expect(box!.x).toBeGreaterThanOrEqual(0);
+          expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+        }
         for (const action of await page.locator('.start-local-actions button').all()) {
           const box = await action.boundingBox();
           expect(box).not.toBeNull();

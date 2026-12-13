@@ -565,7 +565,7 @@ export class StartMenu {
   private readonly localArcadeHistoryDetail: HTMLPreElement;
   private readonly p1CharacterButton: HTMLButtonElement;
   private readonly p2CharacterButton: HTMLButtonElement;
-  private readonly localCharacterList: HTMLDivElement;
+  private localFighters?: ReturnType<typeof import('./localFighterSelect').createLocalFighterSelect>;
 
   private readonly matchButtons: HTMLButtonElement[] = [];
   private readonly matchPrimaryButton: HTMLButtonElement;
@@ -838,6 +838,7 @@ export class StartMenu {
     this.mainOnlineButton = mainOnlineRow?.button ?? null;
     const mainLocalRow = this.createActionRow('Local', () => {
       this.setScreen('local');
+      if (!this.localFighters) void this.loadLocalFighters();
     });
     this.mainLocalButton = mainLocalRow.button;
     const mainReplaysRow = this.createActionRow('Replays', () => {
@@ -996,17 +997,17 @@ export class StartMenu {
       this.shiftCharacter('P1', 1);
     });
     this.p1CharacterButton = localP1Row.button;
+    localP1Row.row.dataset.seat = 'P1';
 
     const localP2Row = this.createActionRow('', () => {
       this.shiftCharacter('P2', 1);
     });
     this.p2CharacterButton = localP2Row.button;
+    localP2Row.row.dataset.seat = 'P2';
     for (const row of [localModeRow, localDifficultyRow, localArcadeContinuesRow, localArcadeRetryRow, localP1Row, localP2Row]) {
       row.row.classList.add('start-selector-row');
     }
 
-    this.localCharacterList = document.createElement('div');
-    this.localCharacterList.className = 'start-character-list';
     const localArcadeLadderPanel = this.createStatusPanel('Arcade Ladder');
     this.localArcadeLadderHeadline = localArcadeLadderPanel.headline;
     this.localArcadeLadderDetail = localArcadeLadderPanel.detail;
@@ -1062,10 +1063,8 @@ export class StartMenu {
       localRosterHeading,
       localP1Row.row,
       localP2Row.row,
-      this.localCharacterList,
-      localArcadeHistoryPanel.root,
     );
-    localLayout.append(localRulesColumn, localRosterColumn);
+    localLayout.append(localRulesColumn, localRosterColumn, localArcadeLadderPanel.root, localArcadeHistoryPanel.root);
     localActions.append(localStartRow.row, localBackRow.row);
 
     this.localPanel.append(localLayout, localActions);
@@ -1082,6 +1081,14 @@ export class StartMenu {
         localBackRow.row,
       ],
     );
+
+    // Tab and pointer input should leave the same row ready for arrows or pad.
+    this.localPanel.addEventListener('focusin', (event) => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>('.start-menu-row');
+      if (!row || this.currentScreen !== 'local') return;
+      const next = this.getRowsForCurrentScreen().indexOf(row);
+      if (next !== this.getCurrentRowIndex()) this.setCurrentRowIndex(next);
+    });
 
     const replayStatusPanel = this.createStatusPanel('Replay Archive');
     this.replayStatusHeadline = replayStatusPanel.headline;
@@ -1985,6 +1992,12 @@ export class StartMenu {
       }
     }
 
+    if (this.currentScreen === 'local') {
+      this.localFighters?.update(
+        this.currentLoadout, this.currentMode === 'arcade',
+        this.fighterRenderer === '3d' ? this.fighterPalette : null,
+      );
+    }
     if (this.currentScreen === 'match_over') {
       const selected = this.getCurrentRowIndex();
       for (let i = 0; i < this.matchButtons.length; i += 1) {
@@ -1994,6 +2007,24 @@ export class StartMenu {
       for (const button of this.matchButtons) {
         button.classList.remove('active');
       }
+    }
+  }
+
+  private async loadLocalFighters(): Promise<void> {
+    // The ordinary selectors remain usable during loading and if the chunk fails.
+    try {
+      const { createLocalFighterSelect } = await import('./localFighterSelect');
+      if (this.localFighters || !this.root.isConnected) return;
+      this.localFighters = createLocalFighterSelect(this.localPanel, (seat, id) => {
+        if (this.currentScreen !== 'local' || (seat === 'P2' && this.p2CharacterButton.disabled)) return;
+        const button = seat === 'P1' ? this.p1CharacterButton : this.p2CharacterButton;
+        if (id !== undefined) this.currentLoadout[seat] = id;
+        button.focus({ preventScroll: true });
+        this.refreshLocalRows();
+      });
+      this.refreshRowHighlights();
+    } catch (error) {
+      console.warn('Fighter portraits unavailable', error);
     }
   }
 
@@ -2047,29 +2078,9 @@ export class StartMenu {
       ? 'P2: Ladder-controlled opponents'
       : `P2: ${p2.displayName} (${p2.mechanicsTag})`;
 
-    this.localCharacterList.innerHTML = '';
-    for (const character of SELECTABLE_CHARACTER_IDS.map((id) => CHARACTER_BY_ID[id])) {
-      const item = document.createElement('div');
-      item.className = 'start-character-item';
-      const selectedByP1 = this.currentLoadout.P1 === character.id;
-      const selectedByP2 = this.currentLoadout.P2 === character.id;
-      if (selectedByP1) {
-        item.classList.add('selected-p1');
-      }
-      if (selectedByP2) {
-        item.classList.add('selected-p2');
-      }
-
-      const name = document.createElement('div');
-      name.className = 'start-character-item-name';
-      name.textContent = character.displayName;
-      const blurb = document.createElement('div');
-      blurb.className = 'start-character-item-blurb';
-      blurb.textContent = character.mechanicsTag;
-      item.append(name, blurb);
-      this.localCharacterList.appendChild(item);
-    }
-
+    // A restored setup or pointer mode change can hide the previously active row.
+    const active = this.rowsByScreen.get('local')![this.rowIndexByScreen.get('local')!];
+    if (active.hidden || active.querySelector('button')?.disabled) this.rowIndexByScreen.set('local', 0);
     this.refreshRowHighlights();
   }
 
@@ -2609,6 +2620,7 @@ export class StartMenu {
         continue;
       }
       this.setCurrentRowIndex(next);
+      if (this.currentScreen === 'local') row.querySelector('button')?.focus({ preventScroll: true });
       row.scrollIntoView({ block: 'nearest' });
       if (next !== current) this.options.onUiSound?.('move');
       return;
@@ -2666,7 +2678,7 @@ export class StartMenu {
       this.shiftCharacter('P1', direction);
       return;
     }
-    if (rowIndex === 5) {
+    if (rowIndex === 5 && !this.p2CharacterButton.disabled) {
       this.shiftCharacter('P2', direction);
     }
   }
