@@ -13,7 +13,7 @@
 
 ## Arcade review
 
-Run `npm run dev` in `apps/game-web` and open `/arcade-finale-preview.html` on that local server to rehearse the endings without clearing a ladder. This page is excluded from production. The [timings and dialogue](../apps/game-web/src/view/arcadeStories.ts) use original captions, approved pilot art and existing sound. The [animated scenes](../apps/game-web/src/view/arcadeTableaux.ts) also support reduced motion.
+Run `npm run dev` in `apps/game-web` and open `/arcade-finale-preview.html` on that local server to rehearse the endings without clearing a ladder. This page is excluded from production. The [timings and dialogue](../apps/game-web/src/view/arcadeStories.ts) use original captions, approved pilot art and dedicated voice recordings. The [animated scenes](../apps/game-web/src/view/arcadeTableaux.ts) also support reduced motion.
 
 | Pilot | Scene | Duration | What to listen for |
 | --- | --- | ---: | --- |
@@ -23,7 +23,7 @@ Run `npm run dev` in `apps/game-web` and open `/arcade-finale-preview.html` on t
 | Void Seer | Tomorrow | 13 s | The hesitation before choosing left |
 | The Hollow | An echo | 15 s | Vigil's recorded farewell returns as the exact echo |
 
-Review the captions, pauses and mix against the last victory line before recording new dialogue. Keep the [approved cast direction](../production/MATCH_VOICE_DIRECTION.md) and leave the opening film unchanged. The Hollow only repeats words already heard.
+Both browser playtests covered the five scenes. All 17 voice cues and 10 effects finished in the full run. A delayed first take can wait briefly while the player can still skip. A file that takes too long leaves the caption in place. The reduced-motion opening now shows all three of Seer's paths. Check the [recording notes](../production/MATCH_VOICE_DIRECTION.md#arcade-pickups--13-december-2026) and listen again on physical speakers after a real win.
 
 ## Release trailer
 
@@ -33,13 +33,13 @@ Before publishing, capture The Hollow fighting at 1080p60 to replace one of the 
 
 ## What the checks establish
 
-The integrated game passed 1,416 tests across 170 files. Chrome captured 38 production screenshots with no page errors or failed same-origin requests. An AI simulation test hit its existing 15-second timeout when the test suite, video encoding and build ran together. Two full reruns passed without a timeout change. Run media encoding separately from timing-sensitive tests.
+The second pass includes 1,440 game tests across 171 files and 17 shell tests. In the first pass, Chrome captured 38 production screenshots with no page errors or failed same-origin requests. An AI simulation test hit its existing 15-second timeout when the test suite, video encoding and build ran together. Two full reruns passed without a timeout change. Run media encoding separately from timing-sensitive tests.
 
 Chrome also logged WebGL context loss during the multi-page checks. One run logged resource deletion warnings on restoration. Reproduce this on a sustained single-page session and test device sleep before treating GPU recovery as verified.
 
 | Area | Evidence | Remaining check |
 | --- | --- | --- |
-| Web | Production build, type check, asset checks and bundle budget. Initial JavaScript is 338,569 bytes gzip against 340,000. | Keep heavy screens lazy. Recheck the packaged build on lower-end devices. |
+| Web | Production build, type check, asset checks and bundle budget. Initial JavaScript is 338,656 bytes gzip against 340,000. | Keep heavy screens lazy. Recheck the packaged build on lower-end devices. |
 | UI | Desktop Chrome exercised selection, mirror and ladder states, held button handling, compact playback and expanded analysis. Layout checks cover portrait and landscape. | Physical controllers, safe areas and play at TV distance. |
 | Arcade | All five endings rehearsed in isolation. Scripted final-stage victories with Vigil exercised pause review, skipping, normal finish and results. | A complete uninterrupted human run with each pilot, losses, continues, retries and audio mix. |
 | Accounts | Chrome with a simulated API retained settings, a cleared run and its replay through offline boot, renewal, expiry and upgrade. The next guest was empty. Signing back in recovered the saves. | Live session invalidation, older unmarked guest IDs, installed Steam restart and account switch. |
@@ -49,6 +49,6 @@ Chrome also logged WebGL context loss during the multi-page checks. One run logg
 ## Release order
 
 1. **Web playtest.** Keep balance changes separate. Log matchups, difficulty and replay frame numbers. Prioritise reproducible readability, recovery or data-loss issues before tuning.
-2. **Windows installation.** Follow the [Steam plan](STEAM_RELEASE_PLAN.md). Launch a clean signed installation, verify local assets and offline access, then test updates and account isolation. Reconcile the Steam feature declarations with the web-only online runtime before advertising multiplayer.
+2. **Windows installation.** The [private Windows x64 prototype](../apps/steam-shell/README.md#private-windows-x64-playtest) launches offline from a portable zip. A fresh Windows profile reached the first Arcade fight with all five fighters available. Changing the music level survived a process restart. The checks used hidden windows, muted audio and software rendering. Follow the [Steam plan](STEAM_RELEASE_PLAN.md) for a signed installation, hardware playtest, updates, entitlement and account isolation.
 3. **Hardware feasibility.** Use the [console plan](CONSOLE_RELEASE_PLAN.md) and the recorded match for an offline Series S proof. Check controller ownership, rendering budget, save ownership, packaging and suspend before promising platforms.
-4. **Future roster.** The [Surveyor and Envoy concepts](../production/SIXTH_FIGHTER_CANDIDATES.md) are experiments. Test whether the Surveyor's line creates a readable boost-versus-coast choice before commissioning assets.
+4. **Future roster.** Try [Lacuna's playable Tripline rehearsal](../apps/game-web/src/dev/tripline/README.md) on the development server. Keep the borrowed Vigil rig and the movement probe out of production. Test follow-up timing against a human who can parry, and compare the [two concepts](../production/SIXTH_FIGHTER_CANDIDATES.md) before committing to a sixth fighter.

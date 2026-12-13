@@ -59,3 +59,19 @@ On victory the Hollow steals the end of the opponent's unused victory take. When
 ## Returning to the cast
 
 Select Gravity Well – Vigil · Oath and Gravity Well – The Abyssal · Salvage for new lines. The first versions of both are still private on ElevenLabs. Carillon and Void Seer keep their first recordings, with a light Irish lilt and a low American register respectively. The Hollow’s bass phrases were cut from a single Voice Design recording. Keep that source for future edits. See the [recording notes](../art/review/match_voices/PROVENANCE.md) for design prompts, take IDs, offsets and the mix. The regional accents describe the direction given to the performers.
+
+## Arcade pickups · 13 December 2026
+
+The [ending script](../apps/game-web/src/view/arcadeStories.ts) gives the caption, portrait and cue times. Bracketed captions describe sounds. Each spoken caption has one voice cue. The finale requests only that ending's recordings. Rehearse them on `/arcade-finale-preview.html` in the development build.
+
+| Files under `assets/audio/pilots/` | Performance |
+| --- | --- |
+| `arc_v1` to `arc_v3` | Vigil recognises the old signal. Give the reply taps a clear space before accepting the watch. |
+| `arc_c1` to `arc_c3` | Carillon means her refusal. Let the bell decay before the quiet intake of breath on “Oh.” |
+| `arc_a1` to `arc_a3` | The Abyssal is still amused when the glove takes hold. Let the laugh come before the question. |
+| `arc_s1` to `arc_s4` | Void Seer loses her place for the first time. The smile on “left” is the pleasure of choosing. |
+| `arc_h1`, `arc_h2`, `04c`, `04d` | Vigil gives the Hollow its last words. Leave the final exchange exactly as it sounds in the match. |
+
+ElevenLabs returned 17 timed takes from the four approved voices using `eleven_v4` in English. They cost 258 included credits. The edit uses 14 takes and one new echo. No new voice slot was used. Files are mono 44.1 kHz, 160 kbps MP3. The pilots use the match loudness targets. The opening Abyssal line runs at 1.11× tempo so it clears the next beat.
+
+For the new echo, cut “keep you company” from the same Vigil take as `arc_h1`, starting at 1.32 s in the raw recording. Under the first word blend “keep” from the approved Undertow preview, 5.66–6.17 s, at 1.38× tempo. Play Vigil's fragment at 63% speed, with a second layer at 72% speed delayed 114 ms and stretched to 0.87× tempo. Match the short reverse swell and 560 ms tail from the earlier echoes. Check that “company” stays intelligible on a small speaker.
