@@ -5466,3 +5466,47 @@ html, body {
   .gw-cinema { --rail: min(10vh, 22vw); }
   .gw-cinema-title { top: 10%; }
 }
+
+/* Training and Arcade use the same portrait palette as the fight HUD. */
+.first-flight:not([hidden]) {
+  position: fixed; z-index: 18; left: 50%; transform: translateX(-50%); top: 8vh;
+  width: min(92vw, 600px); padding: 12px 18px; text-align: center; pointer-events: none;
+  color: #fff; background: linear-gradient(90deg, transparent, #090725f0 13% 87%, transparent);
+  font: 500 clamp(14px, 1.55vw, 18px)/1.3 'Segoe UI', sans-serif;
+}
+.first-flight strong, .arcade-ending small, .dunk-replay strong {
+  display: block; text-transform: uppercase; letter-spacing: .17em; font: 700 clamp(10px, 1.1vw, 14px)/1.4 'Syncopate', sans-serif;
+  color: #a3eaff; white-space: pre-wrap;
+}
+.first-flight p { margin: 5px auto; max-width: 85%; }
+.first-flight kbd:not(:empty) {
+  display: inline-block; padding: .2em .9em; border: 1px solid #91daff; border-radius: 4px;
+  font: 700 .95em/1.3 'Segoe UI', sans-serif; white-space: pre-wrap; background: #102444;
+}
+.start-match-panel:has(.arcade-ending) { width: min(680px, 100%); }
+.arcade-ending {
+  --ink: #fff; position: relative; isolation: isolate; display: grid;
+  grid-template-columns: minmax(30%, 14rem) 1fr; color: white; align-items: center; text-align: left;
+  border-block: 1px solid color-mix(in srgb, var(--ink) 50%, transparent);
+  background: radial-gradient(circle at 22% 45%, color-mix(in srgb, var(--ink) 27%, transparent), transparent 65%), #08071b;
+}
+.arcade-ending img { width: 100%; mask-image: linear-gradient(95deg, black 60%, transparent 98%); }
+.arcade-ending div { padding: 1rem 1.25rem 1rem .35rem; }
+.arcade-ending small { color: var(--ink); }
+.arcade-ending h3 { margin: .28em 0; color: white; font: 500 clamp(20px, 3vw, 32px)/1.1 Georgia, serif; }
+.arcade-ending p { margin: 0; color: #e0e4ff; font: 400 clamp(14px, 1.5vw, 17px)/1.42 'Segoe UI', sans-serif; }
+.arcade-ending + .start-match-subtitle { font-size: 14px; line-height: 1.25; }
+@media (max-width: 540px), (max-height: 600px) {
+  .arcade-ending { grid-template-columns: 28% 1fr; }
+  .arcade-ending div { padding: .5rem; }
+  .first-flight:not([hidden]) { top: 3vh; padding: 6px; }
+}
+.dunk-replay {
+  position: fixed; z-index: 18; right: 4vw; bottom: 6vh; padding: 12px 18px; cursor: pointer;
+  background: #08071bd9; color: white; border: 1px solid #9fdbff77;
+  font: 500 14px/1.7 'Segoe UI', sans-serif; text-align: right; white-space: pre;
+}
+.dunk-replay::after {
+  content: ''; position: absolute; inset: auto 0 -1px; height: 2px; background: #a3eaff;
+  transform-origin: left; transform: scaleX(var(--elapsed, 0));
+}

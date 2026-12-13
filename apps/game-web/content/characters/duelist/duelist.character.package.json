@@ -1,7 +1,7 @@
 {
   "schemaVersion": "gw.character-package.v1",
   "id": "duelist",
-  "displayName": "Duelist",
+  "displayName": "The Hollow",
   "blurb": "Fast pressure fighter that turns one clean read into chase momentum.",
   "mechanicsTag": "pressure chase",
   "metadata": {

@@ -1,3 +1,4 @@
+import { arcadeEnding } from './arcadeEnding';
 import { createLogo } from './brand';
 import { HomeOpening } from './homeOpening';
 import type { AudioSettings } from './audio/settings';
@@ -82,6 +83,7 @@ export interface RankedSnapshotViewState {
   hint?: string;
 }
 export interface MatchOverScreenOptions {
+  ending?: CharacterId;
   title?: string;
   subtitle?: string;
   primaryLabel?: string;
@@ -151,6 +153,7 @@ type MenuGamepadAction =
   | 'page_next';
 
 interface StartMenuOptions {
+  onLearn?(): void;
   onlineMenuEnabled?: boolean;
   initialMode?: GameMode;
   initialLoadout?: PlayersById<CharacterId>;
@@ -503,6 +506,7 @@ export class StartMenu {
   private readonly continueButton: HTMLButtonElement;
   private readonly mainOnlineButton: HTMLButtonElement | null;
   private readonly mainLocalButton: HTMLButtonElement;
+  private readonly learnButton?: HTMLButtonElement;
   private readonly entitlementStatusLabel: HTMLDivElement;
   private readonly settingsSignOutButton: HTMLButtonElement;
   private readonly settingsThemeOptionsLabel: HTMLDivElement;
@@ -846,12 +850,16 @@ export class StartMenu {
       this.setScreen('login');
     });
 
+    const learn = this.options.onLearn && this.enabledModes.includes('training')
+      ? this.createActionRow('Learn to play', this.options.onLearn) : null;
+    this.learnButton = learn?.button;
     const mainRows: HTMLDivElement[] = [];
     if (mainOnlineRow) {
       mainRows.push(mainOnlineRow.row);
     }
     mainRows.push(
       mainLocalRow.row,
+      ...(learn ? [learn.row] : []),
       mainReplaysRow.row,
       mainRankingsRow.row,
       mainSettingsRow.row,
@@ -1432,6 +1440,14 @@ export class StartMenu {
     this.pollGamepads();
   }
 
+  public showLessonLoadError(): void {
+    if (this.learnButton) this.learnButton.textContent = 'Lesson unavailable · Retry';
+  }
+
+  public get canStartLesson(): boolean {
+    return !this.root.hidden && this.currentScreen === 'main' && !!this.learnButton && !this.learnButton.disabled;
+  }
+
   public showHome(): void {
     this.root.hidden = false;
     this.resetControllerNavigation();
@@ -1465,6 +1481,7 @@ export class StartMenu {
   }
 
   private resetMatchOverActions(): void {
+    this.matchOverPanel.querySelector('.arcade-ending')?.remove();
     this.matchPrimaryButton.textContent = 'Play Again';
     this.matchSecondaryButton.textContent = 'Return to Home';
     this.matchSecondaryButton.hidden = false;
@@ -1500,6 +1517,8 @@ export class StartMenu {
 
     this.root.hidden = false;
     this.resetControllerNavigation();
+    const story = options.ending && arcadeEnding(options.ending);
+    if (story) this.matchSubtitle.before(story);
     this.matchTitle.textContent = options.title ?? 'Match Over';
     this.matchSubtitle.textContent = options.subtitle ?? '';
     this.setMatchSelection(0);
@@ -1628,6 +1647,7 @@ export class StartMenu {
       this.mainOnlineButton.disabled = !canAccessGameplay;
     }
     this.mainLocalButton.disabled = !canAccessGameplay;
+    if (this.learnButton) this.learnButton.disabled = !canAccessGameplay;
     this.titleContinueButton.disabled = false;
     this.titleSubtitle.textContent = canAccessGameplay
       ? ''

@@ -21,7 +21,7 @@ The Rite and the four Houses remain. The opening gives us a ruined abbey, an oil
 | Original role | Current fighter | What remains open |
 |---|---|---|
 | Valenholm's Iron Bastion | Vigil, the defending knight | His HUD names Valenholm. Vanguard remains the machine's production name. |
-| Solmir's Astral Lancer | The Hollow, the fastest fighter | Was it ever that knight? The match HUD still calls it Duelist. |
+| Solmir's Astral Lancer | The Hollow, the fastest fighter | Was it ever that knight? |
 | Asterion's Void Seer | Carillon controls distance. Void Seer is the assassin. | Which, if either, answers to Asterion? |
 | Drakos' Warforged | The Abyssal, the grappler | His oil lake could be a Drakos holding or his own. |
 
@@ -172,7 +172,7 @@ Two Hollows have nothing to give back. Let the hum of the Well fill the space wh
 ## 5. Decisions to leave open
 
 - The opening cuts from the Rite to the Hollow. Keep the identity of the fallen pilot and the Hollow's origin ambiguous. Neither combatant claims to have won that particular fight.
-- Use the fighter names here as speaker labels. The pilots have no confirmed personal names. The lines also work if the HUD keeps “Duelist” above “The Hollow”.
+- Use the fighter names here as speaker labels. The pilots have no confirmed personal names.
 - The station's origin tells us little about its occupant. Leave the Seer's ancestry open.
 - The arcade ladder calls the Abyssal the Well Guardian. His claim to everything inside the Well could explain why he guards it. The ladder can stay as it is.
 

@@ -1,3 +1,4 @@
+import { DunkHistory, FinalDunk } from './view/finalDunk';
 import { createInputBindingStore } from './input/bindings';
 import { createEmptyPlayerInput } from './input/frame';
 import { getOnlineLocalInput } from './net/onlineLocalInput';
@@ -734,6 +735,10 @@ let startupMenuGuardArmed = true;
 let p1RoundWins = 0;
 let p2RoundWins = 0;
 let roundTransitionRemaining = 0;
+let lesson: import('./view/firstFlight').FirstFlight | null = null;
+let preLessonMode: GameMode;
+const dunkHistory = new DunkHistory();
+let finalDunk: FinalDunk | null = null;
 let presentation: MatchPresentation | null = null;
 /** Seconds into the round-start ceremony (roundCeremony.ts); infinite when there is none. */
 let roundIntroElapsed = Number.POSITIVE_INFINITY;
@@ -3199,6 +3204,17 @@ const startMenu = createStartMenu({
     controllerRuntime?.getMenuGamepadActions(gamepad, nowMs) ?? []
   ),
   onGamepadActivity: (gamepad) => controllerRuntime?.recordActivity(gamepad),
+  onLearn: async () => {
+    const module = await import('./view/firstFlight').catch(() => null);
+    if (!module) {
+      startMenu.showLessonLoadError();
+      return;
+    }
+    if (appPhase !== 'home' || !startMenu.canStartLesson) return;
+    preLessonMode = selectedMode;
+    lesson = new module.FirstFlight(inputBindings, () => controllerRuntime?.getMenuGamepad() ?? null);
+    beginUserInitiatedMode('training');
+  },
   onStartMode: (mode, loadout, aiDifficulty, arcadeSettings) => {
     beginUserInitiatedMode(mode, loadout, aiDifficulty, arcadeSettings);
   },
@@ -3388,7 +3404,7 @@ function setTrainingFrameDataVisibility(visible: boolean): void {
 }
 
 function toggleTrainingFrameDataVisibility(): void {
-  if (selectedMode !== 'training' || appPhase !== 'playing') {
+  if (lesson || selectedMode !== 'training' || appPhase !== 'playing') {
     return;
   }
   setTrainingFrameDataVisibility(!trainingFrameDataVisible);
@@ -3588,7 +3604,7 @@ function buildFullProfileSettingsPayload(
 ): Record<string, unknown> {
   return {
     ...(baseSettings ?? {}),
-    mode: selectedMode,
+    mode: lesson ? preLessonMode : selectedMode,
     menuThemeId: selectedMenuThemeId,
     stageAtmosphereId: selectedStageAtmosphereId,
     stageDefaultRevision: STAGE_DEFAULT_REVISION,
@@ -3639,7 +3655,7 @@ function applyLoadedProfileSettings(profileSettings: LoadedSettings, persist = t
 
 function persistSettings(): void {
   const payload: StoredSettings = {
-    mode: selectedMode,
+    mode: lesson ? preLessonMode : selectedMode,
     menuThemeId: selectedMenuThemeId,
     stageAtmosphereId: selectedStageAtmosphereId,
     loadout: {
@@ -4221,6 +4237,9 @@ function beginVictory(winner: PlayerId): boolean {
 }
 
 function resetCombatPresentation(): void {
+  finalDunk?.dispose();
+  finalDunk = null;
+  dunkHistory.clear();
   closePresentation();
   combatReadabilityTracker.reset();
   clearCombatVfxRuntime(sceneContext.combatVfxRuntime);
@@ -4261,7 +4280,8 @@ function resetRoundState(options: { advanceOfflineRound?: boolean } = {}): void 
   activeBalanceScenarioId = localBalanceEligible
     ? localBalanceScenarioId
     : DEFAULT_BALANCE_SCENARIO_ID;
-  const matchLoadout = onlineMatchContext ? onlineMatchContext.matchLoadout : resolveLoadoutForCurrentMatch();
+  const matchLoadout = lesson ? { P1: 'vanguard', P2: 'duelist' }
+    : onlineMatchContext ? onlineMatchContext.matchLoadout : resolveLoadoutForCurrentMatch();
   const characterBalanceOverrides = selectLocalCharacterBalanceOverrides(
     selectedMode,
     onlineMatchContext !== null,
@@ -4287,7 +4307,8 @@ function resetRoundState(options: { advanceOfflineRound?: boolean } = {}): void 
     characterBalanceOverrides,
   });
   state.tuning = { ...tuning };
-  applyBalanceScenario(state, activeBalanceScenarioId);
+  if (lesson) lesson.prepare(state);
+  else applyBalanceScenario(state, activeBalanceScenarioId);
   const LocalRankedSmokeInputDriverConstructor = localRankedSmokeInputDriverModule
     ?.LocalRankedSmokeInputDriver;
   localRankedSmokeInputDriver = LocalRankedSmokeInputDriverConstructor && onlineMatchContext
@@ -4479,11 +4500,11 @@ function beginMode(
   openMatchPresentation(rematch);
   appPhase = 'playing';
   recordRuntimeDiagnosticEvent('match_started', 0);
-  setTrainingFrameDataVisibility(selectedMode === 'training');
-  if (!onlineMatchContext) {
+  setTrainingFrameDataVisibility(selectedMode === 'training' && !lesson);
+  if (!onlineMatchContext && !lesson) {
     persistSettings();
   }
-  if (sessionAccountId && !onlineMatchContext) {
+  if (sessionAccountId && !onlineMatchContext && !lesson) {
     void platform.profile.saveProfile(sessionAccountId, {
       settings: buildFullProfileSettingsPayload(profileSettingsCache, arcadeHistory),
     }).then((savedProfile) => {
@@ -4514,6 +4535,11 @@ function returnToHome(): void {
   clearOnlineMatchContext();
   if (selectedMode === 'training') {
     trainingTelemetry.endRound('mode_exit');
+  }
+  if (lesson) {
+    lesson.panel.remove();
+    lesson = null;
+    selectedMode = preLessonMode;
   }
   arcadePendingLossState = null;
   if (selectedMode === 'arcade') {
@@ -6171,6 +6197,9 @@ function exitReplayReview(): void {
   }
 
   appPhase = returnPhase;
+  // Review disposes a running replay or victory shot. Resume the uncommitted
+  // result once, after unpausing, without rewinding a completed round banner.
+  if (returnPhase === 'playing' && roundFinish) roundFinish.handedOn = false;
   pauseMenu.setCanRestartTraining(selectedMode === 'training');
   startMenu.hideHome();
   if (returnPhase === 'round_transition' && state.winner) {
@@ -6454,17 +6483,14 @@ function showArcadeCompletionSummary(): void {
   if (!arcadeRun) {
     return;
   }
-  const finalResolution = arcadeRun.records[arcadeRun.records.length - 1];
   const stagesCleared = arcadeRun.records.filter((record) => record.result === 'clear').length;
   const durationSeconds = Math.max(0, (Date.now() - arcadeRun.startedAtMs) / 1000);
   startMenu.showMatchOverScreen({
     title: 'Arcade Complete',
+    ending: state.players.P1.characterId,
     subtitle: [
-      `Final encounter cleared: ${finalResolution?.stageLabel ?? 'Unknown'}`,
-      `Stages cleared: ${stagesCleared}/${arcadeRun.stages.length}`,
-      `Continues used: ${arcadeRun.continuesUsed}`,
-      `Retries used: ${arcadeRun.retriesUsed}`,
-      `Run time: ${formatArcadeDuration(durationSeconds)}`,
+      `${stagesCleared}/${arcadeRun.stages.length} stages cleared   ·   ${formatArcadeDuration(durationSeconds)}`,
+      `Continues used  ${arcadeRun.continuesUsed}   ·   Retries used  ${arcadeRun.retriesUsed}`,
     ].join('\n'),
     primaryLabel: 'Run Again',
     secondaryLabel: 'Return to Home',
@@ -6937,12 +6963,24 @@ function tick(nowMs: number): void {
   }
   const roundIntroHolding = appPhase === 'playing' && roundIntroElapsed < ROUND_INTRO_SECONDS;
   // After the winning dunk the loser falls into the well before the result is shown.
-  if (roundFinish && !pauseMenu.isPaused()) {
+  if (roundFinish && !pauseMenu.isPaused() && !finalDunk) {
     roundFinish.elapsed += elapsedSeconds;
     if (!roundFinish.handedOn && appPhase === 'playing' && roundFinish.elapsed >= ROUND_FINISH_SECONDS) {
       roundFinish.handedOn = true;
-      if (!beginVictory(roundFinish.winner)) onRoundWin(roundFinish.winner);
+      const wins = roundFinish.winner === 'P1' ? p1RoundWins : p2RoundWins;
+      if (wins + 1 === currentRoundsToWin() && dunkHistory.sample(0)) {
+        finalDunk = new FinalDunk(dunkHistory);
+        hudRoot.dataset.cinematic = 'replay';
+      } else if (!beginVictory(roundFinish.winner)) onRoundWin(roundFinish.winner);
     }
+  }
+  const replayShot = finalDunk?.tick(elapsedSeconds, pauseMenu.isPaused());
+  if (finalDunk && !replayShot && roundFinish) {
+    finalDunk.dispose();
+    finalDunk = null;
+    dunkHistory.clear();
+    delete hudRoot.dataset.cinematic;
+    if (!beginVictory(roundFinish.winner)) onRoundWin(roundFinish.winner);
   }
   const roundCeremonyHolding = roundIntroHolding || (appPhase === 'playing' && roundFinish !== null);
   if (!pauseMenu.isPaused() && appPhase === 'playing' && !onlineSimulationPaused && !roundCeremonyHolding) {
@@ -6962,6 +7000,14 @@ function tick(nowMs: number): void {
         break;
       }
       const frameInputRaw = input.getFrameInput();
+      if (lesson) {
+        accumulator -= fixedDt;
+        if (lesson.tick(state, frameInputRaw.p1, fixedDt)) {
+          returnToHome();
+          break;
+        }
+        continue;
+      }
       if (onlineMatchContext) {
         let localInput: PlayerFrameInput;
         try {
@@ -7162,6 +7208,10 @@ function tick(nowMs: number): void {
             onLaunchClash: (event) => launchClashes?.push(event),
             onControlReturnReset: (event) => controlReturnResets?.push(event),
           });
+          const target = currentRoundsToWin();
+          if (playsRoundCeremony() && target > 0 && Math.max(p1RoundWins, p2RoundWins) === target - 1) {
+            dunkHistory.record(getRenderSnapshot(state));
+          }
           recordRuntimeActionStarts(acceptedActionStarts ?? []);
           emitCombatVfxEvents(
             sceneContext.combatVfxRuntime,
@@ -7215,7 +7265,7 @@ function tick(nowMs: number): void {
       }
     }
 
-    if (state.winner && !pauseMenu.isPaused()) {
+    if (appPhase === 'playing' && !lesson && state.winner && !pauseMenu.isPaused()) {
       if (!playsRoundCeremony()) onRoundWin(state.winner);
       else roundFinish ??= { winner: state.winner, elapsed: 0, handedOn: false };
     }
@@ -7320,9 +7370,9 @@ function tick(nowMs: number): void {
   } else {
     const finishShown = roundFinish
       && (appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over');
-    shownSnapshot = finishShown
+    shownSnapshot = replayShot ?? (finishShown
       ? roundFinishSnapshot(snapshot, roundFinish!.elapsed, roundFinish!.winner)
-      : roundIntroHolding ? roundIntroSnapshot(snapshot, roundIntroElapsed) : snapshot;
+      : roundIntroHolding ? roundIntroSnapshot(snapshot, roundIntroElapsed) : snapshot);
     renderFrame(sceneContext, shownSnapshot);
   }
   const musicPlays = appPhase === 'playing' || appPhase === 'round_transition' || appPhase === 'match_over';
@@ -7344,7 +7394,7 @@ function tick(nowMs: number): void {
   const secondsToEngage = Number.isFinite(roundIntroElapsed) ? ROUND_INTRO_SECONDS - roundIntroElapsed : 0;
   soundDirector.update({
     now: nowSeconds,
-    snapshot: appPhase === 'online_dev' || appPhase === 'online_bootstrap' ? null : shownSnapshot,
+    snapshot: replayShot || appPhase === 'online_dev' || appPhase === 'online_bootstrap' ? null : shownSnapshot,
     roundCall,
     paused: pauseMenu.isPaused(),
     music: roundMusic ?? (appPhase === 'home' ? titleMusic : null),
@@ -7364,7 +7414,8 @@ function tick(nowMs: number): void {
     hud.setRollbackDiagnosticsVisible(false);
     hud.updateRollbackDiagnostics(null);
   }
-  const showInputHistory = shouldShowLiveInputHistory();
+  lesson?.show(pauseMenu.isPaused() || appPhase !== 'playing');
+  const showInputHistory = !lesson && shouldShowLiveInputHistory();
   const showMatchTelemetry = shouldShowLiveMatchTelemetry();
   hud.setInputHistoryVisible(showInputHistory);
   hud.setMatchTelemetryVisible(showMatchTelemetry);

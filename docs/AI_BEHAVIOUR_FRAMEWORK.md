@@ -21,7 +21,9 @@ Provide deterministic enemy decision logic in simulation layer using the same in
 - RNG progression uses shared deterministic RNG utilities from `src/sim/rng.ts`.
 - Fixed-seed fixed-step simulation test verifies repeated runs produce identical action timelines and end state values.
 
-## Neutral game (`flow-v29`)
+## Neutral game (`flow-v30`)
+
+At zero fuel, two successful launch parries in a row give the defender a single read of each subsequent launch. The AI waits half its reaction delay and checks the profile’s read chance once per threat. Losing control or regaining fuel clears the streak. The controller stores this history outside the match state. Recorded inputs and human parry windows are unchanged.
 
 The adaptive controller plays a spacing neutral game, scaled by each difficulty profile's `neutralGame` block (`src/sim/ai.ts`). Geometry and timing helpers live in `src/sim/aiNeutral.ts`: launch reach is derived from authored launch startup/active frames, walk acceleration, damping, and boost speed, and `forecastLaunchContact` replays the simulation's launch contact checks (contact at radii + 2.8 on the frames after startup) against the defender's likely response. Every neutral roll uses a separate seeded `neutralRngState`, so the main decision stream is not reordered and replays stay deterministic; all logic is relative to the line between the fighters, so mirrored seats stay mirrored.
 

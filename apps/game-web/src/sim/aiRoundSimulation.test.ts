@@ -671,3 +671,18 @@ describe('AI round simulation', () => {
     )).toBeNull();
   });
 });
+
+describe('depleted launch defence', () => {
+  test.each([
+    ['abyssal', 2146282938],
+    ['void_seer', 1314016265],
+  ] as const)('%s can break the repeated Carillon parry loop', (p1, setSeed) => {
+    const options = {
+      p1, p2: 'bell', difficulty: 'veteran', setSeed, roundIndex: 2,
+      maxFrames: 90 * 60, rules: { allowDunkWin: true },
+    } as const;
+    const result = simulateAiRound(options);
+    expect(result.winner).not.toBeNull();
+    expect(simulateAiRound(options).framesSimulated).toBe(result.framesSimulated);
+  });
+});

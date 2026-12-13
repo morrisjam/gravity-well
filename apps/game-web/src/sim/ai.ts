@@ -23,7 +23,7 @@ export type AiDifficultyId = 'rookie' | 'cadet' | 'veteran' | 'ace';
 const VOID_STEP_READ_LEAD_FRAMES = 2;
 const VOID_STEP_READ_SHARE = 0.6;
 
-export const AI_POLICY_REVISION = 'flow-v29';
+export const AI_POLICY_REVISION = 'flow-v30';
 export const AI_RECOVERY_POLICY_IDS = ['legacy', 'spacing', 'evasive'] as const;
 export type AiRecoveryPolicyId = (typeof AI_RECOVERY_POLICY_IDS)[number];
 export const DEFAULT_AI_RECOVERY_POLICY: AiRecoveryPolicyId = 'legacy';
@@ -460,7 +460,24 @@ export interface CreateAiControllerOptions {
   behaviorTuning?: AiBehaviorTuning;
 }
 
+// Keep what the bot has seen in the controller, outside the deterministic match state.
+interface ParryRun {
+  count: number;
+  contest: boolean;
+}
+
+function observeEmptyDefence(defender: PlayerState, attacker: PlayerState, last?: ParryRun): ParryRun | undefined {
+  if (defender.fuel > 0 || defender.helpless > 0 || defender.recovering > 0 || defender.stunned > 0) return;
+  const caught = last?.contest && defender.parry <= 0 && attacker.stunned > 0;
+  const contest = defender.parry > 0 && attacker.stunned <= 0
+    && (attacker.launchStartup > 0 || attacker.launchActive > 0);
+  const count = Math.min(2, (last?.count ?? 0) + (caught ? 1 : 0));
+  return contest || count ? { count, contest } : undefined;
+}
+
 export interface AiControllerState {
+  emptyDefence?: ParryRun;
+  launchReadSpent?: boolean;
   rngState: number;
   recoveryRngState: number;
   decisionLockFrames: number;
@@ -1348,7 +1365,22 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       && counterLaunchForecast.contactFrame < opponentFirstCheckFrames;
     evadingOpponentLaunch = !opponentLaunchForecast.connects && !counterLandsFirst;
   }
-  const opponentLaunchNeedsAnswer = opponentParryableThreatening && !evadingOpponentLaunch;
+  const emptyDefence = observeEmptyDefence(player, opponent, controller.emptyDefence);
+  // A repeated defence gets one read of each launch. Previously the reactive fallback
+  // could roll on every tick of the same startup, even while waiting to react.
+  let launchReadSpent = opponentLaunchCommitted && !!controller.launchReadSpent;
+  let opponentLaunchNeedsAnswer = opponentParryableThreatening && !evadingOpponentLaunch;
+  if (emptyDefence?.count === 2 && opponentLaunchNeedsAnswer) {
+    const seenFrames = opponentMoves.launch.startupFrames - secondsToFrames(opponent.launchStartup);
+    opponentLaunchNeedsAnswer = !launchReadSpent && canChooseTacticalAction
+      && seenFrames >= Math.ceil(profile.reactionDelayFrames / 2);
+    if (opponentLaunchNeedsAnswer) {
+      launchReadSpent = true;
+      const read = nextAiRoll(rngState);
+      rngState = read.rngState;
+      opponentLaunchNeedsAnswer = read.roll < neutralGame.whiffReadChance;
+    }
+  }
   // A dunk only pursues a launched target, so walking out of its range beats it.
   const evadingOpponentDunk = neutralGame.spacingChance > 0
     && opponent.dunkStartup > 0
@@ -3928,6 +3960,8 @@ export function tickAiController(state: GameState, playerId: PlayerId, controlle
       postRecoveryDefenseFramesRemaining,
       postRecoveryThreatParryAttempted,
       observedOpponentLaunchCommitment,
+      emptyDefence,
+      launchReadSpent,
       observedClashFlash,
       recoveryPolicyId,
       clashPolicyId,

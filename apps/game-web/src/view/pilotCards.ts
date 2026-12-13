@@ -27,7 +27,7 @@ const ALL_EXPRESSIONS: readonly PilotExpression[] = ['focused', 'straining', 'fi
 // art/reference/portraits/generated/.
 const PILOTS: Readonly<Record<string, PilotProfile>> = {
   vanguard: { subtitle: 'Valenholm', folder: 'vanguard', drawn: ALL_EXPRESSIONS },
-  duelist: { subtitle: 'The Hollow', folder: 'duelist', drawn: ALL_EXPRESSIONS },
+  duelist: { subtitle: 'Pursuit', folder: 'duelist', drawn: ALL_EXPRESSIONS },
   // The heavyset pilot from the concept doc (James, 2026-12-09). His house is undecided.
   abyssal: { subtitle: 'Grappler', folder: 'abyssal', drawn: ALL_EXPRESSIONS },
   // Drawn portraits approved by James (2026-12-09); its name and house are undecided.
