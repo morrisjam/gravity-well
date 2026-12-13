@@ -362,7 +362,8 @@ npm run matchup:smoke -- --write-expected
 
 ## Replay review viewer
 
-- Open `Replay Review (Smoke Fixture)` from the home menu.
+- Open Main Menu → Replays → Sample Match · Vigil vs The Hollow. This full round loads on demand. Frame numbers in the viewer start at one. Try frame 122 for a wall crossing, 704 for a launch break, 981 for Vigil's guard and 3,151 for the winning dunk.
+- Review Last Local Round reopens your most recent completed AI Sparring or Arcade Ladder round on this device. Rounds over three minutes leave the prior save intact. Opening the sample or a replay file also leaves your save intact.
 - In local AI-vs-AI, ordinary human-vs-AI sparring, or `Balance Sparring (Local)`, pause and choose `Review Latest Local Round` to inspect the exact live input/checksum sequence and any recorded AI decision trace; exiting returns to that paused match.
 - Playback controls:
   - `Space` pause/resume

@@ -3239,14 +3239,17 @@ const startMenu = createStartMenu({
   onOpenLocalReplayFile: async (file: File) => {
     return (await localReplay()).openLocalReplayFile(file, beginReplayReviewFromPayload);
   },
-  onLocalRound: async (open, active) => {
+  onLocalRound: async (action, active) => {
     const owner = scopedPersistenceUserId;
-    const { localRounds } = await localReplay();
-    const status = await localRounds.review(owner, open, (data, label) => {
+    const { localRounds, reviewSample } = await localReplay();
+    const show = (data: ReplayReviewData, label: string) => {
       if (active() && owner === scopedPersistenceUserId && appPhase === 'home') {
         beginReplayReview(data, label);
       }
-    });
+    };
+    const status = action === 'sample'
+      ? await reviewSample(show)
+      : await localRounds.review(owner, action === 'open', show);
     if (owner !== scopedPersistenceUserId) throw new Error('Player changed');
     return status;
   },
@@ -3267,9 +3270,6 @@ const startMenu = createStartMenu({
       openOnlineDevMenu(target);
     }
     : undefined,
-  onOpenReplayReview: () => {
-    void beginReplayReviewFromFixture('smoke.replay.json');
-  },
   onOpenControls: () => {
     void inputBindings.whenReady().then(() => pauseMenu.openBindings());
   },
@@ -6099,22 +6099,6 @@ async function beginReplayReviewFromPayload(
     returnPhase,
   );
   return true;
-}
-
-async function beginReplayReviewFromFixture(fileName: string): Promise<void> {
-  let payloadRaw: unknown;
-  try {
-    const response = await fetch(`/replays/${fileName}`);
-    if (!response.ok) {
-      throw new Error(`Replay fixture load failed (${response.status})`);
-    }
-    payloadRaw = await response.json();
-  } catch (error) {
-    console.error('[replay-review] failed to load replay fixture', fileName, error);
-    return;
-  }
-
-  await beginReplayReviewFromPayload(payloadRaw, fileName);
 }
 
 function selectReplayComparisonVariant(variant: BalanceReplayVariant): void {

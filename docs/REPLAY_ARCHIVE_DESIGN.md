@@ -76,7 +76,7 @@ Current API implementation:
 5. Viewer reads input stream and frame-event stream to draw overlays.
 
 Current client implementation:
-- Web client includes a replay review panel reachable from the home menu (currently wired to smoke fixture for development flow).
+- Main Menu → Replays offers the last completed local AI Sparring or Arcade round, online archive, JSON import and a full sample match. Each device save slot holds one round in IndexedDB. The three-minute cap and failed writes preserve the prior save. Opening a saved round replays the inputs and checks both the checksum sequence and the winner.
 - Replay panel shows:
   - both player input timelines
   - per-player startup/active/recovery states for launch, dunk, and special

@@ -26,10 +26,13 @@ Paths below are relative to [the game client](../apps/game-web/src/). These tick
 
 ## First playable proof
 
-**First action on desktop.** Capture a complete Vigil versus The Hollow round as inputs, seed, rules and tuning fingerprints, frame checksums and reference footage. Include a cross-boundary launch, a guard, a break and a winning dunk. Feed that recording to a minimal second host before investing in menus or a full asset conversion. The existing [replay check](REPLAY_CHECKSUM_RUNNER.md) covers just 12 frames. Run these baseline checks from the repository root on a development PC, then repeat the second command with the new recording and its embedded checksums.
+**Desktop reference captured.** The [Vigil versus The Hollow sample](../apps/game-web/replays/vigil-hollow-2026.12.replay.json) records Veteran AI against Veteran AI with set seed 1, round index 0, rules, balance tuning and every frame checksum. At 60 Hz the round lasts 3,151 frames. Node and desktop Chrome matched every checksum, ending at `2236440847`. Both use V8. Neither proves parity with a console host.
+
+Compare the raw player states, game time and RNG at zero-based frames 121 (P2 crosses the boundary after launch), 703 (P1 spends a break), 980 (Vigil guards) and 3,150 (P1 wins by dunk). The in-game viewer counts frames starting at one. Capture reference footage and repeat on a minimal second host before investing in menus or a full asset conversion. Keep the short [replay check](REPLAY_CHECKSUM_RUNNER.md) for fast diagnostics.
 
 ```sh
 npm run replay:check
+npm run replay:run --workspace @gravity-well/game-web -- --input replays/vigil-hollow-2026.12.replay.json --expect-inline
 npm run replay:run --workspace @gravity-well/game-web -- --input replays/alpha-visual-2026.09.replay.json --expect-inline
 npm run rollback:soak
 ```

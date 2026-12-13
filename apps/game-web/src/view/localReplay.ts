@@ -6,6 +6,18 @@ import { PILOT_NAMES } from './matchLines';
 import { prepareReplayReviewFromPayload } from './prepareReplayReview';
 import type { GameMode, ReplayArchiveViewState } from './startMenu';
 
+export async function reviewSample(
+  show: (data: ReplayReviewData, label: string) => void,
+): Promise<ReplayArchiveViewState> {
+  const label = 'Vigil vs The Hollow';
+  const response = await fetch('./replays/vigil-hollow-2026.12.replay.json', { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error('Sample match unavailable');
+  const prepared = await prepareReplayReviewFromPayload(await response.json(), label, true);
+  if (!prepared) throw new Error('Sample match could not be verified');
+  show(prepared.data, label);
+  return { headline: label, detail: 'Sample match' };
+}
+
 export async function openLocalReplayFile(
   file: File,
   beginReplayReviewFromPayload: (payload: unknown, label: string, requireChecksums: boolean) => Promise<boolean>,

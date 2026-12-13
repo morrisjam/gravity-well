@@ -1486,11 +1486,30 @@ async function run(): Promise<void> {
     report.webgl = await verifyWebGl(page);
     report.fixtures.push(await verifyFixtureResponse(page, origin, 'smoke.replay.json'));
     report.fixtures.push(await verifyFixtureResponse(page, origin, 'alpha-visual-2026.09.replay.json'));
+    const sample = await verifyFixtureResponse(page, origin, 'vigil-hollow-2026.12.replay.json');
+    report.fixtures.push(sample);
     await waitForRenderedFrame(page);
     await captureScreenshot(page, report.screenshots, 'home', null);
 
     await openReplayMenu(page, timeoutMs);
-    await page.getByRole('button', { name: 'Replay Review (Smoke Fixture)', exact: true }).click();
+    await page.getByRole('button', { name: 'Sample Match · Vigil vs The Hollow', exact: true }).click();
+    const sampleFrames = await captureReplaySequence(
+      page, report.screenshots, 'replay-sample', timeoutMs, [121, 703, 980, 3150],
+    );
+    if (sampleFrames !== sample.frames || sampleFrames !== 3151) {
+      throw new Error(`Expected the full 3,151-frame sample match. Got ${sampleFrames} frames.`);
+    }
+    await page.getByRole('button', { name: 'Exit [Esc]', exact: true }).click();
+    await openReplayMenu(page, timeoutMs);
+    // The short diagnostic fixture stays in QA. Exercise it through the file importer.
+    await page.locator('input[type="file"][accept*="json"]').setInputFiles({
+      name: 'smoke.replay.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({
+        ...JSON.parse(await readFile(emittedSmokePath, 'utf8')),
+        expectedChecksums: JSON.parse(await readFile(path.join(replayRoot, 'smoke.expected.json'), 'utf8')),
+      })),
+    });
     const smokeFrames = await captureReplaySequence(
       page,
       report.screenshots,

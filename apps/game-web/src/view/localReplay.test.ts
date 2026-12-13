@@ -1,10 +1,33 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createAiController, tickAiController } from '../sim/ai';
 import { LocalRoundReplayRecorder } from '../sim/localRoundReplayRecorder';
 import { createInitialState, step } from '../sim/sim';
 import type { ReplayReviewData } from '../sim/replayReview';
-import { LocalRoundArchive, openLocalReplayFile } from './localReplay';
+import { LocalRoundArchive, openLocalReplayFile, reviewSample } from './localReplay';
 import { prepareReplayReviewFromPayload } from './prepareReplayReview';
+
+it('verifies the complete sample match and opens on the first frame with a decisive finish', async () => {
+  const file = new URL('../../replays/vigil-hollow-2026.12.replay.json', import.meta.url);
+  const fetch = vi.fn(async () => new Response(readFileSync(file, 'utf8')));
+  vi.stubGlobal('fetch', fetch);
+  try {
+    const show = vi.fn();
+    await reviewSample(show);
+    expect(fetch).toHaveBeenCalledWith('./replays/vigil-hollow-2026.12.replay.json', expect.anything());
+    expect(show).toHaveBeenCalledOnce();
+    const [data, label] = show.mock.calls[0];
+    expect(label).toBe('Vigil vs The Hollow');
+    expect(data.totalFrames).toBe(3151);
+    expect(data.frames[0].snapshot.winner).toBeNull();
+    expect(data.frames[3150].snapshot.winner).toBe('P1');
+    fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await expect(reviewSample(show)).rejects.toThrow('unavailable');
+    expect(show).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 function playRound() {
   const state = createInitialState({

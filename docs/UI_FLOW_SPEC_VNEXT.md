@@ -45,16 +45,18 @@ Status: approved for implementation
 
 5. `Local`
 - Controls:
-  - Mode selector: `Endless Dev`, `Best of 3`, optional `Training` when enabled.
-  - Character selectors for `P1` and `P2`.
+  - AI Sparring (Endless or Best of 3), Arcade Ladder and optional development modes.
+  - Select a player and portrait or cycle through the fighter rows. The ladder controls P2 in Arcade.
 - Actions:
   - `Start Local Match`
   - `Back`
 
 6. `Replays`
 - Actions:
-  - `Replay Archive` (API-backed replay UI)
-  - `Replay Review (Smoke Fixture)`
+  - `Review Last Local Round`
+  - `Refresh Online Archive` and `Open Latest Online Replay`
+  - `Open Local Replay JSON`
+  - `Sample Match · Vigil vs The Hollow`
   - `Back`
 
 7. `Rankings`
