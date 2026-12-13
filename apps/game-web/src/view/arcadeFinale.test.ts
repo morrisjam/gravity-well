@@ -20,6 +20,10 @@ describe('Arcade epilogues', () => {
     expect(beats[0].at).toBe(0);
     for (const [index, beat] of beats.entries()) {
       const duration = (beats[index + 1]?.at ?? seconds) - beat.at;
+      if (beat.stillAt !== undefined) {
+        expect(beat.stillAt).toBeGreaterThanOrEqual(beat.at);
+        expect(beat.stillAt).toBeLessThan(beat.at + duration);
+      }
       expect(duration).toBeGreaterThanOrEqual(Math.max(2, beat.line.length / 16));
       expect(existsSync(`public/assets/pilots/${beat.speaker ?? id}/${beat.face}.jpg`)).toBe(true);
       const speech = cues.filter(([at, path]) =>

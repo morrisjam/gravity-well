@@ -8,6 +8,8 @@ export interface Beat {
   face: PilotExpression;
   line: string;
   speaker?: Winner;
+  /** Optional fully illustrated pose, in scene seconds, for reduced motion. */
+  stillAt?: number;
 }
 
 interface Story {
@@ -69,7 +71,7 @@ export const stories: Record<Winner, Story> = {
   void_seer: {
     sky: 'nebula-twilight', seconds: 13,
     beats: [
-      { at: 0, face: 'focused', line: 'Three ways home. I’ve walked them all.' },
+      { at: 0, stillAt: 3.1, face: 'focused', line: 'Three ways home. I’ve walked them all.' },
       { at: 3.8, face: 'straining', line: 'Tomorrow, I turn…' },
       { at: 6.8, face: 'shocked', line: 'I don’t know.' },
       { at: 9.5, face: 'triumphant', line: 'I think I’ll go left.' },

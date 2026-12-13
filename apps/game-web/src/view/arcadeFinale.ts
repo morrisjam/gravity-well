@@ -130,8 +130,7 @@ export async function playArcadeFinale(
       paint.replaceChildren(faces[index]);
       label.textContent = next.line.startsWith('[') ? '' : PILOT_NAMES[next.speaker ?? id];
       caption.textContent = next.line;
-      // Static mid-beat illustrations preserve the reveals without moving or flashing.
-      if (reduced) draw((next.at + (story.beats[index + 1]?.at ?? story.seconds)) / 2);
+      if (reduced) draw(next.stillAt ?? (next.at + (story.beats[index + 1]?.at ?? story.seconds)) / 2);
     }
     if (!reduced) {
       draw(elapsed);
